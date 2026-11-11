@@ -10,6 +10,7 @@ A small Windows 11 app for the **Razer Viper V3 HyperSpeed** (USB `1532:00B8`). 
 - **Battery type:** alkaline, rechargeable NiMH or lithium, so the percentage matches the AA cell you use.
 - **Start with Windows:** starts minimised to the tray.
 - **Theme:** use the system setting (followed live, including PowerToys Light Switch), or always light or always dark.
+- **Language:** English or Turkish, following the Windows display language by default.
 - **DPI on screen:** when you press the DPI button, the new DPI and stage appear briefly above the taskbar. The pop-up never takes focus. The app listens on the receiver's event channel and reads the DPI once per event. It doesn't poll, so it costs no extra battery. If the pop-up doesn't appear, the first reports the receiver sent are in `%LOCALAPPDATA%\ViperControl\events.log`.
 
 Settings are stored in the mouse itself, so they still apply when the app isn't running.

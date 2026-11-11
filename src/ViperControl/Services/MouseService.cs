@@ -50,7 +50,7 @@ internal sealed class MouseService : IDisposable
     public int? Battery { get; private set; }
 
     /// <summary>Plain-language state for the tray tooltip and window header.</summary>
-    public string Status { get; private set; } = "Looking for the mouse…";
+    public string Status { get; private set; } = Loc.T("LookingForMouse");
 
     public bool Connected { get; private set; }
 
@@ -194,7 +194,7 @@ internal sealed class MouseService : IDisposable
         {
             UpdateFailure(new ViperException(
                 _mouse.ReceiverPresent ? ViperErrorKind.NotResponding : ViperErrorKind.Io,
-                snapshot.Errors.FirstOrDefault() ?? "The mouse isn't answering."));
+                "The mouse isn't answering."));
             Changed?.Invoke(this, EventArgs.Empty);
             return null;
         }
@@ -276,7 +276,7 @@ internal sealed class MouseService : IDisposable
                 UpdateFailure(error);
                 Changed?.Invoke(this, EventArgs.Empty);
             }
-            return error.Message;
+            return Loc.Error(error, _mouse.ReceiverPresent);
         }
 
         if (Snapshot is not null)
@@ -319,7 +319,7 @@ internal sealed class MouseService : IDisposable
         Battery = percent;
         Connected = true;
         LastUpdated = DateTime.Now;
-        Status = $"Battery {percent}%";
+        Status = Loc.T("Connected");
         StatusDetail = null;
         if (Snapshot is not null)
         {
@@ -348,12 +348,12 @@ internal sealed class MouseService : IDisposable
         Connected = false;
         Status = error.Kind switch
         {
-            ViperErrorKind.NotResponding => "Mouse asleep or out of range",
-            ViperErrorKind.Io when !_mouse.ReceiverPresent => "Receiver not plugged in",
-            ViperErrorKind.Io => "Receiver busy: close Razer Synapse",
-            _ => "Couldn't read the mouse",
+            ViperErrorKind.NotResponding => Loc.T("StatusAsleep"),
+            ViperErrorKind.Io when !_mouse.ReceiverPresent => Loc.T("StatusNoReceiver"),
+            ViperErrorKind.Io => Loc.T("StatusBusy"),
+            _ => Loc.T("StatusError"),
         };
-        StatusDetail = error.Message;
+        StatusDetail = Loc.Error(error, _mouse.ReceiverPresent);
         SetFastPolling(_fast);
     }
 

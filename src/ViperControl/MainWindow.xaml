@@ -31,10 +31,10 @@
                     </Border>
                     <StackPanel Grid.Column="1" Margin="14,0,8,0" VerticalAlignment="Center">
                         <TextBlock Text="Viper V3 HyperSpeed" FontSize="20" FontWeight="SemiBold" />
-                        <TextBlock x:Name="StatusText" Style="{StaticResource RowDescription}" Text="Looking for the mouse…" />
+                        <TextBlock x:Name="StatusText" Style="{StaticResource RowDescription}" Text="{DynamicResource S.LookingForMouse}" />
                     </StackPanel>
                     <Button x:Name="RefreshButton" Grid.Column="2" VerticalAlignment="Center"
-                            Width="36" Height="32" Padding="0" Click="Refresh_Click" ToolTip="Refresh">
+                            Width="36" Height="32" Padding="0" Click="Refresh_Click" ToolTip="{DynamicResource S.Refresh}">
                         <TextBlock Text="&#xE72C;" FontFamily="{StaticResource IconFont}" FontSize="14" />
                     </Button>
                 </Grid>
@@ -52,7 +52,7 @@
                                    Margin="0,1,12,0" VerticalAlignment="Top" />
                         <TextBlock x:Name="MessageText" Grid.Column="1" TextWrapping="Wrap" VerticalAlignment="Center" />
                         <Button Grid.Column="2" Margin="8,0,0,0" Width="28" Height="28" Padding="0"
-                                VerticalAlignment="Top" Click="DismissMessage_Click" ToolTip="Dismiss"
+                                VerticalAlignment="Top" Click="DismissMessage_Click" ToolTip="{DynamicResource S.Dismiss}"
                                 Background="Transparent" BorderThickness="0">
                             <TextBlock Text="&#xE711;" FontFamily="{StaticResource IconFont}" FontSize="10" />
                         </Button>
@@ -67,14 +67,16 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <StackPanel>
-                            <TextBlock Text="Battery" Style="{StaticResource RowDescription}" Margin="0" />
+                            <TextBlock Text="{DynamicResource S.Battery}" Style="{StaticResource RowDescription}" Margin="0" />
                             <StackPanel Orientation="Horizontal">
+                                <TextBlock x:Name="BatteryPrefix" Text="%" FontSize="20" Margin="0,0,2,8"
+                                           VerticalAlignment="Bottom" Visibility="Collapsed"
+                                           Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
                                 <TextBlock x:Name="BatteryText" Text="—" FontSize="40" FontWeight="SemiBold" />
                                 <TextBlock x:Name="BatteryUnit" Text="%" FontSize="20" Margin="2,0,0,8"
                                            VerticalAlignment="Bottom" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
                             </StackPanel>
-                            <ProgressBar x:Name="BatteryBar" Height="4" Minimum="0" Maximum="100" Value="0" Margin="0,6,0,8" />
-                            <TextBlock x:Name="BatteryDetail" Style="{StaticResource RowDescription}" />
+                            <ProgressBar x:Name="BatteryBar" Height="4" Minimum="0" Maximum="100" Value="0" Margin="0,6,0,4" />
                         </StackPanel>
                         <TextBlock x:Name="BatteryGlyph" Grid.Column="1" Text="&#xE850;" FontFamily="{StaticResource IconFont}"
                                    FontSize="44" Margin="20,0,0,0" VerticalAlignment="Center"
@@ -85,7 +87,7 @@
                 <StackPanel x:Name="SettingsPanel" IsEnabled="False">
 
                     <!-- DPI -->
-                    <TextBlock Text="Sensitivity" Style="{StaticResource SectionHeader}" />
+                    <TextBlock Text="{DynamicResource S.Sensitivity}" Style="{StaticResource SectionHeader}" />
                     <Border Style="{StaticResource Card}">
                         <StackPanel>
                             <Grid>
@@ -93,7 +95,7 @@
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-                                <TextBlock Text="DPI stages" Style="{StaticResource RowTitle}" />
+                                <TextBlock Text="{DynamicResource S.DpiStages}" Style="{StaticResource RowTitle}" />
                                 <TextBlock x:Name="CurrentDpiText" Grid.Column="1" Margin="12,0,0,0"
                                            Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
                             </Grid>
@@ -110,16 +112,16 @@
                                             </Grid.ColumnDefinitions>
                                             <RadioButton GroupName="ActiveStage" Content="{Binding Label}"
                                                          IsChecked="{Binding IsActive, Mode=TwoWay}" VerticalAlignment="Center"
-                                                         ToolTip="Active stage" />
+                                                         ToolTip="{DynamicResource S.ActiveStage}" />
                                             <Button Grid.Column="1" Margin="0,0,8,0" Width="36" Height="32" Padding="0"
-                                                    Click="StageColor_Click" ToolTip="Stage colour">
+                                                    Click="StageColor_Click" ToolTip="{DynamicResource S.StageColour}">
                                                 <Ellipse Width="14" Height="14" Fill="{Binding Brush}" />
                                             </Button>
                                             <TextBox Grid.Column="2" Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}"
                                                      VerticalAlignment="Center" TextAlignment="Right"
-                                                     ToolTip="DPI, or X x Y such as 800 x 1600" />
+                                                     ToolTip="{DynamicResource S.DpiHint}" />
                                             <Button Grid.Column="3" Margin="8,0,0,0" Width="36" Height="32" Padding="0"
-                                                    Click="RemoveStage_Click" ToolTip="Remove stage"
+                                                    Click="RemoveStage_Click" ToolTip="{DynamicResource S.RemoveStage}"
                                                     IsEnabled="{Binding CanRemove}">
                                                 <TextBlock Text="&#xE74D;" FontFamily="{StaticResource IconFont}" FontSize="14" />
                                             </Button>
@@ -138,12 +140,12 @@
                                     <StackPanel Orientation="Horizontal">
                                         <TextBlock Text="&#xE710;" FontFamily="{StaticResource IconFont}" FontSize="12"
                                                    VerticalAlignment="Center" Margin="0,0,8,0" />
-                                        <TextBlock Text="Add stage" />
+                                        <TextBlock Text="{DynamicResource S.AddStage}" />
                                     </StackPanel>
                                 </Button>
-                                <Button x:Name="RevertStagesButton" Grid.Column="1" Content="Undo" Margin="0,0,8,0"
+                                <Button x:Name="RevertStagesButton" Grid.Column="1" Content="{DynamicResource S.Undo}" Margin="0,0,8,0"
                                         Click="RevertStages_Click" IsEnabled="False" />
-                                <Button x:Name="ApplyStagesButton" Grid.Column="2" Content="Save" MinWidth="96"
+                                <Button x:Name="ApplyStagesButton" Grid.Column="2" Content="{DynamicResource S.Save}" MinWidth="96"
                                         Style="{DynamicResource AccentButtonStyle}" Click="ApplyStages_Click" IsEnabled="False" />
                             </Grid>
                         </StackPanel>
@@ -155,14 +157,14 @@
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <TextBlock Text="Polling rate" Style="{StaticResource RowTitle}" VerticalAlignment="Center" />
+                            <TextBlock Text="{DynamicResource S.PollingRate}" Style="{StaticResource RowTitle}" VerticalAlignment="Center" />
                             <ComboBox x:Name="PollingCombo" Grid.Column="1" Width="150" VerticalAlignment="Center"
                                       SelectionChanged="PollingCombo_SelectionChanged" />
                         </Grid>
                     </Border>
 
                     <!-- Power -->
-                    <TextBlock Text="Power" Style="{StaticResource SectionHeader}" />
+                    <TextBlock Text="{DynamicResource S.Power}" Style="{StaticResource SectionHeader}" />
                     <Border Style="{StaticResource Card}">
                         <Grid Style="{StaticResource RowGrid}">
                             <Grid.ColumnDefinitions>
@@ -170,8 +172,8 @@
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
-                                <TextBlock Text="Battery type" Style="{StaticResource RowTitle}" />
-                                <TextBlock Style="{StaticResource RowDescription}" Text="Match the AA cell in the mouse" />
+                                <TextBlock Text="{DynamicResource S.BatteryType}" Style="{StaticResource RowTitle}" />
+                                <TextBlock Style="{StaticResource RowDescription}" Text="{DynamicResource S.BatteryTypeHint}" />
                             </StackPanel>
                             <ComboBox x:Name="ChemistryCombo" Grid.Column="1" Width="150" VerticalAlignment="Center"
                                       SelectionChanged="ChemistryCombo_SelectionChanged" />
@@ -184,7 +186,7 @@
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <TextBlock Text="Sleep after" Style="{StaticResource RowTitle}" VerticalAlignment="Center" />
+                            <TextBlock Text="{DynamicResource S.SleepAfter}" Style="{StaticResource RowTitle}" VerticalAlignment="Center" />
                             <ComboBox x:Name="SleepCombo" Grid.Column="1" Width="150" VerticalAlignment="Center"
                                       SelectionChanged="SleepCombo_SelectionChanged" />
                         </Grid>
@@ -196,7 +198,7 @@
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <TextBlock Text="Low-battery warning" Style="{StaticResource RowTitle}" VerticalAlignment="Center" />
+                            <TextBlock Text="{DynamicResource S.LowBatteryWarning}" Style="{StaticResource RowTitle}" VerticalAlignment="Center" />
                             <ComboBox x:Name="LowBatteryCombo" Grid.Column="1" Width="150" VerticalAlignment="Center"
                                       SelectionChanged="LowBatteryCombo_SelectionChanged" />
                         </Grid>
@@ -204,14 +206,14 @@
                 </StackPanel>
 
                 <!-- App -->
-                <TextBlock Text="App" Style="{StaticResource SectionHeader}" />
+                <TextBlock Text="{DynamicResource S.App}" Style="{StaticResource SectionHeader}" />
                 <Border Style="{StaticResource Card}">
                     <Grid Style="{StaticResource RowGrid}">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <TextBlock Text="Theme" Style="{StaticResource RowTitle}" VerticalAlignment="Center" />
+                        <TextBlock Text="{DynamicResource S.Theme}" Style="{StaticResource RowTitle}" VerticalAlignment="Center" />
                         <ComboBox x:Name="ThemeCombo" Grid.Column="1" Width="170" VerticalAlignment="Center"
                                   SelectionChanged="ThemeCombo_SelectionChanged" />
                     </Grid>
@@ -222,13 +224,24 @@
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
+                        <TextBlock Text="{DynamicResource S.Language}" Style="{StaticResource RowTitle}" VerticalAlignment="Center" />
+                        <ComboBox x:Name="LanguageCombo" Grid.Column="1" Width="170" VerticalAlignment="Center"
+                                  SelectionChanged="LanguageCombo_SelectionChanged" />
+                    </Grid>
+                </Border>
+                <Border Style="{StaticResource Card}">
+                    <Grid Style="{StaticResource RowGrid}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
                         <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
-                            <TextBlock Text="Show DPI on screen" Style="{StaticResource RowTitle}" />
+                            <TextBlock Text="{DynamicResource S.ShowDpiOnScreen}" Style="{StaticResource RowTitle}" />
                             <TextBlock Style="{StaticResource RowDescription}">
-                                <Hyperlink Click="OpenEventLog_Click">Not appearing? Open event log</Hyperlink>
+                                <Hyperlink Click="OpenEventLog_Click"><Run Text="{DynamicResource S.OpenEventLog}" /></Hyperlink>
                             </TextBlock>
                         </StackPanel>
-                        <CheckBox x:Name="OsdCheck" Grid.Column="1" VerticalAlignment="Center" Content="On"
+                        <CheckBox x:Name="OsdCheck" Grid.Column="1" VerticalAlignment="Center" Content="{DynamicResource S.On}"
                                   Click="OsdCheck_Click" />
                     </Grid>
                 </Border>
@@ -238,8 +251,8 @@
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <TextBlock Text="Low-battery notification" Style="{StaticResource RowTitle}" VerticalAlignment="Center" />
-                        <CheckBox x:Name="NotifyCheck" Grid.Column="1" VerticalAlignment="Center" Content="On"
+                        <TextBlock Text="{DynamicResource S.LowBatteryNotification}" Style="{StaticResource RowTitle}" VerticalAlignment="Center" />
+                        <CheckBox x:Name="NotifyCheck" Grid.Column="1" VerticalAlignment="Center" Content="{DynamicResource S.On}"
                                   Click="NotifyCheck_Click" />
                     </Grid>
                 </Border>
@@ -249,8 +262,8 @@
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <TextBlock Text="Start with Windows" Style="{StaticResource RowTitle}" VerticalAlignment="Center" />
-                        <CheckBox x:Name="StartupCheck" Grid.Column="1" VerticalAlignment="Center" Content="On"
+                        <TextBlock Text="{DynamicResource S.StartWithWindows}" Style="{StaticResource RowTitle}" VerticalAlignment="Center" />
+                        <CheckBox x:Name="StartupCheck" Grid.Column="1" VerticalAlignment="Center" Content="{DynamicResource S.On}"
                                   Click="StartupCheck_Click" />
                     </Grid>
                 </Border>

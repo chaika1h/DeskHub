@@ -146,10 +146,10 @@ internal sealed class TrayIcon : IDisposable
         {
             NativeMethods.AppendMenu(menu, NativeMethods.MF_STRING | NativeMethods.MF_GRAYED, 0, _tooltip.Replace("\n", " · "));
             NativeMethods.AppendMenu(menu, NativeMethods.MF_SEPARATOR, 0, null);
-            NativeMethods.AppendMenu(menu, NativeMethods.MF_STRING, CmdOpen, "Open Viper Control");
-            NativeMethods.AppendMenu(menu, NativeMethods.MF_STRING, CmdRefresh, "Check battery now");
+            NativeMethods.AppendMenu(menu, NativeMethods.MF_STRING, CmdOpen, Services.Loc.T("TrayOpen"));
+            NativeMethods.AppendMenu(menu, NativeMethods.MF_STRING, CmdRefresh, Services.Loc.T("TrayCheck"));
             NativeMethods.AppendMenu(menu, NativeMethods.MF_SEPARATOR, 0, null);
-            NativeMethods.AppendMenu(menu, NativeMethods.MF_STRING, CmdExit, "Exit");
+            NativeMethods.AppendMenu(menu, NativeMethods.MF_STRING, CmdExit, Services.Loc.T("TrayExit"));
             NativeMethods.SetMenuDefaultItem(menu, CmdOpen, 0);
 
             NativeMethods.GetCursorPos(out var point);

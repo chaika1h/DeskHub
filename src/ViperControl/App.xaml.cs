@@ -52,6 +52,7 @@ public partial class App : Application
         };
 
         var settings = AppSettings.Load();
+        Loc.Apply(settings.Language);
         ThemeManager.Apply(settings.Theme);
         _service = new MouseService(settings);
         _tray = new TrayIcon();
@@ -70,6 +71,8 @@ public partial class App : Application
             _eventsRestart.Start();
         };
         _service.Changed += (_, _) => UpdateTray();
+        // New language: re-read the battery so status text and the tray tooltip are rebuilt in it.
+        Loc.Changed += async (_, _) => await _service.RefreshBatteryAsync();
         _service.DpiChanged += (_, change) =>
         {
             if (_service.Settings.ShowDpiOsd)
@@ -106,7 +109,7 @@ public partial class App : Application
             _osd.Prepare();
         }
         _service.LowBattery += (_, percent) => _tray.ShowNotification(
-            "Mouse battery low", $"Your Viper V3 HyperSpeed is at {percent}%. Time for a fresh AA battery.");
+            Loc.T("LowBatteryTitle"), Loc.F("LowBatteryText", percent));
         UpdateTray();
 
         try
@@ -184,9 +187,9 @@ public partial class App : Application
         var threshold = _service.Snapshot?.LowBatteryPercent ?? 10;
         var battery = _service.Connected ? _service.Battery : null;
         var tooltip = battery is { } b
-            ? $"Viper V3 HyperSpeed\nBattery {b}%"
+            ? "Viper V3 HyperSpeed\n" + Loc.F("TrayBattery", b)
             : $"Viper V3 HyperSpeed\n{_service.Status}" +
-              (_service.Battery is { } last ? $" (last seen {last}%)" : string.Empty);
+              (_service.Battery is { } last ? Loc.F("TrayLastSeen", last) : string.Empty);
         _tray.Update(battery, battery <= threshold, tooltip);
     }
 

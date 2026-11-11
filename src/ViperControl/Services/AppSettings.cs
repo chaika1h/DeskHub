@@ -28,6 +28,10 @@ internal sealed class AppSettings
     [System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<AppTheme>))]
     public AppTheme Theme { get; set; } = AppTheme.System;
 
+    /// <summary>UI language: follow Windows, or always English / Turkish.</summary>
+    [System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<AppLanguage>))]
+    public AppLanguage Language { get; set; } = AppLanguage.System;
+
     public static AppSettings Load()
     {
         try

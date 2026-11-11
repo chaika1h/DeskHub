@@ -35,26 +35,9 @@ public partial class MainWindow : Window
             MessageBar.Visibility = Visibility.Collapsed;
         };
 
-        PollingCombo.ItemsSource = ViperCommands.SupportedPollingRates.Select(hz => new Choice<int>(hz, $"{hz} Hz")).ToList();
-        SleepCombo.ItemsSource = SleepMinutes.Select(m => new Choice<int>(m * 60, m == 1 ? "1 minute" : $"{m} minutes")).ToList();
-        LowBatteryCombo.ItemsSource = LowBatteryLevels.Select(p => new Choice<int>(p, $"{p}%")).ToList();
-        ChemistryCombo.ItemsSource = new List<Choice<BatteryChemistry>>
-        {
-            new(BatteryChemistry.Alkaline, "Alkaline"),
-            new(BatteryChemistry.RechargeableNiMh, "Rechargeable (NiMH)"),
-            new(BatteryChemistry.Lithium, "Lithium"),
-        };
-
-        var themes = new List<Choice<AppTheme>>
-        {
-            new(AppTheme.System, "Use system setting"),
-            new(AppTheme.Light, "Light"),
-            new(AppTheme.Dark, "Dark"),
-        };
-        ThemeCombo.ItemsSource = themes;
+        PopulateChoices();
 
         _updating = true;
-        ThemeCombo.SelectedItem = themes.First(t => t.Value == service.Settings.Theme);
         NotifyCheck.IsChecked = service.Settings.NotifyOnLowBattery;
         OsdCheck.IsChecked = service.Settings.ShowDpiOsd;
         try
@@ -68,11 +51,60 @@ public partial class MainWindow : Window
         _updating = false;
 
         _service.Changed += OnServiceChanged;
-        Closed += (_, _) => _service.Changed -= OnServiceChanged;
+        Loc.Changed += OnLanguageChanged;
+        Closed += (_, _) =>
+        {
+            _service.Changed -= OnServiceChanged;
+            Loc.Changed -= OnLanguageChanged;
+        };
 
         ShowSnapshot(_service.Snapshot, replaceStages: true);
         UpdateHeader();
         Loaded += async (_, _) => await RefreshAllAsync();
+    }
+
+    /// <summary>Fills every drop-down with text in the current language, keeping selections.</summary>
+    private void PopulateChoices()
+    {
+        _updating = true;
+        PollingCombo.ItemsSource = ViperCommands.SupportedPollingRates.Select(hz => new Choice<int>(hz, $"{hz} Hz")).ToList();
+        SleepCombo.ItemsSource = SleepMinutes.Select(m => new Choice<int>(m * 60, Loc.Minutes(m))).ToList();
+        LowBatteryCombo.ItemsSource = LowBatteryLevels.Select(p => new Choice<int>(p, Loc.Percent(p))).ToList();
+        ChemistryCombo.ItemsSource = new List<Choice<BatteryChemistry>>
+        {
+            new(BatteryChemistry.Alkaline, Loc.T("Alkaline")),
+            new(BatteryChemistry.RechargeableNiMh, Loc.T("Rechargeable")),
+            new(BatteryChemistry.Lithium, Loc.T("Lithium")),
+        };
+
+        var themes = new List<Choice<AppTheme>>
+        {
+            new(AppTheme.System, Loc.T("UseSystemSetting")),
+            new(AppTheme.Light, Loc.T("Light")),
+            new(AppTheme.Dark, Loc.T("Dark")),
+        };
+        ThemeCombo.ItemsSource = themes;
+        ThemeCombo.SelectedItem = themes.First(t => t.Value == _service.Settings.Theme);
+
+        var languages = new List<Choice<AppLanguage>>
+        {
+            new(AppLanguage.System, Loc.T("UseSystemSetting")),
+            new(AppLanguage.English, "English"),
+            new(AppLanguage.Turkish, "Türkçe"),
+        };
+        LanguageCombo.ItemsSource = languages;
+        LanguageCombo.SelectedItem = languages.First(l => l.Value == _service.Settings.Language);
+        _updating = false;
+
+        ShowSnapshot(_service.Snapshot, replaceStages: false);
+    }
+
+    private void OnLanguageChanged(object? sender, EventArgs e)
+    {
+        PopulateChoices();
+        Renumber();
+        UpdateHeader();
+        MessageBar.Visibility = Visibility.Collapsed; // its text was in the old language
     }
 
     // ---- loading ------------------------------------------------------------
@@ -84,7 +116,7 @@ public partial class MainWindow : Window
             return;
         }
         SetBusy(true);
-        StatusText.Text = "Reading from the mouse…";
+        StatusText.Text = Loc.T("Reading");
         var snapshot = await _service.RefreshAllAsync();
         SetBusy(false);
 
@@ -96,7 +128,7 @@ public partial class MainWindow : Window
         {
             if (snapshot.Errors.Count > 0)
             {
-                ShowMessage("Some settings couldn't be read:\n" + string.Join("\n", snapshot.Errors), MessageKind.Warning, autoHide: false);
+                ShowMessage(Loc.T("SomeUnreadable"), MessageKind.Warning, autoHide: false);
             }
             else if (MessageBar.Visibility == Visibility.Visible && _lastKind == MessageKind.Warning)
             {
@@ -125,7 +157,7 @@ public partial class MainWindow : Window
     private void UpdateHeader()
     {
         StatusText.Text = _service.Connected
-            ? $"Connected · updated {_service.LastUpdated:t}"
+            ? Loc.T("Connected")
             : _service.Status;
         SettingsPanel.IsEnabled = _service.Connected && _service.Snapshot is not null && !_busy;
         UpdateBattery();
@@ -136,14 +168,16 @@ public partial class MainWindow : Window
         var battery = _service.Battery;
         var live = _service.Connected && battery is not null;
         BatteryText.Text = battery?.ToString() ?? "—";
-        BatteryUnit.Visibility = battery is null ? Visibility.Collapsed : Visibility.Visible;
+        // "%" goes after the number in English (100%) and before it in Turkish (%100).
+        BatteryUnit.Visibility = battery is null || Loc.IsTurkish ? Visibility.Collapsed : Visibility.Visible;
+        BatteryPrefix.Visibility = battery is not null && Loc.IsTurkish ? Visibility.Visible : Visibility.Collapsed;
         BatteryBar.Value = battery ?? 0;
         BatteryText.Opacity = live ? 1.0 : 0.5;
 
         // Segoe Fluent Icons: Battery0..Battery9 are U+E850..U+E859, but full (Battery10) is U+E83F.
         // (U+E85A onward are the charging glyphs, which this AA mouse never needs.)
         var level = (int)Math.Round(Math.Clamp(battery ?? 0, 0, 100) / 10.0, MidpointRounding.AwayFromZero);
-        BatteryGlyph.Text = (level == 10 ? '' : (char)(0xE850 + level)).ToString();
+        BatteryGlyph.Text = (level == 10 ? '\uE83F' : (char)(0xE850 + level)).ToString();
 
         // Red at or below the warning level, amber just above it.
         var warnAt = _service.Snapshot?.LowBatteryPercent ?? 10;
@@ -154,27 +188,6 @@ public partial class MainWindow : Window
         BatteryGlyph.SetResourceReference(TextBlock.ForegroundProperty, glyphBrush);
         BatteryBar.SetResourceReference(System.Windows.Controls.Primitives.RangeBase.ForegroundProperty,
             glyphBrush == "TextFillColorSecondaryBrush" ? "AccentFillColorDefaultBrush" : glyphBrush);
-
-        var snapshot = _service.Snapshot;
-        var parts = new List<string>();
-        if (snapshot?.Chemistry is { } chemistry)
-        {
-            parts.Add(chemistry switch
-            {
-                BatteryChemistry.Alkaline => "Alkaline",
-                BatteryChemistry.RechargeableNiMh => "Rechargeable",
-                _ => "Lithium",
-            });
-        }
-        if (snapshot?.LowBatteryPercent is { } low)
-        {
-            parts.Add($"warns at {low}%");
-        }
-        if (!live && battery is not null)
-        {
-            parts.Add("last reading");
-        }
-        BatteryDetail.Text = string.Join(" · ", parts);
     }
 
     private void ShowSnapshot(MouseSnapshot? snapshot, bool replaceStages)
@@ -188,8 +201,8 @@ public partial class MainWindow : Window
             }
 
             Select(PollingCombo, snapshot.PollingRateHz, hz => $"{hz} Hz");
-            Select(SleepCombo, snapshot.SleepSeconds, s => $"{s / 60} minutes");
-            Select(LowBatteryCombo, snapshot.LowBatteryPercent, p => $"{p}%");
+            Select(SleepCombo, snapshot.SleepSeconds, s => Loc.Minutes(s / 60));
+            Select(LowBatteryCombo, snapshot.LowBatteryPercent, Loc.Percent);
             if (snapshot.Chemistry is { } chemistry)
             {
                 ChemistryCombo.SelectedItem = ((IEnumerable<Choice<BatteryChemistry>>)ChemistryCombo.ItemsSource)
@@ -269,7 +282,7 @@ public partial class MainWindow : Window
         for (var i = 0; i < _stages.Count; i++)
         {
             _stages[i].Number = i + 1;
-            _stages[i].Label = $"Stage {i + 1}";
+            _stages[i].Label = Loc.F("Stage", i + 1);
             _stages[i].CanRemove = _stages.Count > 1;
             _stages[i].Brush = StageColors.Brush(StageColors.For(_service.Settings, i + 1));
         }
@@ -285,7 +298,7 @@ public partial class MainWindow : Window
         {
             if (!_stages[i].TryParse(out var stage))
             {
-                problem = $"Stage {i + 1}: enter a number such as 800, or two such as 800 x 1600.";
+                problem = Loc.F("StageInvalid", i + 1);
                 return null;
             }
             list.Add(stage);
@@ -296,7 +309,7 @@ public partial class MainWindow : Window
         }
         if (list.Count == 0)
         {
-            problem = "Keep at least one stage.";
+            problem = Loc.T("KeepOneStage");
             return null;
         }
         return new DpiStages(active == 0 ? 1 : active, list);
@@ -422,7 +435,7 @@ public partial class MainWindow : Window
         if (error is null)
         {
             ShowSnapshot(_service.Snapshot, replaceStages: true);
-            ShowMessage("DPI stages saved to the mouse.", MessageKind.Success);
+            ShowMessage(Loc.T("StagesSaved"), MessageKind.Success);
         }
         else
         {
@@ -437,7 +450,7 @@ public partial class MainWindow : Window
     {
         if (!_updating && PollingCombo.SelectedItem is Choice<int> choice && choice.Value != _service.Snapshot?.PollingRateHz)
         {
-            await ApplyAsync(() => _service.SetPollingRateAsync(choice.Value), $"Polling rate set to {choice.Label}.");
+            await ApplyAsync(() => _service.SetPollingRateAsync(choice.Value), Loc.F("PollingSet", choice.Label));
         }
     }
 
@@ -445,7 +458,7 @@ public partial class MainWindow : Window
     {
         if (!_updating && SleepCombo.SelectedItem is Choice<int> choice && choice.Value != _service.Snapshot?.SleepSeconds)
         {
-            await ApplyAsync(() => _service.SetSleepSecondsAsync(choice.Value), $"The mouse now sleeps after {choice.Label}.");
+            await ApplyAsync(() => _service.SetSleepSecondsAsync(choice.Value), Loc.F("SleepSet", choice.Label));
         }
     }
 
@@ -453,7 +466,7 @@ public partial class MainWindow : Window
     {
         if (!_updating && LowBatteryCombo.SelectedItem is Choice<int> choice && choice.Value != _service.Snapshot?.LowBatteryPercent)
         {
-            await ApplyAsync(() => _service.SetLowBatteryPercentAsync(choice.Value), $"Low-battery warning set to {choice.Label}.");
+            await ApplyAsync(() => _service.SetLowBatteryPercentAsync(choice.Value), Loc.F("LowBatterySet", choice.Label));
         }
     }
 
@@ -461,7 +474,7 @@ public partial class MainWindow : Window
     {
         if (!_updating && ChemistryCombo.SelectedItem is Choice<BatteryChemistry> choice && choice.Value != _service.Snapshot?.Chemistry)
         {
-            await ApplyAsync(() => _service.SetChemistryAsync(choice.Value), $"Battery type set to {choice.Label.ToLowerInvariant()}.");
+            await ApplyAsync(() => _service.SetChemistryAsync(choice.Value), Loc.F("BatteryTypeSet", choice.Label));
         }
     }
 
@@ -500,6 +513,18 @@ public partial class MainWindow : Window
         ThemeManager.Apply(choice.Value);
     }
 
+    private void LanguageCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_updating || LanguageCombo.SelectedItem is not Choice<AppLanguage> choice || choice.Value == _service.Settings.Language)
+        {
+            return;
+        }
+        _service.Settings.Language = choice.Value;
+        _service.Settings.Save();
+        // Rebuilds this window's drop-downs (and this one) through OnLanguageChanged.
+        Dispatcher.BeginInvoke(() => Loc.Apply(choice.Value));
+    }
+
     private void OsdCheck_Click(object sender, RoutedEventArgs e)
     {
         _service.Settings.ShowDpiOsd = OsdCheck.IsChecked == true;
@@ -511,7 +536,7 @@ public partial class MainWindow : Window
         var path = Native.HidEventListener.LogPath;
         if (!System.IO.File.Exists(path))
         {
-            ShowMessage("No events logged yet. The log is created when the app starts with the receiver plugged in.", MessageKind.Warning);
+            ShowMessage(Loc.T("NoEventsYet"), MessageKind.Warning);
             return;
         }
         System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("notepad.exe", $"\"{path}\"") { UseShellExecute = false });
@@ -525,7 +550,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or System.IO.IOException)
         {
-            ShowMessage("Couldn't change the startup setting: " + ex.Message, MessageKind.Error);
+            ShowMessage(Loc.F("StartupFailed", ex.Message), MessageKind.Error);
             StartupCheck.IsChecked = StartupRegistration.IsEnabled;
         }
     }
