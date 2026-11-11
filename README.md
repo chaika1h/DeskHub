@@ -19,12 +19,6 @@ Settings are stored in the mouse itself, so they still apply when the app isn't 
 
 Close Razer Synapse first, and uninstall it if you're replacing it. Two programs talking to the receiver at once causes errors.
 
-Pick one build:
-
-| File | Size | Needs |
-|---|---|---|
-| `ViperControl-small.zip` | under 1 MB | [.NET 10 Desktop Runtime (x64)](https://dotnet.microsoft.com/download/dotnet/10.0) installed once |
-| `ViperControl-standalone.zip` | about 60 MB | nothing |
 
 Unzip it and put `ViperControl.exe` wherever you want it to live, for example `%LOCALAPPDATA%\Programs\ViperControl\`. Then run it. The exe isn't code-signed, so Windows SmartScreen will warn you the first time: choose **More info → Run anyway**.
 
