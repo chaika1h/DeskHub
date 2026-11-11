@@ -34,12 +34,6 @@ Unzip it and put `ViperControl.exe` wherever you want it to live, for example `%
 
 The app doesn't need administrator rights and never connects to the internet. Its only files are `%LOCALAPPDATA%\ViperControl\settings.json` and, if you turn on start-with-Windows, one entry under the current user's `Run` registry key.
 
-## Things to know
-
-- **It hasn't been tested with real hardware yet.** The protocol (the command bytes the mouse understands) comes from OpenSynapse's documented support for this mouse. Automated tests run it against a simulated mouse. Every change is read back from the mouse, and if the mouse holds a different value afterwards, the previous value is restored and you see an error.
-- OpenSynapse notes that its DPI-stage *write* hadn't been confirmed on hardware when it was added. If saving DPI stages fails, the app restores your old stages and tells you.
-- If the mouse is asleep, the app shows "Mouse asleep or out of range". Move the mouse and press refresh.
-- The mouse may not be able to report its battery type back. In that case the app shows the type you last picked here.
 
 ## Building from source
 
