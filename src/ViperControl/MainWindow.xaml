@@ -158,7 +158,7 @@
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <TextBlock Text="{DynamicResource S.PollingRate}" Style="{StaticResource RowTitle}" VerticalAlignment="Center" />
-                            <ComboBox x:Name="PollingCombo" Grid.Column="1" Width="150" VerticalAlignment="Center"
+                            <ComboBox x:Name="PollingCombo" Grid.Column="1" Width="220" VerticalAlignment="Center"
                                       SelectionChanged="PollingCombo_SelectionChanged" />
                         </Grid>
                     </Border>
@@ -175,7 +175,7 @@
                                 <TextBlock Text="{DynamicResource S.BatteryType}" Style="{StaticResource RowTitle}" />
                                 <TextBlock Style="{StaticResource RowDescription}" Text="{DynamicResource S.BatteryTypeHint}" />
                             </StackPanel>
-                            <ComboBox x:Name="ChemistryCombo" Grid.Column="1" Width="150" VerticalAlignment="Center"
+                            <ComboBox x:Name="ChemistryCombo" Grid.Column="1" Width="220" VerticalAlignment="Center"
                                       SelectionChanged="ChemistryCombo_SelectionChanged" />
                         </Grid>
                     </Border>
@@ -187,7 +187,7 @@
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <TextBlock Text="{DynamicResource S.SleepAfter}" Style="{StaticResource RowTitle}" VerticalAlignment="Center" />
-                            <ComboBox x:Name="SleepCombo" Grid.Column="1" Width="150" VerticalAlignment="Center"
+                            <ComboBox x:Name="SleepCombo" Grid.Column="1" Width="220" VerticalAlignment="Center"
                                       SelectionChanged="SleepCombo_SelectionChanged" />
                         </Grid>
                     </Border>
@@ -199,7 +199,7 @@
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <TextBlock Text="{DynamicResource S.LowBatteryWarning}" Style="{StaticResource RowTitle}" VerticalAlignment="Center" />
-                            <ComboBox x:Name="LowBatteryCombo" Grid.Column="1" Width="150" VerticalAlignment="Center"
+                            <ComboBox x:Name="LowBatteryCombo" Grid.Column="1" Width="220" VerticalAlignment="Center"
                                       SelectionChanged="LowBatteryCombo_SelectionChanged" />
                         </Grid>
                     </Border>
@@ -214,7 +214,7 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <TextBlock Text="{DynamicResource S.Theme}" Style="{StaticResource RowTitle}" VerticalAlignment="Center" />
-                        <ComboBox x:Name="ThemeCombo" Grid.Column="1" Width="170" VerticalAlignment="Center"
+                        <ComboBox x:Name="ThemeCombo" Grid.Column="1" Width="220" VerticalAlignment="Center"
                                   SelectionChanged="ThemeCombo_SelectionChanged" />
                     </Grid>
                 </Border>
@@ -225,7 +225,7 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <TextBlock Text="{DynamicResource S.Language}" Style="{StaticResource RowTitle}" VerticalAlignment="Center" />
-                        <ComboBox x:Name="LanguageCombo" Grid.Column="1" Width="170" VerticalAlignment="Center"
+                        <ComboBox x:Name="LanguageCombo" Grid.Column="1" Width="220" VerticalAlignment="Center"
                                   SelectionChanged="LanguageCombo_SelectionChanged" />
                     </Grid>
                 </Border>
