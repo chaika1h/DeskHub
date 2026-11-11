@@ -284,7 +284,7 @@ public partial class MainWindow : Window
             _stages[i].Number = i + 1;
             _stages[i].Label = Loc.F("Stage", i + 1);
             _stages[i].CanRemove = _stages.Count > 1;
-            _stages[i].Brush = StageColors.Brush(StageColors.For(_service.Settings, i + 1));
+            _stages[i].Brush = StageColors.Brush(i + 1);
         }
         AddStageButton.IsEnabled = _stages.Count < ViperCommands.MaxStages;
     }
@@ -349,48 +349,6 @@ public partial class MainWindow : Window
         row.PropertyChanged += Row_PropertyChanged;
         _stages.Add(row);
         Renumber();
-    }
-
-    private void StageColor_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is not FrameworkElement { DataContext: StageRow row } target)
-        {
-            return;
-        }
-
-        ColorSwatches.Children.Clear();
-        var current = StageColors.For(_service.Settings, row.Number);
-        foreach (var hex in StageColors.Palette)
-        {
-            var swatch = new Button
-            {
-                Width = 32,
-                Height = 32,
-                Margin = new Thickness(3),
-                Padding = new Thickness(0),
-                ToolTip = hex,
-                Content = new System.Windows.Shapes.Ellipse
-                {
-                    Width = 18,
-                    Height = 18,
-                    Fill = StageColors.Brush(hex),
-                    Stroke = string.Equals(hex, current, StringComparison.OrdinalIgnoreCase)
-                        ? TryFindResource("TextFillColorPrimaryBrush") as System.Windows.Media.Brush ?? System.Windows.Media.Brushes.Gray
-                        : null,
-                    StrokeThickness = 2,
-                },
-            };
-            swatch.Click += (_, _) =>
-            {
-                StageColors.Set(_service.Settings, row.Number, hex);
-                row.Brush = StageColors.Brush(hex);
-                ColorPopup.IsOpen = false;
-            };
-            ColorSwatches.Children.Add(swatch);
-        }
-
-        ColorPopup.PlacementTarget = target;
-        ColorPopup.IsOpen = true;
     }
 
     private void RemoveStage_Click(object sender, RoutedEventArgs e)

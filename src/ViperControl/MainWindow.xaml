@@ -113,10 +113,10 @@
                                             <RadioButton GroupName="ActiveStage" Content="{Binding Label}"
                                                          IsChecked="{Binding IsActive, Mode=TwoWay}" VerticalAlignment="Center"
                                                          ToolTip="{DynamicResource S.ActiveStage}" />
-                                            <Button Grid.Column="1" Margin="0,0,8,0" Width="36" Height="32" Padding="0"
-                                                    Click="StageColor_Click" ToolTip="{DynamicResource S.StageColour}">
-                                                <Ellipse Width="14" Height="14" Fill="{Binding Brush}" />
-                                            </Button>
+                                            <!-- The mouse's indicator colour for this stage position (fixed). -->
+                                            <Ellipse Grid.Column="1" Width="12" Height="12" Margin="0,0,14,0"
+                                                     VerticalAlignment="Center" Fill="{Binding Brush}"
+                                                     ToolTip="{DynamicResource S.StageColour}" />
                                             <TextBox Grid.Column="2" Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}"
                                                      VerticalAlignment="Center" TextAlignment="Right"
                                                      ToolTip="{DynamicResource S.DpiHint}" />
@@ -269,15 +269,5 @@
                 </Border>
             </StackPanel>
         </ScrollViewer>
-
-        <!-- Stage colour picker -->
-        <Popup x:Name="ColorPopup" StaysOpen="False" Placement="Bottom" AllowsTransparency="True"
-               PopupAnimation="Fade">
-            <Border Background="{DynamicResource SolidBackgroundFillColorQuarternaryBrush}"
-                    BorderBrush="{DynamicResource SurfaceStrokeColorFlyoutBrush}" BorderThickness="1"
-                    CornerRadius="8" Padding="8" Margin="0,4,0,0">
-                <WrapPanel x:Name="ColorSwatches" Width="190" />
-            </Border>
-        </Popup>
     </Grid>
 </Window>

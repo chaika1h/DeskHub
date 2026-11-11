@@ -30,7 +30,7 @@ internal static class Loc
         ["Sensitivity"] = ("Sensitivity", "Hassasiyet"),
         ["DpiStages"] = ("DPI stages", "DPI kademeleri"),
         ["ActiveStage"] = ("Active stage", "Etkin kademe"),
-        ["StageColour"] = ("Stage colour", "Kademe rengi"),
+        ["StageColour"] = ("Indicator colour on the mouse for this stage", "Faredeki bu kademenin gösterge rengi"),
         ["DpiHint"] = ("DPI, or X x Y such as 800 x 1600", "DPI ya da 800 x 1600 gibi X x Y"),
         ["RemoveStage"] = ("Remove stage", "Kademeyi kaldır"),
         ["AddStage"] = ("Add stage", "Kademe ekle"),

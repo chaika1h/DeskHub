@@ -84,7 +84,7 @@ public partial class App : Application
                     _osd.Prepare();
                 }
                 var color = change.Stage is { } stage
-                    ? StageColors.Parse(StageColors.For(_service.Settings, stage))
+                    ? StageColors.For(stage)
                     : (System.Windows.Media.Color?)null;
                 _osd.ShowChange(change, color);
             }

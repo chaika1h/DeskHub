@@ -2,56 +2,28 @@ using System.Windows.Media;
 
 namespace ViperControl.Services;
 
-/// <summary>Colours that identify DPI stages, like Synapse's stage colours.</summary>
+/// <summary>
+/// The colours of the mouse's DPI indicator light. They are fixed by the stage's position,
+/// as in Synapse: 1 red, 2 green, 3 blue, 4 teal, 5 yellow. They can't be changed.
+/// </summary>
 internal static class StageColors
 {
-    /// <summary>Synapse-style defaults: red, green, blue, cyan, yellow.</summary>
-    public static readonly string[] Defaults = ["#E8202A", "#44D62C", "#1F7AE0", "#00B7C3", "#FFB900"];
-
-    /// <summary>Choices offered in the colour picker.</summary>
-    public static readonly string[] Palette =
+    private static readonly Color[] Colours =
     [
-        "#E8202A", "#FF8C00", "#FFB900", "#44D62C", "#00B7C3",
-        "#1F7AE0", "#8764B8", "#E3008C", "#FFFFFF", "#7A7A7A",
+        Color.FromRgb(0xE8, 0x20, 0x2A), // red
+        Color.FromRgb(0x44, 0xD6, 0x2C), // green
+        Color.FromRgb(0x1F, 0x7A, 0xE0), // blue
+        Color.FromRgb(0x00, 0xC8, 0xD7), // teal
+        Color.FromRgb(0xFF, 0xD3, 0x00), // yellow
     ];
 
-    public static Color Parse(string hex)
-    {
-        try
-        {
-            return (Color)ColorConverter.ConvertFromString(hex);
-        }
-        catch (FormatException)
-        {
-            return Colors.Gray;
-        }
-    }
+    /// <summary>Colour for a 1-based stage position.</summary>
+    public static Color For(int stage) => Colours[Math.Clamp(stage - 1, 0, Colours.Length - 1)];
 
-    public static SolidColorBrush Brush(string hex)
+    public static SolidColorBrush Brush(int stage)
     {
-        var brush = new SolidColorBrush(Parse(hex));
+        var brush = new SolidColorBrush(For(stage));
         brush.Freeze();
         return brush;
-    }
-
-    /// <summary>Colour for a 1-based stage, falling back to the default for that slot.</summary>
-    public static string For(AppSettings settings, int stage)
-    {
-        var index = stage - 1;
-        if (index >= 0 && index < settings.StageColors.Count && !string.IsNullOrWhiteSpace(settings.StageColors[index]))
-        {
-            return settings.StageColors[index];
-        }
-        return Defaults[Math.Clamp(index, 0, Defaults.Length - 1)];
-    }
-
-    public static void Set(AppSettings settings, int stage, string hex)
-    {
-        while (settings.StageColors.Count < Defaults.Length)
-        {
-            settings.StageColors.Add(Defaults[settings.StageColors.Count]);
-        }
-        settings.StageColors[stage - 1] = hex;
-        settings.Save();
     }
 }

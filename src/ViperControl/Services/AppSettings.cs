@@ -21,9 +21,6 @@ internal sealed class AppSettings
     /// <summary>Show the new DPI on screen when the DPI button is pressed.</summary>
     public bool ShowDpiOsd { get; set; } = true;
 
-    /// <summary>Colour per DPI stage slot (index 0 = stage 1), as #RRGGBB.</summary>
-    public List<string> StageColors { get; set; } = [.. Services.StageColors.Defaults];
-
     /// <summary>Window theme: follow Windows, or always light / dark.</summary>
     [System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<AppTheme>))]
     public AppTheme Theme { get; set; } = AppTheme.System;
