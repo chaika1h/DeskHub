@@ -114,6 +114,11 @@ public partial class MainWindow : Window
         {
             ShowSnapshot(_service.Snapshot, replaceStages: !StagesDirty());
         }
+        // The mouse is reachable again: an old "not answering" warning no longer applies.
+        if (_service.Connected && _lastKind == MessageKind.Warning && MessageBar.Visibility == Visibility.Visible)
+        {
+            MessageBar.Visibility = Visibility.Collapsed;
+        }
         UpdateHeader();
     }
 

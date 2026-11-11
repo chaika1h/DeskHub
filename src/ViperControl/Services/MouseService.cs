@@ -15,8 +15,8 @@ internal sealed record DpiChange(DpiStage Dpi, int? Stage, int? StageCount);
 internal sealed class MouseService : IDisposable
 {
     private static readonly TimeSpan FastInterval = TimeSpan.FromSeconds(30);
-    private static readonly TimeSpan SlowInterval = TimeSpan.FromMinutes(5);
-    private static readonly TimeSpan RetryInterval = TimeSpan.FromMinutes(1);
+    private static readonly TimeSpan SlowInterval = TimeSpan.FromMinutes(3);
+    private static readonly TimeSpan RetryInterval = TimeSpan.FromSeconds(30);
 
     private readonly ViperMouse _mouse = new(HidDevice.OpenViper);
     private readonly SemaphoreSlim _gate = new(1, 1);
@@ -93,6 +93,13 @@ internal sealed class MouseService : IDisposable
 
     private async Task CheckDpiAsync()
     {
+        if (!Connected)
+        {
+            // An event while we think the mouse is unreachable usually means it just woke up.
+            await RefreshBatteryAsync();
+            return;
+        }
+
         var result = await RunAsync(() => _mouse.ReadCurrentDpi());
         if (result.Error is not null || result.Value is not { } dpi)
         {
@@ -152,6 +159,7 @@ internal sealed class MouseService : IDisposable
 
     public async Task RefreshBatteryAsync()
     {
+        var wasConnected = Connected;
         var result = await RunAsync(() => _mouse.ReadBatteryPercent());
         if (result.Error is null)
         {
@@ -162,6 +170,13 @@ internal sealed class MouseService : IDisposable
             UpdateFailure(result.Error);
         }
         Changed?.Invoke(this, EventArgs.Empty);
+
+        // The mouse is back (woke up, came into range, receiver replugged) or was never
+        // fully read: load everything, exactly as the refresh button does.
+        if (result.Error is null && (!wasConnected || Snapshot is null))
+        {
+            await RefreshAllAsync();
+        }
     }
 
     public async Task<MouseSnapshot?> RefreshAllAsync()
