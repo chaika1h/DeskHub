@@ -37,6 +37,12 @@ public partial class MainWindow : Window
 
         PopulateChoices();
 
+        // A closed drop-down must not change its value when the wheel passes over it.
+        foreach (var combo in new[] { PollingCombo, ChemistryCombo, SleepCombo, LowBatteryCombo, ThemeCombo, LanguageCombo })
+        {
+            combo.PreviewMouseWheel += ClosedComboBox_PreviewMouseWheel;
+        }
+
         _updating = true;
         NotifyCheck.IsChecked = service.Settings.NotifyOnLowBattery;
         OsdCheck.IsChecked = service.Settings.ShowDpiOsd;
@@ -516,6 +522,30 @@ public partial class MainWindow : Window
     private async void Refresh_Click(object sender, RoutedEventArgs e) => await RefreshAllAsync();
 
     // ---- helpers ---------------------------------------------------------------
+
+    /// <summary>
+    /// While a drop-down is closed, the wheel scrolls the page instead of changing the
+    /// selection. Once it's open, the wheel scrolls its list as usual.
+    /// </summary>
+    private static void ClosedComboBox_PreviewMouseWheel(object sender, System.Windows.Input.MouseWheelEventArgs e)
+    {
+        if (sender is not ComboBox { IsDropDownOpen: false } combo)
+        {
+            return;
+        }
+
+        e.Handled = true;
+        DependencyObject? parent = combo;
+        while (parent is not null and not ScrollViewer)
+        {
+            parent = System.Windows.Media.VisualTreeHelper.GetParent(parent);
+        }
+        (parent as ScrollViewer)?.RaiseEvent(new System.Windows.Input.MouseWheelEventArgs(e.MouseDevice, e.Timestamp, e.Delta)
+        {
+            RoutedEvent = MouseWheelEvent,
+            Source = combo,
+        });
+    }
 
     private void SetBusy(bool busy)
     {
