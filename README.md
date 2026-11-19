@@ -20,13 +20,22 @@ Settings are stored in the mouse itself, so they still apply when the app isn't 
 Close Razer Synapse first, and uninstall it if you're replacing it. Two programs talking to the receiver at once causes errors.
 
 
-Unzip it and put `ViperControl.exe` wherever you want it to live, for example `%LOCALAPPDATA%\Programs\ViperControl\`. Then run it. The exe isn't code-signed, so Windows SmartScreen will warn you the first time: choose **More info → Run anyway**.
+Run `ViperControl.exe` from wherever you downloaded or built it. If you downloaded it, SmartScreen may warn you because the exe isn't code-signed: choose **More info → Run anyway**, or unblock the zip first (Properties → Unblock).
+
+### Installing
+
+In the window, under **App**, choose **Install**. The app copies itself to `%LOCALAPPDATA%\Programs\ViperControl`, adds a **Viper Control** shortcut to the Start menu (so Windows search finds it), and adds an entry to **Settings → Apps**. Then it restarts from the installed copy, and you can delete the downloaded file. No administrator rights are needed.
+
+- **Updating:** run a newer `ViperControl.exe`. If the installed copy is running, it asks whether to update it; otherwise use **Update** under **App**.
+- **Uninstalling:** **Settings → Apps → Viper Control → Uninstall**. This closes the app if it's running and removes the app, its shortcut, its start-with-Windows entry and its settings.
+
+### Using it
 
 - Closing the window leaves the tray icon running. To quit, right-click the tray icon and choose **Exit**.
 - Left-click the tray icon to open the window.
 - If the icon is hidden, drag it from the taskbar overflow (^) onto the taskbar.
 
-The app doesn't need administrator rights and never connects to the internet. Its only files are `%LOCALAPPDATA%\ViperControl\settings.json` and, if you turn on start-with-Windows, one entry under the current user's `Run` registry key.
+The app doesn't need administrator rights and never connects to the internet. It stores settings and logs in `%LOCALAPPDATA%\ViperControl`. Installing adds the files and entries described above, and turning on start-with-Windows adds one entry under the current user's `Run` registry key.
 
 
 ## Building from source

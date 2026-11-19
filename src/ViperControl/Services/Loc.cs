@@ -96,6 +96,21 @@ internal static class Loc
         ["ErrReadback"] = ("The mouse didn't keep the new value, so the previous one was put back.",
                            "Fare yeni değeri kaydetmedi; önceki değer geri yüklendi."),
 
+        // Install, update, uninstall
+        ["InstallTitle"] = ("Install on this PC", "Bu bilgisayara yükle"),
+        ["UpdateTitle"] = ("Update the installed app", "Yüklü uygulamayı güncelle"),
+        ["InstallHint"] = ("Adds Viper Control to the Start menu and to Settings → Apps.",
+                           "Viper Control'ü Başlat menüsüne ve Ayarlar → Uygulamalar'a ekler."),
+        ["InstallButton"] = ("Install", "Yükle"),
+        ["UpdateButton"] = ("Update", "Güncelle"),
+        ["InstallFailed"] = ("Couldn't install: {0}", "Yüklenemedi: {0}"),
+        ["UpdatePrompt"] = ("Viper Control is already installed and running. Update it to this version?",
+                            "Viper Control zaten yüklü ve çalışıyor. Bu sürüme güncellensin mi?"),
+        ["UninstallPrompt"] = ("Remove Viper Control and its settings from this PC?",
+                               "Viper Control ve ayarları bu bilgisayardan kaldırılsın mı?"),
+        ["CloseRunningFailed"] = ("Viper Control is still running. Exit it from the tray icon and try again.",
+                                  "Viper Control hâlâ çalışıyor. Bildirim alanındaki simgeden çıkıp yeniden deneyin."),
+
         // Tray and notification
         ["TrayBattery"] = ("Battery {0}%", "Pil %{0}"),
         ["TrayLastSeen"] = (" (last seen {0}%)", " (son okunan %{0})"),

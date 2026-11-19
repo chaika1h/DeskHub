@@ -207,6 +207,21 @@
 
                 <!-- App -->
                 <TextBlock Text="{DynamicResource S.App}" Style="{StaticResource SectionHeader}" />
+                <!-- Shown only when running a downloaded copy, not the installed one. -->
+                <Border x:Name="InstallCard" Style="{StaticResource Card}" Visibility="Collapsed">
+                    <Grid Style="{StaticResource RowGrid}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock x:Name="InstallTitle" Style="{StaticResource RowTitle}" />
+                            <TextBlock Style="{StaticResource RowDescription}" Text="{DynamicResource S.InstallHint}" />
+                        </StackPanel>
+                        <Button x:Name="InstallButton" Grid.Column="1" MinWidth="120" VerticalAlignment="Center"
+                                Style="{DynamicResource AccentButtonStyle}" Click="Install_Click" />
+                    </Grid>
+                </Border>
                 <Border Style="{StaticResource Card}">
                     <Grid Style="{StaticResource RowGrid}">
                         <Grid.ColumnDefinitions>

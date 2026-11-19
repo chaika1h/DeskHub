@@ -11,10 +11,13 @@ public partial class App : Application
 {
     private const string InstanceName = @"Local\ViperControl.SingleInstance";
     private const string ShowEventName = @"Local\ViperControl.Show";
+    private const string ExitEventName = @"Local\ViperControl.Exit";
 
     private Mutex? _instance;
     private EventWaitHandle? _showEvent;
     private RegisteredWaitHandle? _showWait;
+    private EventWaitHandle? _exitEvent;
+    private RegisteredWaitHandle? _exitWait;
     private MouseService? _service;
     private TrayIcon? _tray;
     private MainWindow? _window;
@@ -27,23 +30,65 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
-        var trayOnly = e.Args.Contains("--tray", StringComparer.OrdinalIgnoreCase);
+        bool HasArg(string name) => e.Args.Contains(name, StringComparer.OrdinalIgnoreCase);
+        var trayOnly = HasArg("--tray");
 
         _instance = new Mutex(initiallyOwned: true, InstanceName, out var isFirst);
         _showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ShowEventName);
+        _exitEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ExitEventName);
+
+        if (HasArg("--uninstall"))
+        {
+            Loc.Apply(AppSettings.Load().Language);
+            RunUninstall(quiet: HasArg("--quiet"), isFirst);
+            return;
+        }
+
         if (!isFirst)
         {
-            // Already running: bring that window up instead (unless this is the login launch).
-            if (!trayOnly)
+            if (HasArg("--replace"))
             {
-                _showEvent.Set();
+                // Started by an install or update: wait for the copy that launched us to exit.
+                if (!WaitForInstance(TimeSpan.FromSeconds(20)))
+                {
+                    Shutdown();
+                    return;
+                }
             }
-            Shutdown();
-            return;
+            else if (!Installer.IsRunningInstalled && Installer.IsInstalled && !trayOnly)
+            {
+                // A newly downloaded copy while the installed one runs: offer to update it.
+                Loc.Apply(AppSettings.Load().Language);
+                var answer = MessageBox.Show(Loc.T("UpdatePrompt"), "Viper Control",
+                    MessageBoxButton.YesNo, MessageBoxImage.Question);
+                if (answer == MessageBoxResult.Yes && CloseRunningCopy())
+                {
+                    InstallAndRelaunch();
+                }
+                else
+                {
+                    _showEvent.Set();
+                    Shutdown();
+                }
+                return;
+            }
+            else
+            {
+                // Already running: bring that window up instead (unless this is the login launch).
+                if (!trayOnly)
+                {
+                    _showEvent.Set();
+                }
+                Shutdown();
+                return;
+            }
         }
 
         _showWait = ThreadPool.RegisterWaitForSingleObject(_showEvent,
             (_, _) => Dispatcher.BeginInvoke(ShowMainWindow), null, Timeout.Infinite, executeOnlyOnce: false);
+        // Lets an update or uninstall close this copy cleanly.
+        _exitWait = ThreadPool.RegisterWaitForSingleObject(_exitEvent,
+            (_, _) => Dispatcher.BeginInvoke(ExitApp), null, Timeout.Infinite, executeOnlyOnce: true);
 
         DispatcherUnhandledException += (_, args) =>
         {
@@ -217,6 +262,69 @@ public partial class App : Application
         timer.Start();
     }
 
+    /// <summary>Waits until no other copy holds the single-instance lock; this copy then owns it.</summary>
+    private bool WaitForInstance(TimeSpan timeout)
+    {
+        try
+        {
+            return _instance!.WaitOne(timeout);
+        }
+        catch (AbandonedMutexException)
+        {
+            return true; // the other copy ended without releasing it; we own it now
+        }
+    }
+
+    /// <summary>Asks the running copy to exit and waits for it.</summary>
+    private bool CloseRunningCopy()
+    {
+        _exitEvent!.Set();
+        if (WaitForInstance(TimeSpan.FromSeconds(10)))
+        {
+            return true;
+        }
+        MessageBox.Show(Loc.T("CloseRunningFailed"), "Viper Control", MessageBoxButton.OK, MessageBoxImage.Warning);
+        Shutdown();
+        return false;
+    }
+
+    /// <summary>Copies this exe into the install folder, starts the installed copy and exits.</summary>
+    internal void InstallAndRelaunch()
+    {
+        try
+        {
+            Installer.Install();
+            Installer.LaunchInstalled();
+        }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or
+                                       System.ComponentModel.Win32Exception or System.Runtime.InteropServices.COMException)
+        {
+            MessageBox.Show(Loc.F("InstallFailed", ex.Message), "Viper Control", MessageBoxButton.OK, MessageBoxImage.Error);
+            if (_service is null)
+            {
+                Shutdown();
+            }
+            return;
+        }
+        ExitApp();
+    }
+
+    private void RunUninstall(bool quiet, bool isFirst)
+    {
+        if (!quiet && MessageBox.Show(Loc.T("UninstallPrompt"), "Viper Control",
+                MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+        {
+            Shutdown();
+            return;
+        }
+        if (!isFirst && !CloseRunningCopy())
+        {
+            return;
+        }
+        Installer.Uninstall();
+        Shutdown();
+    }
+
     private void ExitApp()
     {
         _window?.Close();
@@ -231,6 +339,8 @@ public partial class App : Application
     protected override void OnExit(ExitEventArgs e)
     {
         _showWait?.Unregister(null);
+        _exitWait?.Unregister(null);
+        _exitEvent?.Dispose();
         _events?.Dispose();
         _tray?.Dispose();
         _service?.Dispose();

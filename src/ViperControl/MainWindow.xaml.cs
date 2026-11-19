@@ -36,6 +36,7 @@ public partial class MainWindow : Window
         };
 
         PopulateChoices();
+        UpdateInstallCard();
 
         // A closed drop-down must not change its value when the wheel passes over it.
         foreach (var combo in new[] { PollingCombo, ChemistryCombo, SleepCombo, LowBatteryCombo, ThemeCombo, LanguageCombo })
@@ -105,8 +106,23 @@ public partial class MainWindow : Window
         ShowSnapshot(_service.Snapshot, replaceStages: false);
     }
 
+    private void UpdateInstallCard()
+    {
+        InstallCard.Visibility = Installer.IsRunningInstalled ? Visibility.Collapsed : Visibility.Visible;
+        InstallTitle.Text = Loc.T(Installer.IsInstalled ? "UpdateTitle" : "InstallTitle");
+        InstallButton.Content = Loc.T(Installer.IsInstalled ? "UpdateButton" : "InstallButton");
+    }
+
+    private void Install_Click(object sender, RoutedEventArgs e)
+    {
+        InstallButton.IsEnabled = false;
+        ((App)Application.Current).InstallAndRelaunch();
+        InstallButton.IsEnabled = true; // only reached if installing failed
+    }
+
     private void OnLanguageChanged(object? sender, EventArgs e)
     {
+        UpdateInstallCard();
         PopulateChoices();
         Renumber();
         UpdateHeader();
