@@ -17,6 +17,14 @@ internal sealed class TrayIcon : IDisposable
     private const int WM_DEVICECHANGE = 0x0219;
     private const int WM_SETTINGCHANGE = 0x001A;
     private const int WM_NULL = 0x0000;
+    private const int WM_POWERBROADCAST = 0x0218;
+    private const int PBT_APMRESUMESUSPEND = 0x0007;
+    private const int PBT_APMRESUMEAUTOMATIC = 0x0012;
+    private const int PBT_POWERSETTINGCHANGE = 0x8013;
+
+    // Display on/off. Laptops with Modern Standby don't send resume messages, but the
+    // display coming back on is a reliable sign the PC has woken up.
+    private static readonly Guid ConsoleDisplayState = new("6FE69556-704A-47A0-8F24-C28D936FDA47");
 
     private const int CmdOpen = 1;
     private const int CmdRefresh = 2;
@@ -29,6 +37,9 @@ internal sealed class TrayIcon : IDisposable
     private string _tooltip = "Viper Control";
     private int? _percent;
     private bool _low;
+    private bool _stale;
+    private int? _displayState; // null until Windows reports the initial state
+    private readonly IntPtr _powerNotification;
 
     public TrayIcon()
     {
@@ -43,7 +54,12 @@ internal sealed class TrayIcon : IDisposable
             ExtendedWindowStyle = 0x00000080,            // WS_EX_TOOLWINDOW
         });
         _window.AddHook(WndProc);
+        var guid = ConsoleDisplayState;
+        _powerNotification = NativeMethods.RegisterPowerSettingNotification(_window.Handle, ref guid, 0);
     }
+
+    /// <summary>Raised when the PC wakes from sleep or the display turns back on.</summary>
+    public event EventHandler? Resumed;
 
     /// <summary>Raised when Windows broadcasts a settings change (theme switches included).</summary>
     public event EventHandler? SettingsChanged;
@@ -53,10 +69,12 @@ internal sealed class TrayIcon : IDisposable
     public event EventHandler? ExitRequested;
     public event EventHandler? DevicesChanged;
 
-    public void Update(int? percent, bool low, string tooltip)
+    /// <param name="stale">Show the number dimmed: it's the last reading, not a live one.</param>
+    public void Update(int? percent, bool low, bool stale, string tooltip)
     {
         _percent = percent;
         _low = low;
+        _stale = stale;
         _tooltip = tooltip.Length > 127 ? tooltip[..127] : tooltip;
         Apply();
     }
@@ -73,7 +91,7 @@ internal sealed class TrayIcon : IDisposable
 
     private void Apply()
     {
-        var newIcon = IconRenderer.Render(_percent, _low);
+        var newIcon = IconRenderer.Render(_percent, _low, _stale);
         var data = NewData();
         data.uFlags = NativeMethods.NIF_MESSAGE | NativeMethods.NIF_ICON | NativeMethods.NIF_TIP | NativeMethods.NIF_SHOWTIP;
         data.uCallbackMessage = CallbackMessage;
@@ -126,6 +144,27 @@ internal sealed class TrayIcon : IDisposable
         {
             _added = false; // Explorer restarted
             Apply();
+        }
+        else if (msg == WM_POWERBROADCAST)
+        {
+            var kind = (int)wParam;
+            if (kind is PBT_APMRESUMEAUTOMATIC or PBT_APMRESUMESUSPEND)
+            {
+                Resumed?.Invoke(this, EventArgs.Empty);
+            }
+            else if (kind == PBT_POWERSETTINGCHANGE && lParam != IntPtr.Zero &&
+                     Marshal.PtrToStructure<Guid>(lParam) == ConsoleDisplayState)
+            {
+                // POWERBROADCAST_SETTING.Data (offset 20): 0 = off, 1 = on, 2 = dimmed.
+                // Only off -> on counts as waking up; the first report is just the current state.
+                var state = Marshal.ReadInt32(lParam, 20);
+                var wasOff = _displayState == 0;
+                _displayState = state;
+                if (wasOff && state == 1)
+                {
+                    Resumed?.Invoke(this, EventArgs.Empty);
+                }
+            }
         }
         else if (msg == WM_DEVICECHANGE)
         {
@@ -181,6 +220,10 @@ internal sealed class TrayIcon : IDisposable
 
     public void Dispose()
     {
+        if (_powerNotification != IntPtr.Zero)
+        {
+            NativeMethods.UnregisterPowerSettingNotification(_powerNotification);
+        }
         if (_added)
         {
             var data = NewData();

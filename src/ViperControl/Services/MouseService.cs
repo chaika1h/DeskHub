@@ -27,10 +27,21 @@ internal sealed class MouseService : IDisposable
     private bool _lowBatteryNotified;
     private int _dpiCheckQueued;
     private DpiStage? _lastDpi;
+    private bool _failedSinceSuccess;
+    private ViperErrorKind? _lastLoggedKind;
+    private readonly System.Collections.Concurrent.ConcurrentQueue<string> _transportLines = new();
 
     public MouseService(AppSettings settings)
     {
         Settings = settings;
+        // Keep the last low-level exchange details; they're written to device.log when the connection drops.
+        _mouse.Log = line =>
+        {
+            _transportLines.Enqueue(line);
+            while (_transportLines.Count > 30 && _transportLines.TryDequeue(out _))
+            {
+            }
+        };
         _timer = new DispatcherTimer(DispatcherPriority.Background) { Interval = SlowInterval };
         _timer.Tick += async (_, _) => await RefreshBatteryAsync();
         _deviceChangeDebounce = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
@@ -61,6 +72,19 @@ internal sealed class MouseService : IDisposable
 
     /// <summary>Raised once when the battery falls to the warning level.</summary>
     public event EventHandler<int>? LowBattery;
+
+    /// <summary>Raised on the UI thread when the mouse answers again after the connection was lost.</summary>
+    public event EventHandler? Reconnected;
+
+    /// <summary>True when the receiver was found the last time the app looked for it.</summary>
+    public bool ReceiverPresent => _mouse.ReceiverPresent;
+
+    /// <summary>Call after the PC wakes up: handles opened before sleep may no longer work.</summary>
+    public void OnResumed()
+    {
+        DeviceLog.Write("PC woke up: reconnecting to the receiver");
+        OnDevicesChanged();
+    }
 
     /// <summary>Raised on the UI thread when the mouse's DPI changes (usually the DPI button).</summary>
     public event EventHandler<DpiChange>? DpiChanged;
@@ -316,6 +340,15 @@ internal sealed class MouseService : IDisposable
 
     private void UpdateBattery(int percent)
     {
+        var recovered = _failedSinceSuccess;
+        _failedSinceSuccess = false;
+        _lastLoggedKind = null;
+        _transportLines.Clear();
+        if (recovered)
+        {
+            DeviceLog.Write($"connection back: battery {percent}%");
+        }
+
         Battery = percent;
         Connected = true;
         LastUpdated = DateTime.Now;
@@ -341,10 +374,38 @@ internal sealed class MouseService : IDisposable
             // Battery was swapped; allow the next warning.
             _lowBatteryNotified = false;
         }
+
+        if (recovered)
+        {
+            Reconnected?.Invoke(this, EventArgs.Empty);
+        }
     }
 
     private void UpdateFailure(ViperException error)
     {
+        var firstFailure = !_failedSinceSuccess;
+        _failedSinceSuccess = true;
+
+        // Log only changes, so an asleep mouse doesn't fill the log every 30 seconds.
+        if (firstFailure || error.Kind != _lastLoggedKind)
+        {
+            _lastLoggedKind = error.Kind;
+            DeviceLog.Write($"connection lost: {error.Kind}: {error.Message}" +
+                            (_mouse.ReceiverPresent ? string.Empty : " (receiver not found)"));
+            while (_transportLines.TryDequeue(out var line))
+            {
+                DeviceLog.Write("    " + line);
+            }
+        }
+        _transportLines.Clear();
+
+        // A connection that was working just failed: try once more shortly with a fresh handle
+        // instead of waiting for the next scheduled check.
+        if (firstFailure && error.Kind is ViperErrorKind.Io or ViperErrorKind.InvalidReply)
+        {
+            OnDevicesChanged();
+        }
+
         Connected = false;
         Status = error.Kind switch
         {

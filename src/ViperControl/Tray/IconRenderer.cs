@@ -11,7 +11,8 @@ namespace ViperControl.Tray;
 /// <summary>Draws the tray icon: the battery percentage as large as it fits.</summary>
 internal static class IconRenderer
 {
-    public static IntPtr Render(int? percent, bool low)
+    /// <param name="stale">Dim the number: it's the last reading while the mouse is asleep.</param>
+    public static IntPtr Render(int? percent, bool low, bool stale = false)
     {
         var size = Math.Max(16, NativeMethods.GetSystemMetrics(NativeMethods.SM_CXSMICON));
         var lightTaskbar = IsTaskbarLight();
@@ -19,7 +20,7 @@ internal static class IconRenderer
         var foreground = low
             ? (lightTaskbar ? Color.FromRgb(0xC4, 0x2B, 0x1C) : Color.FromRgb(0xFF, 0x63, 0x63))
             : (lightTaskbar ? Color.FromRgb(0x1A, 0x1A, 0x1A) : Colors.White);
-        if (percent is null)
+        if (percent is null || stale)
         {
             foreground = lightTaskbar ? Color.FromRgb(0x70, 0x70, 0x70) : Color.FromRgb(0xA0, 0xA0, 0xA0);
         }

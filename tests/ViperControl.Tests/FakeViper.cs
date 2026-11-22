@@ -22,6 +22,8 @@ internal sealed class FakeViper : IFeatureChannel
 
     /// <summary>Reply with status 0x04 (mouse not answering) to everything.</summary>
     public bool Asleep;
+    /// <summary>Stale handle: sending works but every read fails (as after PC sleep).</summary>
+    public bool ReadsFail;
     /// <summary>Number of upcoming reads answered with status 0x01 (busy) first.</summary>
     public int BusyReadsRemaining;
     /// <summary>Number of upcoming GetFeature calls that return a stale reply with the wrong transaction.</summary>
@@ -43,6 +45,10 @@ internal sealed class FakeViper : IFeatureChannel
 
     public void GetFeature(byte[] report)
     {
+        if (ReadsFail)
+        {
+            throw new IOException("The device is not connected.");
+        }
         Assert.NotNull(_pending);
         if (StaleRepliesRemaining > 0)
         {

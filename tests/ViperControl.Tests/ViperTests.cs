@@ -166,6 +166,48 @@ public class MouseTests
     }
 
     [Fact]
+    public void Stale_handle_is_reopened_on_the_next_call()
+    {
+        // The first handle has gone stale: writes succeed, reads fail. A restart used to be
+        // the only cure; now the failure drops the handle and the next call opens a new one.
+        var stale = new FakeViper { ReadsFail = true };
+        var fresh = new FakeViper();
+        var opened = 0;
+        using var mouse = new ViperMouse(() => ++opened == 1 ? stale : fresh, _ => { });
+
+        var ex = Assert.Throws<ViperException>(() => mouse.ReadBatteryPercent());
+        Assert.Equal(ViperErrorKind.Io, ex.Kind);
+
+        Assert.Equal(80, mouse.ReadBatteryPercent());
+        Assert.Equal(2, opened);
+    }
+
+    [Fact]
+    public void Asleep_mouse_gets_a_fresh_handle_when_it_wakes()
+    {
+        var first = new FakeViper { Asleep = true };
+        var second = new FakeViper();
+        var opened = 0;
+        using var mouse = new ViperMouse(() => ++opened == 1 ? first : second, _ => { });
+
+        Assert.Throws<ViperException>(() => mouse.ReadBatteryPercent());
+        Assert.Equal(80, mouse.ReadBatteryPercent());
+        Assert.Equal(2, opened);
+    }
+
+    [Fact]
+    public void Clear_refusal_keeps_the_handle()
+    {
+        var device = new FakeViper { IgnoreWritesOf = 0x05 };
+        var opened = 0;
+        using var mouse = new ViperMouse(() => { opened++; return device; }, _ => { });
+
+        Assert.Throws<ViperException>(() => mouse.SetPollingRate(125));
+        mouse.ReadPollingRate();
+        Assert.Equal(1, opened);
+    }
+
+    [Fact]
     public void Missing_receiver_is_an_io_error()
     {
         using var mouse = new ViperMouse(() => null, _ => { });

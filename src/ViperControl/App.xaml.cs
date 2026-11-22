@@ -109,6 +109,13 @@ public partial class App : Application
         _tray.OpenRequested += (_, _) => ShowMainWindow();
         _tray.RefreshRequested += async (_, _) => await _service.RefreshBatteryAsync();
         _tray.ExitRequested += (_, _) => ExitApp();
+        // After sleep the receiver handles (settings and DPI events) can be stale: reopen both.
+        _tray.Resumed += (_, _) =>
+        {
+            _service.OnResumed();
+            _eventsRestart!.Stop();
+            _eventsRestart.Start();
+        };
         _tray.DevicesChanged += (_, _) =>
         {
             _service.OnDevicesChanged();
@@ -145,6 +152,9 @@ public partial class App : Application
             _events.Restart();
         };
         _events.Restart();
+        // When the mouse answers again after a lost connection, the event channel may have
+        // died with it, so reopen it too (otherwise the DPI flyout would stop appearing).
+        _service.Reconnected += (_, _) => _events.Restart();
 
         // Draw the DPI flyout once now (off-screen) so its first appearance never flashes.
         if (_service.Settings.ShowDpiOsd)
@@ -230,12 +240,16 @@ public partial class App : Application
         }
 
         var threshold = _service.Snapshot?.LowBatteryPercent ?? 10;
-        var battery = _service.Connected ? _service.Battery : null;
-        var tooltip = battery is { } b
+        // While the mouse is only asleep or briefly unreachable, keep showing the last reading
+        // (dimmed) rather than the placeholder: the battery hasn't changed in the meantime.
+        // The placeholder is for "no receiver" or "nothing read yet".
+        var live = _service.Connected ? _service.Battery : null;
+        var shown = live ?? (_service.ReceiverPresent ? _service.Battery : null);
+        var tooltip = live is { } b
             ? "Viper V3 HyperSpeed\n" + Loc.F("TrayBattery", b)
             : $"Viper V3 HyperSpeed\n{_service.Status}" +
               (_service.Battery is { } last ? Loc.F("TrayLastSeen", last) : string.Empty);
-        _tray.Update(battery, battery <= threshold, tooltip);
+        _tray.Update(shown, shown <= threshold, stale: live is null && shown is not null, tooltip);
     }
 
     /// <summary>

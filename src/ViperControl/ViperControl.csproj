@@ -15,7 +15,7 @@
     <AssemblyName>ViperControl</AssemblyName>
     <Product>Viper Control</Product>
     <Description>Battery and settings for the Razer Viper V3 HyperSpeed</Description>
-    <Version>1.1.0</Version>
+    <Version>1.1.1</Version>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
 

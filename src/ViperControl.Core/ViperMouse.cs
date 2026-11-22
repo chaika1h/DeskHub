@@ -253,9 +253,11 @@ public sealed class ViperMouse(Func<IFeatureChannel?> openChannel, Action<int>? 
         catch (ViperException ex)
         {
             _lastError = ex;
-            if (ex.Kind == ViperErrorKind.Io)
+            if (ex.Kind is not (ViperErrorKind.NotSupported or ViperErrorKind.Rejected or ViperErrorKind.ReadbackMismatch))
             {
-                // The receiver may have been unplugged; look for it again next time.
+                // Anything but a clear answer from the mouse may mean the handle has gone stale
+                // (receiver unplugged, PC slept, USB re-enumerated). Opening a fresh one is cheap,
+                // so look for the receiver again next time.
                 CloseChannel();
             }
             throw;

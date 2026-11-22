@@ -34,6 +34,7 @@ In the window, under **App**, choose **Install**. The app copies itself to `%LOC
 - Closing the window leaves the tray icon running. To quit, right-click the tray icon and choose **Exit**.
 - Left-click the tray icon to open the window.
 - If the icon is hidden, drag it from the taskbar overflow (^) onto the taskbar.
+- While the mouse is asleep, the tray shows its last battery reading dimmed. The mouse outline appears only when the receiver isn't found or nothing has been read yet. Connection drops and recoveries are recorded in `%LOCALAPPDATA%\ViperControl\device.log`.
 
 The app doesn't need administrator rights and never connects to the internet. It stores settings and logs in `%LOCALAPPDATA%\ViperControl`. Installing adds the files and entries described above, and turning on start-with-Windows adds one entry under the current user's `Run` registry key.
 

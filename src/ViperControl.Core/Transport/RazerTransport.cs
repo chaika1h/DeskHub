@@ -41,6 +41,7 @@ public sealed class RazerTransport(IFeatureChannel channel, Action<int>? sleep =
         var noResponse = 0;
         var busy = 0;
         var rejected = 0;
+        var readFailures = 0;
         string? lastProblem = null;
 
         for (var attempt = 1; attempt <= MaxAttempts; attempt++)
@@ -80,6 +81,7 @@ public sealed class RazerTransport(IFeatureChannel channel, Action<int>? sleep =
                 }
                 catch (IOException ex)
                 {
+                    readFailures++;
                     lastProblem = ex.Message;
                     Log?.Invoke($"attempt {attempt}: get failed: {ex.Message}");
                     break;
@@ -152,6 +154,13 @@ public sealed class RazerTransport(IFeatureChannel channel, Action<int>? sleep =
         if (rejected == MaxAttempts)
         {
             throw new ViperException(ViperErrorKind.Rejected, "The mouse rejected this setting.");
+        }
+        if (readFailures > 0 && noResponse == 0 && busy == 0)
+        {
+            // Sending worked but Windows couldn't read the reply: the handle has gone stale
+            // (PC sleep, USB re-enumeration). Treat it as a connection problem so it is reopened.
+            throw new ViperException(ViperErrorKind.Io,
+                "Windows could not read from the mouse receiver. Is it plugged in, and is Razer Synapse closed?");
         }
         if (noResponse > 0 || busy > 0)
         {
