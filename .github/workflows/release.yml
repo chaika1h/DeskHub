@@ -24,7 +24,7 @@ jobs:
         run: dotnet test tests/DeskHub.Tests -c Release
 
       - name: Run WPF UI smoke tests
-        run: dotnet test tests/DeskHub.UiTests -c Release
+        run: dotnet test tests/DeskHub.UiTests -c Release --logger "console;verbosity=detailed"
 
       - name: Determine release version
         id: ver

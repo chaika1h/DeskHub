@@ -48,6 +48,9 @@ public partial class App : Application
 
     internal event EventHandler? AvailableUpdateChanged;
 
+    /// <summary>Prevents real OnStartup (tray, WinEventHook, mutex, MessageBox) when hosted inside DeskHub.UiTests.</summary>
+    internal static bool SuppressStartupForTests { get; set; }
+
     /// <summary>Test-only setup path so WPF UI smoke tests can construct MainWindow with isolated services.</summary>
     internal void InitializeForUiTests(
         AppSettings settings,
@@ -66,6 +69,10 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        if (SuppressStartupForTests)
+        {
+            return;
+        }
         bool HasArg(string name) => e.Args.Contains(name, StringComparer.OrdinalIgnoreCase);
         var trayOnly = HasArg("--tray");
         var smokeTest = HasArg("--smoke-test");

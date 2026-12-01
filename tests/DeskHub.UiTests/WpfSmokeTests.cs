@@ -93,6 +93,7 @@ public sealed class WpfTestFixture : IDisposable
             PresentationTraceSources.DataBindingSource.Switch.Level = SourceLevels.Error;
             PresentationTraceSources.DataBindingSource.Listeners.Add(_bindingErrors);
 
+            App.SuppressStartupForTests = true;
             var app = new App();
             app.InitializeComponent();
             AppInstance = app;
