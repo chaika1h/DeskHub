@@ -8,17 +8,27 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Threading;
+using Microsoft.Win32;
+using DeskHub.Core.Devices;
 using DeskHub.Core.Nothing;
 using DeskHub.Core.Razer;
 using DeskHub.Core.Samsung;
 using DeskHub.Native;
 using DeskHub.Services;
-using DeskHub.Tray;
 
 namespace DeskHub;
 
 public partial class MainWindow : Window
 {
+    public static readonly DependencyProperty HomeColumnsProperty = DependencyProperty.Register(
+        nameof(HomeColumns), typeof(int), typeof(MainWindow), new PropertyMetadata(3));
+
+    public int HomeColumns
+    {
+        get => (int)GetValue(HomeColumnsProperty);
+        set => SetValue(HomeColumnsProperty, value);
+    }
+
     private static readonly int[] SleepMinutes = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
     private static readonly int[] LowBatteryLevels = [5, 10, 15, 20, 25, 30, 35, 40, 45, 50];
     private static readonly NothingAncMode[] CmfStrengthOrder =
@@ -34,43 +44,39 @@ public partial class MainWindow : Window
     private static readonly Duration BarDuration = TimeSpan.FromMilliseconds(240);
 
     private readonly AppSettings _settings;
-    private readonly MouseService _mouseService;
-    private readonly CmfHeadphoneService _cmfService;
-    private readonly GalaxyBudsService _budsService;
+    private readonly DeviceManager _devices;
+    private readonly ObservableCollection<DeviceTileVm> _deviceVms = [];
     private readonly ObservableCollection<StageRow> _stages = [];
     private readonly DispatcherTimer _messageTimer;
     private readonly DispatcherTimer _customEqDebounce;
+
+    private PageMode _currentMode = PageMode.Home;
+    private string? _activeDeviceId;
+    private DeskDevice? _quickAudioDevice;
     private DpiStages? _deviceStages;
     private NothingAncMode _lastCmfAncStrength = NothingAncMode.Adaptive;
-    private TrayPageTarget _currentPage = TrayPageTarget.Home;
     private bool _sidebarExpanded = true;
     private bool _updating;
     private bool _busy;
     private MessageKind _lastKind;
 
-    internal MainWindow(
-        AppSettings settings,
-        MouseService mouseService,
-        CmfHeadphoneService cmfService,
-        GalaxyBudsService budsService)
+    internal MainWindow(AppSettings settings, DeviceManager devices)
     {
         InitializeComponent();
         _settings = settings;
-        _mouseService = mouseService;
-        _cmfService = cmfService;
-        _budsService = budsService;
+        _devices = devices;
 
         SourceInitialized += (_, _) => ApplyBackdrop();
         StateChanged += (_, _) => UpdateWindowChromeState();
         Activated += (_, _) =>
         {
             TitleCaption.SetResourceReference(TextBlock.ForegroundProperty, "TextFillColorPrimaryBrush");
-            // Sync audio headsets when returning to DeskHub.
-            _cmfService.RequestQuickSync();
-            _budsService.RequestQuickSync();
+            _devices.RequestQuickSyncAll();
         };
         Deactivated += (_, _) => TitleCaption.SetResourceReference(TextBlock.ForegroundProperty, "TextFillColorDisabledBrush");
 
+        SidebarDevicesList.ItemsSource = _deviceVms;
+        HomeDevicesList.ItemsSource = _deviceVms;
         StagesList.ItemsSource = _stages;
         _stages.CollectionChanged += (_, _) => OnStagesEdited();
 
@@ -85,11 +91,12 @@ public partial class MainWindow : Window
         _customEqDebounce.Tick += async (_, _) =>
         {
             _customEqDebounce.Stop();
+            if (ActiveNothingService is not { } svc) return;
             var eq = new NothingCustomEq(
                 (int)Math.Round(CmfBassSlider.Value),
                 (int)Math.Round(CmfMidSlider.Value),
                 (int)Math.Round(CmfTrebleSlider.Value));
-            await _cmfService.SetCustomEqAsync(eq);
+            await svc.SetCustomEqAsync(eq);
         };
 
         PopulateChoices();
@@ -108,27 +115,31 @@ public partial class MainWindow : Window
         LoadSettingsControls();
 
         var app = (App)Application.Current;
-        _mouseService.Changed += OnMouseChanged;
-        _cmfService.Changed += OnCmfChanged;
-        _budsService.Changed += OnBudsChanged;
+        _devices.RosterChanged += OnRosterChanged;
+        _devices.DeviceUpdated += OnDeviceUpdated;
         app.AvailableUpdateChanged += OnAvailableUpdateChanged;
         Loc.Changed += OnLanguageChanged;
         Closed += (_, _) =>
         {
             _customEqDebounce.Stop();
-            _mouseService.Changed -= OnMouseChanged;
-            _cmfService.Changed -= OnCmfChanged;
-            _budsService.Changed -= OnBudsChanged;
+            _devices.RosterChanged -= OnRosterChanged;
+            _devices.DeviceUpdated -= OnDeviceUpdated;
             app.AvailableUpdateChanged -= OnAvailableUpdateChanged;
             Loc.Changed -= OnLanguageChanged;
         };
 
-        ShowMouseSnapshot(_mouseService.Snapshot, replaceStages: true);
+        RebuildDeviceVms();
         UpdateAllViews();
         UpdateUpdateView();
         UpdateWindowChromeState();
-        Loaded += async (_, _) => await RefreshViperAsync();
+        Loaded += async (_, _) => await RefreshActiveRazerIfSelectedAsync();
     }
+
+    private DeskDevice? ActiveDevice => _devices.FindById(_activeDeviceId);
+    private MouseService? ActiveMouseService => ActiveDevice?.Kind == DeviceKind.RazerMouse ? ActiveDevice.Mouse : null;
+    private CmfHeadphoneService? ActiveNothingService => ActiveDevice?.Kind == DeviceKind.NothingAudio ? ActiveDevice.Nothing : null;
+    private GalaxyBudsService? ActiveBudsService => ActiveDevice?.Kind == DeviceKind.SamsungBuds ? ActiveDevice.Buds : null;
+    private GenericBluetoothService? ActiveGenericBtService => ActiveDevice?.Kind == DeviceKind.GenericBluetooth ? ActiveDevice.GenericBt : null;
 
     // ---- WinUI 3 backdrop & sidebar collapse ---------------------------------
 
@@ -171,57 +182,84 @@ public partial class MainWindow : Window
         SidebarColumn.Width = new GridLength(_sidebarExpanded ? 212 : 56);
         var labelVis = _sidebarExpanded ? Visibility.Visible : Visibility.Collapsed;
         NavHomeLabel.Visibility = labelVis;
-        NavViperLabel.Visibility = labelVis;
-        NavViperBat.Visibility = labelVis;
-        NavCmfLabel.Visibility = labelVis;
-        NavCmfBat.Visibility = labelVis;
-        NavBudsLabel.Visibility = labelVis;
-        NavBudsBat.Visibility = labelVis;
+        NavAddLabel.Visibility = labelVis;
         NavSettingsLabel.Visibility = labelVis;
+        RefreshDeviceVms();
     }
 
     // ---- navigation & Fluent motion ------------------------------------------
 
-    internal void NavigateTo(TrayPageTarget target)
+    internal void NavigateToHome() => SwitchPage(PageMode.Home, null);
+
+    internal void NavigateToAddDevice()
     {
-        var changed = _currentPage != target;
-        _currentPage = target;
+        SwitchPage(PageMode.AddDevice, null);
+        _ = ScanForAddDeviceAsync();
+    }
 
-        var targetPanel = target switch
+    internal void NavigateToSettings() => SwitchPage(PageMode.Settings, null);
+
+    internal void NavigateToDevice(string deviceId)
+    {
+        var dev = _devices.FindById(deviceId);
+        if (dev is null)
         {
-            TrayPageTarget.Viper => ViperPage,
-            TrayPageTarget.CmfHeadphonePro => CmfPage,
-            TrayPageTarget.GalaxyBuds2 => BudsPage,
-            TrayPageTarget.Settings => SettingsPage,
-            _ => HomePage,
-        };
+            NavigateToHome();
+            return;
+        }
+        _deviceStages = null;
+        SwitchPage(PageMode.Device, dev.Id);
+        UpdateActiveDevicePage(replaceStages: true);
+        if (dev.Kind == DeviceKind.RazerMouse)
+        {
+            _ = RefreshActiveRazerAsync();
+        }
+        else
+        {
+            dev.RequestQuickSync();
+        }
+    }
 
-        HomePage.Visibility = target == TrayPageTarget.Home ? Visibility.Visible : Visibility.Collapsed;
-        ViperPage.Visibility = target == TrayPageTarget.Viper ? Visibility.Visible : Visibility.Collapsed;
-        CmfPage.Visibility = target == TrayPageTarget.CmfHeadphonePro ? Visibility.Visible : Visibility.Collapsed;
-        BudsPage.Visibility = target == TrayPageTarget.GalaxyBuds2 ? Visibility.Visible : Visibility.Collapsed;
-        SettingsPage.Visibility = target == TrayPageTarget.Settings ? Visibility.Visible : Visibility.Collapsed;
+    private void SwitchPage(PageMode mode, string? deviceId)
+    {
+        var changed = _currentMode != mode || !string.Equals(_activeDeviceId, deviceId, StringComparison.Ordinal);
+        _currentMode = mode;
+        _activeDeviceId = deviceId;
+        RenameBar.Visibility = Visibility.Collapsed;
 
-        TitleBackButton.Visibility = target == TrayPageTarget.Home ? Visibility.Collapsed : Visibility.Visible;
+        var active = ActiveDevice;
+        HomePage.Visibility = mode == PageMode.Home ? Visibility.Visible : Visibility.Collapsed;
+        AddDevicePage.Visibility = mode == PageMode.AddDevice ? Visibility.Visible : Visibility.Collapsed;
+        SettingsPage.Visibility = mode == PageMode.Settings ? Visibility.Visible : Visibility.Collapsed;
+        ViperPage.Visibility = mode == PageMode.Device && active?.Kind == DeviceKind.RazerMouse ? Visibility.Visible : Visibility.Collapsed;
+        CmfPage.Visibility = mode == PageMode.Device && active?.Kind == DeviceKind.NothingAudio ? Visibility.Visible : Visibility.Collapsed;
+        BudsPage.Visibility = mode == PageMode.Device && active?.Kind == DeviceKind.SamsungBuds ? Visibility.Visible : Visibility.Collapsed;
+        GenericBtPage.Visibility = mode == PageMode.Device && active?.Kind == DeviceKind.GenericBluetooth ? Visibility.Visible : Visibility.Collapsed;
 
-        SetNavActive(NavHomeButton, NavHomeIndicator, target == TrayPageTarget.Home, changed);
-        SetNavActive(NavViperButton, NavViperIndicator, target == TrayPageTarget.Viper, changed);
-        SetNavActive(NavCmfButton, NavCmfIndicator, target == TrayPageTarget.CmfHeadphonePro, changed);
-        SetNavActive(NavBudsButton, NavBudsIndicator, target == TrayPageTarget.GalaxyBuds2, changed);
-        SetNavActive(NavSettingsButton, NavSettingsIndicator, target == TrayPageTarget.Settings, changed);
+        TitleBackButton.Visibility = mode == PageMode.Home ? Visibility.Collapsed : Visibility.Visible;
+
+        SetNavActive(NavHomeButton, NavHomeIndicator, mode == PageMode.Home, changed);
+        SetNavActive(NavAddButton, NavAddIndicator, mode == PageMode.AddDevice, changed);
+        SetNavActive(NavSettingsButton, NavSettingsIndicator, mode == PageMode.Settings, changed);
+        RefreshDeviceVms();
 
         PageScroll.ScrollToTop();
         if (changed)
         {
+            UIElement targetPanel = mode switch
+            {
+                PageMode.AddDevice => AddDevicePage,
+                PageMode.Settings => SettingsPage,
+                PageMode.Device => active?.Kind switch
+                {
+                    DeviceKind.RazerMouse => ViperPage,
+                    DeviceKind.NothingAudio => CmfPage,
+                    DeviceKind.SamsungBuds => BudsPage,
+                    _ => GenericBtPage,
+                },
+                _ => HomePage,
+            };
             AnimatePageEntrance(targetPanel);
-            if (target == TrayPageTarget.CmfHeadphonePro)
-            {
-                _cmfService.RequestQuickSync();
-            }
-            else if (target == TrayPageTarget.GalaxyBuds2)
-            {
-                _budsService.RequestQuickSync();
-            }
         }
     }
 
@@ -279,27 +317,347 @@ public partial class MainWindow : Window
 
     private static IEasingFunction EaseOut() => new CubicEase { EasingMode = EasingMode.EaseOut };
 
-    private void DeviceCard_MouseEnter(object sender, MouseEventArgs e) => NudgeChevron(sender, 3);
-    private void DeviceCard_MouseLeave(object sender, MouseEventArgs e) => NudgeChevron(sender, 0);
+    private void NavHome_Click(object sender, RoutedEventArgs e) => NavigateToHome();
+    private void NavAddDevice_Click(object sender, RoutedEventArgs e) => NavigateToAddDevice();
+    private void NavSettings_Click(object sender, RoutedEventArgs e) => NavigateToSettings();
 
-    private void NudgeChevron(object sender, double offset)
+    private void SidebarDevice_Click(object sender, RoutedEventArgs e)
     {
-        var chevron = ReferenceEquals(sender, HomeViperCard) ? HomeViperChevron
-            : ReferenceEquals(sender, HomeCmfCard) ? HomeCmfChevron
-            : ReferenceEquals(sender, HomeBudsCard) ? HomeBudsChevron
-            : null;
-        if (chevron?.RenderTransform is TranslateTransform tx)
+        if (sender is FrameworkElement { DataContext: DeviceTileVm vm })
         {
-            tx.BeginAnimation(TranslateTransform.XProperty,
-                new DoubleAnimation(offset, TimeSpan.FromMilliseconds(140)) { EasingFunction = EaseOut() });
+            NavigateToDevice(vm.Id);
         }
     }
 
-    private void NavHome_Click(object sender, RoutedEventArgs e) => NavigateTo(TrayPageTarget.Home);
-    private void NavViper_Click(object sender, RoutedEventArgs e) => NavigateTo(TrayPageTarget.Viper);
-    private void NavCmf_Click(object sender, RoutedEventArgs e) => NavigateTo(TrayPageTarget.CmfHeadphonePro);
-    private void NavBuds_Click(object sender, RoutedEventArgs e) => NavigateTo(TrayPageTarget.GalaxyBuds2);
-    private void NavSettings_Click(object sender, RoutedEventArgs e) => NavigateTo(TrayPageTarget.Settings);
+    private void HomeDevice_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: DeviceTileVm vm })
+        {
+            NavigateToDevice(vm.Id);
+        }
+    }
+
+    // ---- roster & live updates -----------------------------------------------
+
+    private void OnRosterChanged(object? sender, EventArgs e)
+    {
+        RebuildDeviceVms();
+        PopulateTrayPinChoices();
+        if (_currentMode == PageMode.Device && ActiveDevice is null)
+        {
+            NavigateToHome();
+        }
+        UpdateAllViews();
+    }
+
+    private void OnDeviceUpdated(object? sender, DeskDevice device)
+    {
+        var vm = _deviceVms.FirstOrDefault(v => v.Id == device.Id);
+        vm?.Refresh(_currentMode == PageMode.Device && _activeDeviceId == device.Id, _sidebarExpanded);
+        UpdateQuickAudioStrip();
+
+        if (_currentMode == PageMode.Device && _activeDeviceId == device.Id)
+        {
+            UpdateActiveDevicePage(replaceStages: device.Kind == DeviceKind.RazerMouse && !_busy && !StagesDirty());
+        }
+    }
+
+    private void RebuildDeviceVms()
+    {
+        _deviceVms.Clear();
+        foreach (var dev in _devices.Devices)
+        {
+            var vm = new DeviceTileVm(dev);
+            vm.Refresh(_currentMode == PageMode.Device && _activeDeviceId == dev.Id, _sidebarExpanded);
+            _deviceVms.Add(vm);
+        }
+
+        var count = _deviceVms.Count;
+        HomeColumns = count switch
+        {
+            <= 1 => 1,
+            2 => 2,
+            _ => 3,
+        };
+        HomeEmptyCard.Visibility = count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        HomeDevicesList.Visibility = count == 0 ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private void RefreshDeviceVms()
+    {
+        foreach (var vm in _deviceVms)
+        {
+            vm.Refresh(_currentMode == PageMode.Device && _activeDeviceId == vm.Id, _sidebarExpanded);
+        }
+    }
+
+    private void UpdateAllViews()
+    {
+        RefreshDeviceVms();
+        UpdateQuickAudioStrip();
+        UpdateActiveDevicePage(replaceStages: false);
+    }
+
+    private void UpdateActiveDevicePage(bool replaceStages)
+    {
+        var dev = ActiveDevice;
+        if (dev is null)
+        {
+            return;
+        }
+
+        switch (dev.Kind)
+        {
+            case DeviceKind.RazerMouse:
+                if (!_busy && dev.Mouse?.Snapshot is not null)
+                {
+                    ShowMouseSnapshot(dev.Mouse.Snapshot, replaceStages);
+                }
+                UpdateViperView(dev);
+                break;
+            case DeviceKind.NothingAudio:
+                UpdateCmfView(dev);
+                break;
+            case DeviceKind.SamsungBuds:
+                UpdateBudsView(dev);
+                break;
+            default:
+                UpdateGenericBtView(dev);
+                break;
+        }
+    }
+
+    private void UpdateQuickAudioStrip()
+    {
+        _quickAudioDevice = _devices.Devices.FirstOrDefault(d => d.Connected && d.SupportsAncCycle);
+
+        _updating = true;
+        try
+        {
+            if (_quickAudioDevice is { Kind: DeviceKind.NothingAudio, Nothing: { } cmf } nothingDev)
+            {
+                var art = nothingDev.GetArtwork(true);
+                HomeQuickImage.Source = art;
+                HomeQuickImage.Visibility = art is not null ? Visibility.Visible : Visibility.Collapsed;
+                HomeQuickIcon.Visibility = art is null ? Visibility.Visible : Visibility.Collapsed;
+                HomeQuickTitle.Text = nothingDev.DisplayName;
+                HomeQuickSubtitle.Text = cmf.State.AncMode is { } m ? Loc.NothingAncName(m) : Loc.T("NoiseControl");
+                HomeQuickAmbient.Content = Loc.T("AncTransparency");
+                HomeQuickPills.Visibility = Visibility.Visible;
+                var isAnc = cmf.State.AncMode is { } a && NothingProtocol.IsNoiseCancelling(a);
+                HomeQuickAnc.IsChecked = isAnc;
+                HomeQuickOff.IsChecked = cmf.State.AncMode == NothingAncMode.Off;
+                HomeQuickAmbient.IsChecked = cmf.State.AncMode == NothingAncMode.Transparency;
+            }
+            else if (_quickAudioDevice is { Kind: DeviceKind.SamsungBuds, Buds: { } buds } budsDev)
+            {
+                var art = budsDev.GetArtwork(true);
+                HomeQuickImage.Source = art;
+                HomeQuickImage.Visibility = art is not null ? Visibility.Visible : Visibility.Collapsed;
+                HomeQuickIcon.Visibility = art is null ? Visibility.Visible : Visibility.Collapsed;
+                HomeQuickTitle.Text = budsDev.DisplayName;
+                HomeQuickSubtitle.Text = buds.State.NoiseMode is { } m ? Loc.BudsNoiseName(m) : Loc.T("NoiseControl");
+                HomeQuickAmbient.Content = Loc.T("AncAmbientShort");
+                HomeQuickPills.Visibility = Visibility.Visible;
+                HomeQuickAnc.IsChecked = buds.State.NoiseMode == BudsNoiseMode.Anc;
+                HomeQuickOff.IsChecked = buds.State.NoiseMode == BudsNoiseMode.Off;
+                HomeQuickAmbient.IsChecked = buds.State.NoiseMode == BudsNoiseMode.Ambient;
+            }
+            else
+            {
+                HomeQuickImage.Visibility = Visibility.Collapsed;
+                HomeQuickIcon.Visibility = Visibility.Visible;
+                HomeQuickTitle.Text = Loc.T("QuickControls");
+                HomeQuickSubtitle.Text = Loc.T("NoAudioConnected");
+                HomeQuickPills.Visibility = Visibility.Collapsed;
+            }
+        }
+        finally
+        {
+            _updating = false;
+        }
+    }
+
+    private async void HomeQuickPill_Click(object sender, RoutedEventArgs e)
+    {
+        if (_updating || _quickAudioDevice is null) return;
+        if (_quickAudioDevice.Kind == DeviceKind.NothingAudio && _quickAudioDevice.Nothing is { } cmf)
+        {
+            var mode = ReferenceEquals(sender, HomeQuickAnc) ? _lastCmfAncStrength
+                : ReferenceEquals(sender, HomeQuickAmbient) ? NothingAncMode.Transparency
+                : NothingAncMode.Off;
+            if (!await cmf.SetAncModeAsync(mode))
+                ShowMessage(Loc.T("CommandFailed"), MessageKind.Error);
+        }
+        else if (_quickAudioDevice.Kind == DeviceKind.SamsungBuds && _quickAudioDevice.Buds is { } buds)
+        {
+            var mode = ReferenceEquals(sender, HomeQuickAnc) ? BudsNoiseMode.Anc
+                : ReferenceEquals(sender, HomeQuickAmbient) ? BudsNoiseMode.Ambient
+                : BudsNoiseMode.Off;
+            if (!await buds.SetNoiseModeAsync(mode))
+                ShowMessage(Loc.T("CommandFailed"), MessageKind.Error);
+        }
+    }
+
+    private async void RefreshAll_Click(object sender, RoutedEventArgs e)
+    {
+        await ((App)Application.Current).RefreshAllDevicesAsync();
+        await RefreshActiveRazerIfSelectedAsync();
+    }
+
+    // ---- Add Device scanner page ---------------------------------------------
+
+    private async Task ScanForAddDeviceAsync()
+    {
+        AddRescanButton.IsEnabled = false;
+        AddScanningText.Visibility = Visibility.Visible;
+        try
+        {
+            var found = await _devices.ScanAvailableAsync();
+            var supported = found.Where(d => d.IsFullControl).Select(d => new DiscoveredDeviceVm(d)).ToList();
+            var otherBt = found.Where(d => !d.IsFullControl).Select(d => new DiscoveredDeviceVm(d)).ToList();
+
+            AddSupportedList.ItemsSource = supported;
+            AddSupportedEmpty.Visibility = supported.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+
+            AddOtherBtList.ItemsSource = otherBt;
+            AddOtherBtEmpty.Visibility = otherBt.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        }
+        finally
+        {
+            AddScanningText.Visibility = Visibility.Collapsed;
+            AddRescanButton.IsEnabled = true;
+        }
+    }
+
+    private async void RescanDevices_Click(object sender, RoutedEventArgs e) => await ScanForAddDeviceAsync();
+
+    private void AddDiscoveredDevice_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { DataContext: DiscoveredDeviceVm vm }) return;
+        var added = _devices.AddDevice(vm.Source);
+        ShowMessage(Loc.F("DeviceAdded", added.DisplayName), MessageKind.Success);
+        NavigateToDevice(added.Id);
+    }
+
+    // ---- Device customization menu (Rename, Art, Reorder, Remove) ------------
+
+    private void CustomizeDevice_Click(object sender, RoutedEventArgs e)
+    {
+        var dev = ActiveDevice;
+        if (dev is null || sender is not Button anchor) return;
+
+        var idx = _devices.IndexOf(dev.Id);
+        var count = _devices.Devices.Count;
+
+        var menu = new ContextMenu { PlacementTarget = anchor, Placement = PlacementMode.Bottom };
+
+        var renameItem = new MenuItem { Header = Loc.T("Rename") };
+        renameItem.Click += (_, _) => OpenRenameBar(dev);
+        menu.Items.Add(renameItem);
+
+        var artItem = new MenuItem { Header = Loc.T("ChangeImage") };
+        artItem.Click += (_, _) => PickCustomArt(dev);
+        menu.Items.Add(artItem);
+
+        if (!string.IsNullOrWhiteSpace(dev.CustomArtFile))
+        {
+            var resetArtItem = new MenuItem { Header = Loc.T("ResetImage") };
+            resetArtItem.Click += (_, _) =>
+            {
+                _devices.SetCustomArt(dev.Id, null);
+                ShowMessage(Loc.T("ImageUpdated"), MessageKind.Success);
+            };
+            menu.Items.Add(resetArtItem);
+        }
+
+        if (count > 1)
+        {
+            menu.Items.Add(new Separator());
+
+            var moveLeft = new MenuItem { Header = Loc.T("MoveLeft"), IsEnabled = idx > 0 };
+            moveLeft.Click += (_, _) => _devices.MoveDevice(dev.Id, -1);
+            menu.Items.Add(moveLeft);
+
+            var moveRight = new MenuItem { Header = Loc.T("MoveRight"), IsEnabled = idx >= 0 && idx < count - 1 };
+            moveRight.Click += (_, _) => _devices.MoveDevice(dev.Id, +1);
+            menu.Items.Add(moveRight);
+        }
+
+        menu.Items.Add(new Separator());
+        var removeItem = new MenuItem { Header = Loc.T("RemoveDevice") };
+        removeItem.Click += (_, _) => ConfirmRemoveDevice(dev);
+        menu.Items.Add(removeItem);
+
+        menu.IsOpen = true;
+    }
+
+    private void OpenRenameBar(DeskDevice dev)
+    {
+        RenameBox.Text = dev.DisplayName;
+        RenameBar.Visibility = Visibility.Visible;
+        RenameBox.Focus();
+        RenameBox.SelectAll();
+    }
+
+    private void RenameSave_Click(object sender, RoutedEventArgs e)
+    {
+        if (ActiveDevice is { } dev && _devices.RenameDevice(dev.Id, RenameBox.Text))
+        {
+            RenameBar.Visibility = Visibility.Collapsed;
+        }
+    }
+
+    private void RenameCancel_Click(object sender, RoutedEventArgs e) => RenameBar.Visibility = Visibility.Collapsed;
+
+    private void RenameBox_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter)
+        {
+            RenameSave_Click(sender, e);
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Escape)
+        {
+            RenameBar.Visibility = Visibility.Collapsed;
+            e.Handled = true;
+        }
+    }
+
+    private void PickCustomArt(DeskDevice dev)
+    {
+        var dlg = new OpenFileDialog
+        {
+            Title = Loc.T("ChangeImage"),
+            Filter = "Images (*.png;*.jpg;*.jpeg;*.webp;*.bmp)|*.png;*.jpg;*.jpeg;*.webp;*.bmp",
+        };
+        if (dlg.ShowDialog(this) != true) return;
+
+        try
+        {
+            _devices.SetCustomArt(dev.Id, dlg.FileName);
+            ShowMessage(Loc.T("ImageUpdated"), MessageKind.Success);
+        }
+        catch (Exception ex)
+        {
+            ShowMessage(Loc.F("ImageFailed", ex.Message), MessageKind.Error, autoHide: false);
+        }
+    }
+
+    private void ConfirmRemoveDevice(DeskDevice dev)
+    {
+        var answer = MessageBox.Show(
+            this,
+            Loc.F("RemoveDeviceConfirm", dev.DisplayName),
+            "DeskHub",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Question);
+        if (answer != MessageBoxResult.Yes) return;
+
+        var name = dev.DisplayName;
+        _devices.RemoveDevice(dev.Id);
+        ShowMessage(Loc.F("DeviceRemoved", name), MessageKind.Info);
+    }
 
     // ---- choices & localization ----------------------------------------------
 
@@ -375,24 +733,34 @@ public partial class MainWindow : Window
         LanguageCombo.ItemsSource = languages;
         LanguageCombo.SelectedItem = languages.First(l => l.Value == _settings.Language);
 
-        var pins = new List<Choice<TrayPinnedDevice>>
-        {
-            new(TrayPinnedDevice.None, Loc.T("TrayPinNone")),
-            new(TrayPinnedDevice.Viper, "Viper V3 HyperSpeed"),
-            new(TrayPinnedDevice.CmfHeadphonePro, "CMF Headphone Pro"),
-            new(TrayPinnedDevice.GalaxyBuds2, "Galaxy Buds 2"),
-        };
-        TrayPinCombo.ItemsSource = pins;
-        TrayPinCombo.SelectedItem = pins.First(p => p.Value == _settings.TrayPinnedDevice);
-
         var audioLow = LowBatteryLevels.Select(p => new Choice<int>(p, Loc.Percent(p))).ToList();
         AudioLowBatteryCombo.ItemsSource = audioLow;
         AudioLowBatteryCombo.SelectedItem = audioLow.FirstOrDefault(c => c.Value == _settings.AudioLowBatteryPercent) ?? audioLow[3];
 
         _updating = false;
-
-        ShowMouseSnapshot(_mouseService.Snapshot, replaceStages: false);
+        PopulateTrayPinChoices();
         UpdateAllViews();
+    }
+
+    private void PopulateTrayPinChoices()
+    {
+        var wasUpdating = _updating;
+        _updating = true;
+        try
+        {
+            var pins = new List<Choice<string?>> { new(null, Loc.T("TrayPinNone")) };
+            foreach (var d in _devices.Devices)
+            {
+                pins.Add(new(d.Id, d.DisplayName));
+            }
+            TrayPinCombo.ItemsSource = pins;
+            TrayPinCombo.SelectedItem = pins.FirstOrDefault(p => string.Equals(p.Value, _settings.TrayPinnedDeviceId, StringComparison.Ordinal))
+                ?? pins[0];
+        }
+        finally
+        {
+            _updating = wasUpdating;
+        }
     }
 
     private void OnLanguageChanged(object? sender, EventArgs e)
@@ -402,6 +770,10 @@ public partial class MainWindow : Window
         Renumber();
         UpdateAllViews();
         UpdateUpdateView();
+        if (_currentMode == PageMode.AddDevice)
+        {
+            _ = ScanForAddDeviceAsync();
+        }
         MessageBar.Visibility = Visibility.Collapsed;
     }
 
@@ -412,161 +784,6 @@ public partial class MainWindow : Window
         InstallButton.Content = Loc.T(Installer.IsInstalled ? "UpdateButton" : "InstallButton");
     }
 
-    // ---- live view synchronization ------------------------------------------
-
-    private void UpdateAllViews()
-    {
-        UpdateViperView();
-        UpdateCmfView();
-        UpdateBudsView();
-        UpdateHomeAndNav();
-    }
-
-    private void UpdateHomeAndNav()
-    {
-        // Sidebar dots & compact battery readouts
-        SetStatusDot(NavViperDot, _mouseService.Connected);
-        SetStatusDot(NavCmfDot, _cmfService.Connected);
-        SetStatusDot(NavBudsDot, _budsService.Connected);
-
-        var mousePct = _mouseService.Battery;
-        NavViperBat.Text = mousePct is { } mnb ? Loc.Percent(mnb) : "";
-        var cmfPct = _cmfService.Connected ? _cmfService.State.BatteryPercent : null;
-        NavCmfBat.Text = cmfPct is { } cnb ? Loc.Percent(cnb) : "";
-        var budsMin = _budsService.Connected ? _budsService.State.LowestBudBattery : null;
-        NavBudsBat.Text = budsMin is { } bnb ? Loc.Percent(bnb) : "";
-
-        // Home — Viper V3 Bento card
-        SetStatusDot(HomeViperDot, _mouseService.Connected);
-        ApplyDeviceArt(HomeViperImage, "viper_v3", _mouseService.Connected, HomeViperGlow);
-        HomeViperBadge.Text = _mouseService.Connected ? Loc.T("Connected") : _mouseService.Status;
-        HomeViperMeta.Text = _mouseService.Connected && _mouseService.Snapshot?.CurrentDpi is { } dpi
-            ? $"{StageRow.Format(dpi)} DPI"
-            : " ";
-        HomeViperBattery.Text = mousePct is { } mp ? Loc.Percent(mp) : "—";
-        AnimateBar(HomeViperBar, mousePct ?? 0);
-        SetBarBrush(HomeViperBar, mousePct, _mouseService.Snapshot?.LowBatteryPercent ?? 10, _mouseService.Connected);
-
-        // Home — CMF Headphone Pro Bento card
-        SetStatusDot(HomeCmfDot, _cmfService.Connected);
-        HomeCmfName.Text = _cmfService.DeviceName;
-        ApplyDeviceArt(HomeCmfImage, "cmf_pro", _cmfService.Connected, HomeCmfGlow);
-        HomeCmfBadge.Text = _cmfService.StatusText;
-        HomeCmfMeta.Text = _cmfService.Connected && _cmfService.State.AncMode is { } anc
-            ? Loc.NothingAncName(anc)
-            : " ";
-        HomeCmfBattery.Text = cmfPct is { } cp ? Loc.Percent(cp) : "—";
-        AnimateBar(HomeCmfBar, cmfPct ?? 0);
-        SetBarBrush(HomeCmfBar, cmfPct, _settings.AudioLowBatteryPercent, _cmfService.Connected);
-
-        // Home — Galaxy Buds 2 Bento card
-        SetStatusDot(HomeBudsDot, _budsService.Connected);
-        var bs = _budsService.State;
-        HomeBudsName.Text = _budsService.DeviceName;
-        ApplyDeviceArt(HomeBudsImage, "buds2_hero", _budsService.Connected, HomeBudsGlow);
-        HomeBudsBadge.Text = _budsService.StatusText;
-        HomeBudsMeta.Text = _budsService.Connected && bs.NoiseMode is { } nm
-            ? Loc.BudsNoiseName(nm)
-            : " ";
-        if (_budsService.Connected && (bs.BatteryLeft is not null || bs.BatteryRight is not null))
-        {
-            var parts = new List<string>();
-            if (bs.BatteryLeft is { } l) parts.Add($"L {Loc.Percent(l)}");
-            if (bs.BatteryRight is { } r) parts.Add($"R {Loc.Percent(r)}");
-            HomeBudsBattery.Text = string.Join(" · ", parts);
-        }
-        else
-        {
-            HomeBudsBattery.Text = "—";
-        }
-        AnimateBar(HomeBudsBar, budsMin ?? 0);
-        SetBarBrush(HomeBudsBar, budsMin, _settings.AudioLowBatteryPercent, _budsService.Connected);
-
-        // Home Quick Audio Control Strip
-        _updating = true;
-        try
-        {
-            if (_cmfService.Connected)
-            {
-                HomeQuickImage.Source = DeviceArt.Color("cmf_pro");
-                HomeQuickImage.Visibility = Visibility.Visible;
-                HomeQuickIcon.Visibility = Visibility.Collapsed;
-                HomeQuickTitle.Text = _cmfService.DeviceName;
-                HomeQuickSubtitle.Text = _cmfService.State.AncMode is { } m ? Loc.NothingAncName(m) : Loc.T("NoiseControl");
-                HomeQuickAmbient.Content = Loc.T("AncTransparency");
-                HomeQuickPills.Visibility = Visibility.Visible;
-                var isAnc = _cmfService.State.AncMode is { } a && NothingProtocol.IsNoiseCancelling(a);
-                HomeQuickAnc.IsChecked = isAnc;
-                HomeQuickOff.IsChecked = _cmfService.State.AncMode == NothingAncMode.Off;
-                HomeQuickAmbient.IsChecked = _cmfService.State.AncMode == NothingAncMode.Transparency;
-            }
-            else if (_budsService.Connected)
-            {
-                HomeQuickImage.Source = DeviceArt.Color("buds2_hero");
-                HomeQuickImage.Visibility = Visibility.Visible;
-                HomeQuickIcon.Visibility = Visibility.Collapsed;
-                HomeQuickTitle.Text = _budsService.DeviceName;
-                HomeQuickSubtitle.Text = bs.NoiseMode is { } m ? Loc.BudsNoiseName(m) : Loc.T("NoiseControl");
-                HomeQuickAmbient.Content = Loc.T("AncAmbientShort");
-                HomeQuickPills.Visibility = Visibility.Visible;
-                HomeQuickAnc.IsChecked = bs.NoiseMode == BudsNoiseMode.Anc;
-                HomeQuickOff.IsChecked = bs.NoiseMode == BudsNoiseMode.Off;
-                HomeQuickAmbient.IsChecked = bs.NoiseMode == BudsNoiseMode.Ambient;
-            }
-            else
-            {
-                HomeQuickImage.Visibility = Visibility.Collapsed;
-                HomeQuickIcon.Visibility = Visibility.Visible;
-                HomeQuickTitle.Text = Loc.T("QuickControls");
-                HomeQuickSubtitle.Text = Loc.T("NoAudioConnected");
-                HomeQuickPills.Visibility = Visibility.Collapsed;
-            }
-        }
-        finally
-        {
-            _updating = false;
-        }
-    }
-
-    private static void ApplyDeviceArt(Image image, string key, bool active, UIElement? glow = null, double offlineOpacity = 0.48)
-    {
-        var target = DeviceArt.Get(key, active);
-        if (!ReferenceEquals(image.Source, target))
-        {
-            image.Source = target;
-        }
-        image.Opacity = active ? 1.0 : offlineOpacity;
-        if (glow is not null)
-        {
-            glow.Opacity = active ? 0.24 : 0.0;
-        }
-    }
-
-    private async void HomeQuickPill_Click(object sender, RoutedEventArgs e)
-    {
-        if (_updating) return;
-        if (_cmfService.Connected)
-        {
-            var mode = ReferenceEquals(sender, HomeQuickAnc) ? _lastCmfAncStrength
-                : ReferenceEquals(sender, HomeQuickAmbient) ? NothingAncMode.Transparency
-                : NothingAncMode.Off;
-            if (!await _cmfService.SetAncModeAsync(mode))
-                ShowMessage(Loc.T("CommandFailed"), MessageKind.Error);
-        }
-        else if (_budsService.Connected)
-        {
-            var mode = ReferenceEquals(sender, HomeQuickAnc) ? BudsNoiseMode.Anc
-                : ReferenceEquals(sender, HomeQuickAmbient) ? BudsNoiseMode.Ambient
-                : BudsNoiseMode.Off;
-            if (!await _budsService.SetNoiseModeAsync(mode))
-                ShowMessage(Loc.T("CommandFailed"), MessageKind.Error);
-        }
-    }
-
-    private static void SetStatusDot(FrameworkElement dot, bool connected) =>
-        dot.SetResourceReference(System.Windows.Shapes.Shape.FillProperty,
-            connected ? "SystemFillColorSuccessBrush" : "TextFillColorDisabledBrush");
-
     private static void SetBarBrush(ProgressBar bar, int? pct, int warnAt, bool live)
     {
         var brush = pct is not { } p || !live ? "AccentFillColorDefaultBrush"
@@ -576,67 +793,90 @@ public partial class MainWindow : Window
         bar.SetResourceReference(RangeBase.ForegroundProperty, brush);
     }
 
-    private async void RefreshAll_Click(object sender, RoutedEventArgs e)
+    private static void ApplyHeaderArt(Image image, DeskDevice dev, bool active, FrameworkElement? fallback = null)
     {
-        await ((App)Application.Current).RefreshAllDevicesAsync();
-        await RefreshViperAsync();
-    }
-
-    // ======================== VIPER V3 HYPERSPEED =============================
-
-    private void OnMouseChanged(object? sender, EventArgs e)
-    {
-        if (!_busy && _mouseService.Snapshot is not null)
+        var art = dev.GetArtwork(active);
+        if (art is not null)
         {
-            ShowMouseSnapshot(_mouseService.Snapshot, replaceStages: !StagesDirty());
-        }
-        if (_mouseService.Connected && _lastKind == MessageKind.Warning && MessageBar.Visibility == Visibility.Visible)
-        {
-            MessageBar.Visibility = Visibility.Collapsed;
-        }
-        UpdateViperView();
-        UpdateHomeAndNav();
-    }
-
-    private async Task RefreshViperAsync()
-    {
-        if (_busy) return;
-        SetBusy(true);
-        StatusText.Text = Loc.T("Reading");
-        var snapshot = await _mouseService.RefreshAllAsync();
-        SetBusy(false);
-
-        if (snapshot is null)
-        {
-            if (_currentPage == TrayPageTarget.Viper)
-                ShowMessage(_mouseService.StatusDetail ?? _mouseService.Status, MessageKind.Warning, autoHide: false);
+            if (!ReferenceEquals(image.Source, art)) image.Source = art;
+            image.Opacity = active ? 1.0 : 0.48;
+            image.Visibility = Visibility.Visible;
+            if (fallback is not null) fallback.Visibility = Visibility.Collapsed;
         }
         else
         {
-            if (snapshot.Errors.Count > 0 && _currentPage == TrayPageTarget.Viper)
+            image.Visibility = Visibility.Collapsed;
+            if (fallback is not null)
+            {
+                fallback.Visibility = Visibility.Visible;
+                fallback.Opacity = active ? 1.0 : 0.48;
+            }
+        }
+    }
+
+    private static void ApplyBuiltInArt(Image image, string key, bool active, double offlineOpacity = 0.48)
+    {
+        var target = DeviceArt.Get(key, active);
+        if (!ReferenceEquals(image.Source, target)) image.Source = target;
+        image.Opacity = active ? 1.0 : offlineOpacity;
+    }
+
+    // ======================== RAZER WIRELESS MOUSE ============================
+
+    private Task RefreshActiveRazerIfSelectedAsync() =>
+        ActiveMouseService is not null ? RefreshActiveRazerAsync() : Task.CompletedTask;
+
+    private async Task RefreshActiveRazerAsync()
+    {
+        var dev = ActiveDevice;
+        var mouse = ActiveMouseService;
+        if (_busy || dev is null || mouse is null) return;
+
+        SetBusy(true);
+        StatusText.Text = Loc.T("Reading");
+        var snapshot = await mouse.RefreshAllAsync();
+        SetBusy(false);
+
+        if (ActiveDevice?.Id != dev.Id) return;
+
+        if (snapshot is null)
+        {
+            ShowMessage(mouse.StatusDetail ?? mouse.Status, MessageKind.Warning, autoHide: false);
+        }
+        else
+        {
+            if (snapshot.Errors.Count > 0)
                 ShowMessage(Loc.T("SomeUnreadable"), MessageKind.Warning, autoHide: false);
             else if (MessageBar.Visibility == Visibility.Visible && _lastKind == MessageKind.Warning)
                 MessageBar.Visibility = Visibility.Collapsed;
             ShowMouseSnapshot(snapshot, replaceStages: !StagesDirty());
         }
-        UpdateViperView();
-        UpdateHomeAndNav();
+        UpdateViperView(dev);
+        RefreshDeviceVms();
     }
 
-    private void UpdateViperView()
+    private void UpdateViperView(DeskDevice dev)
     {
-        StatusText.Text = _mouseService.Connected ? Loc.T("Connected") : _mouseService.Status;
-        ApplyDeviceArt(ViperHeaderImage, "viper_v3", _mouseService.Connected);
-        ViperSettingsPanel.IsEnabled = _mouseService.Connected && _mouseService.Snapshot is not null && !_busy;
+        var mouse = dev.Mouse;
+        if (mouse is null) return;
 
-        var battery = _mouseService.Battery;
-        var live = _mouseService.Connected && battery is not null;
+        ViperHeaderName.Text = dev.DisplayName;
+        StatusText.Text = mouse.Connected ? Loc.T("Connected") : mouse.Status;
+        ApplyHeaderArt(ViperHeaderImage, dev, mouse.Connected);
+        ViperSettingsPanel.IsEnabled = mouse.Connected && mouse.Snapshot is not null && !_busy;
+
+        var showChem = dev.RazerSpec?.SupportsChemistry ?? true;
+        ChemistryDivider.Visibility = showChem ? Visibility.Visible : Visibility.Collapsed;
+        ChemistryRow.Visibility = showChem ? Visibility.Visible : Visibility.Collapsed;
+
+        var battery = mouse.Battery;
+        var live = mouse.Connected && battery is not null;
         BatteryText.Text = battery?.ToString() ?? "—";
         BatteryUnit.Visibility = battery is null || Loc.IsTurkish ? Visibility.Collapsed : Visibility.Visible;
         BatteryPrefix.Visibility = battery is not null && Loc.IsTurkish ? Visibility.Visible : Visibility.Collapsed;
         AnimateBar(BatteryBar, battery ?? 0);
         BatteryText.Opacity = live ? 1.0 : 0.5;
-        SetBarBrush(BatteryBar, battery, _mouseService.Snapshot?.LowBatteryPercent ?? 10, live);
+        SetBarBrush(BatteryBar, battery, mouse.Snapshot?.LowBatteryPercent ?? 10, live);
     }
 
     private void ShowMouseSnapshot(MouseSnapshot? snapshot, bool replaceStages)
@@ -799,6 +1039,7 @@ public partial class MainWindow : Window
 
     private async void ApplyStages_Click(object sender, RoutedEventArgs e)
     {
+        if (ActiveDevice is not { } dev || ActiveMouseService is not { } mouse) return;
         var stages = BuildStages(out var problem);
         if (stages is null)
         {
@@ -807,80 +1048,87 @@ public partial class MainWindow : Window
         }
 
         SetBusy(true);
-        var error = await _mouseService.SetDpiStagesAsync(stages);
+        var error = await mouse.SetDpiStagesAsync(stages);
         SetBusy(false);
 
         if (error is null)
         {
-            ShowMouseSnapshot(_mouseService.Snapshot, replaceStages: true);
+            ShowMouseSnapshot(mouse.Snapshot, replaceStages: true);
             ShowMessage(Loc.T("StagesSaved"), MessageKind.Success);
         }
         else
         {
             ShowMessage(error, MessageKind.Error, autoHide: false);
         }
-        UpdateViperView();
-        UpdateHomeAndNav();
+        UpdateViperView(dev);
+        RefreshDeviceVms();
     }
 
     private async void PollingCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (!_updating && PollingCombo.SelectedItem is Choice<int> choice && choice.Value != _mouseService.Snapshot?.PollingRateHz)
-            await ApplyMouseAsync(() => _mouseService.SetPollingRateAsync(choice.Value), Loc.F("PollingSet", choice.Label));
+        if (!_updating && ActiveMouseService is { } mouse && PollingCombo.SelectedItem is Choice<int> choice && choice.Value != mouse.Snapshot?.PollingRateHz)
+            await ApplyMouseAsync(() => mouse.SetPollingRateAsync(choice.Value), Loc.F("PollingSet", choice.Label));
     }
 
     private async void SleepCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (!_updating && SleepCombo.SelectedItem is Choice<int> choice && choice.Value != _mouseService.Snapshot?.SleepSeconds)
-            await ApplyMouseAsync(() => _mouseService.SetSleepSecondsAsync(choice.Value), Loc.F("SleepSet", choice.Label));
+        if (!_updating && ActiveMouseService is { } mouse && SleepCombo.SelectedItem is Choice<int> choice && choice.Value != mouse.Snapshot?.SleepSeconds)
+            await ApplyMouseAsync(() => mouse.SetSleepSecondsAsync(choice.Value), Loc.F("SleepSet", choice.Label));
     }
 
     private async void LowBatteryCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (!_updating && LowBatteryCombo.SelectedItem is Choice<int> choice && choice.Value != _mouseService.Snapshot?.LowBatteryPercent)
-            await ApplyMouseAsync(() => _mouseService.SetLowBatteryPercentAsync(choice.Value), Loc.F("LowBatterySet", choice.Label));
+        if (!_updating && ActiveMouseService is { } mouse && LowBatteryCombo.SelectedItem is Choice<int> choice && choice.Value != mouse.Snapshot?.LowBatteryPercent)
+            await ApplyMouseAsync(() => mouse.SetLowBatteryPercentAsync(choice.Value), Loc.F("LowBatterySet", choice.Label));
     }
 
     private async void ChemistryCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (!_updating && ChemistryCombo.SelectedItem is Choice<BatteryChemistry> choice && choice.Value != _mouseService.Snapshot?.Chemistry)
-            await ApplyMouseAsync(() => _mouseService.SetChemistryAsync(choice.Value), Loc.F("BatteryTypeSet", choice.Label));
+        if (!_updating && ActiveMouseService is { } mouse && ChemistryCombo.SelectedItem is Choice<BatteryChemistry> choice && choice.Value != mouse.Snapshot?.Chemistry)
+            await ApplyMouseAsync(() => mouse.SetChemistryAsync(choice.Value), Loc.F("BatteryTypeSet", choice.Label));
     }
 
     private async Task ApplyMouseAsync(Func<Task<string?>> write, string success)
     {
+        var dev = ActiveDevice;
+        var mouse = ActiveMouseService;
+        if (dev is null || mouse is null) return;
+
         SetBusy(true);
         var error = await write();
         SetBusy(false);
         if (error is null) ShowMessage(success, MessageKind.Success);
         else ShowMessage(error, MessageKind.Error, autoHide: false);
-        ShowMouseSnapshot(_mouseService.Snapshot, replaceStages: false);
-        UpdateViperView();
-        UpdateHomeAndNav();
+        ShowMouseSnapshot(mouse.Snapshot, replaceStages: false);
+        UpdateViperView(dev);
+        RefreshDeviceVms();
     }
 
-    private async void RefreshViper_Click(object sender, RoutedEventArgs e) => await RefreshViperAsync();
+    private async void RefreshViper_Click(object sender, RoutedEventArgs e) => await RefreshActiveRazerAsync();
 
-    // ======================== CMF HEADPHONE PRO ===============================
+    // ======================== NOTHING / CMF AUDIO =============================
 
-    private void OnCmfChanged(object? sender, EventArgs e)
+    private void UpdateCmfView(DeskDevice dev)
     {
-        UpdateCmfView();
-        UpdateHomeAndNav();
-    }
+        var svc = dev.Nothing;
+        if (svc is null) return;
 
-    private void UpdateCmfView()
-    {
-        var connected = _cmfService.Connected;
-        var s = _cmfService.State;
+        var connected = svc.Connected;
+        var s = svc.State;
 
-        CmfHeaderName.Text = _cmfService.DeviceName;
-        ApplyDeviceArt(CmfHeaderImage, "cmf_pro", connected);
+        CmfHeaderName.Text = dev.DisplayName;
+        ApplyHeaderArt(CmfHeaderImage, dev, connected, CmfHeaderFallback);
         var fwSuffix = connected && !string.IsNullOrEmpty(s.FirmwareVersion) ? $" · v{s.FirmwareVersion}" : string.Empty;
-        CmfStatusText.Text = _cmfService.StatusText + fwSuffix;
+        CmfStatusText.Text = svc.StatusText + fwSuffix;
         CmfDisconnectButton.Visibility = connected ? Visibility.Visible : Visibility.Collapsed;
         CmfOfflineHint.Visibility = connected ? Visibility.Collapsed : Visibility.Visible;
         CmfControlsPanel.IsEnabled = connected;
+
+        var supportsSpatial = dev.NothingSpec?.SupportsSpatial ?? true;
+        var supportsPersonal = dev.NothingSpec?.SupportsPersonalSound ?? true;
+        CmfSpatialSection.Visibility = supportsSpatial ? Visibility.Visible : Visibility.Collapsed;
+        CmfPersonalRow.Visibility = supportsPersonal ? Visibility.Visible : Visibility.Collapsed;
+        CmfPersonalDivider.Visibility = supportsPersonal ? Visibility.Visible : Visibility.Collapsed;
 
         var bat = connected ? s.BatteryPercent : null;
         CmfBatteryText.Text = bat is { } p ? Loc.Percent(p) : "—";
@@ -957,23 +1205,27 @@ public partial class MainWindow : Window
 
     private static string FormatDb(int value) => value > 0 ? $"+{value} dB" : $"{value} dB";
 
-    private async void RefreshCmf_Click(object sender, RoutedEventArgs e) => await _cmfService.RefreshAsync();
+    private async void RefreshCmf_Click(object sender, RoutedEventArgs e)
+    {
+        if (ActiveNothingService is { } svc) await svc.RefreshAsync();
+    }
 
     private async void CmfDisconnect_Click(object sender, RoutedEventArgs e)
     {
-        var ok = await _cmfService.DisconnectAsync();
+        if (ActiveNothingService is not { } svc) return;
+        var ok = await svc.DisconnectAsync();
         ShowMessage(Loc.T(ok ? "DisconnectedToast" : "DisconnectFailed"), ok ? MessageKind.Info : MessageKind.Warning);
     }
 
     private async void CmfAncPill_Click(object sender, RoutedEventArgs e)
     {
-        if (_updating) return;
+        if (_updating || ActiveNothingService is not { } svc) return;
         NothingAncMode mode;
         if (ReferenceEquals(sender, CmfAncOnPill)) mode = _lastCmfAncStrength;
         else if (ReferenceEquals(sender, CmfAncTransparencyPill)) mode = NothingAncMode.Transparency;
         else mode = NothingAncMode.Off;
 
-        if (!await _cmfService.SetAncModeAsync(mode))
+        if (!await svc.SetAncModeAsync(mode))
             ShowMessage(Loc.T("CommandFailed"), MessageKind.Error);
     }
 
@@ -981,22 +1233,22 @@ public partial class MainWindow : Window
     {
         var index = Math.Clamp((int)Math.Round(e.NewValue), 0, CmfStrengthOrder.Length - 1);
         UpdateCmfStrengthTicks(index);
-        if (_updating) return;
+        if (_updating || ActiveNothingService is not { } svc) return;
 
         var mode = CmfStrengthOrder[index];
         _lastCmfAncStrength = mode;
-        if (mode != _cmfService.State.AncMode)
+        if (mode != svc.State.AncMode)
         {
-            if (!await _cmfService.SetAncModeAsync(mode))
+            if (!await svc.SetAncModeAsync(mode))
                 ShowMessage(Loc.T("CommandFailed"), MessageKind.Error);
         }
     }
 
     private async void CmfEqCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (!_updating && CmfEqCombo.SelectedItem is Choice<NothingEqPreset> choice && choice.Value != _cmfService.State.EqPreset)
+        if (!_updating && ActiveNothingService is { } svc && CmfEqCombo.SelectedItem is Choice<NothingEqPreset> choice && choice.Value != svc.State.EqPreset)
         {
-            if (!await _cmfService.SetEqPresetAsync(choice.Value))
+            if (!await svc.SetEqPresetAsync(choice.Value))
                 ShowMessage(Loc.T("CommandFailed"), MessageKind.Error);
         }
     }
@@ -1011,46 +1263,43 @@ public partial class MainWindow : Window
 
     private async void CmfSpatialPill_Click(object sender, RoutedEventArgs e)
     {
-        if (_updating) return;
+        if (_updating || ActiveNothingService is not { } svc) return;
         var mode = ReferenceEquals(sender, CmfSpatialConcertPill) ? NothingSpatialMode.Concert
             : ReferenceEquals(sender, CmfSpatialCinemaPill) ? NothingSpatialMode.Cinema
             : NothingSpatialMode.Off;
 
-        if (mode != _cmfService.State.SpatialMode)
+        if (mode != svc.State.SpatialMode)
         {
-            if (!await _cmfService.SetSpatialModeAsync(mode))
+            if (!await svc.SetSpatialModeAsync(mode))
                 ShowMessage(Loc.T("CommandFailed"), MessageKind.Error);
         }
     }
 
     private async void CmfPersonalSound_Click(object sender, RoutedEventArgs e)
     {
-        if (!await _cmfService.SetPersonalSoundAsync(CmfPersonalSoundCheck.IsChecked == true))
+        if (ActiveNothingService is { } svc && !await svc.SetPersonalSoundAsync(CmfPersonalSoundCheck.IsChecked == true))
             ShowMessage(Loc.T("CommandFailed"), MessageKind.Error);
     }
 
     private async void CmfLatency_Click(object sender, RoutedEventArgs e)
     {
-        if (!await _cmfService.SetLowLatencyAsync(CmfLatencyCheck.IsChecked == true))
+        if (ActiveNothingService is { } svc && !await svc.SetLowLatencyAsync(CmfLatencyCheck.IsChecked == true))
             ShowMessage(Loc.T("CommandFailed"), MessageKind.Error);
     }
 
-    // ======================== GALAXY BUDS 2 ===================================
+    // ======================== SAMSUNG GALAXY BUDS =============================
 
-    private void OnBudsChanged(object? sender, EventArgs e)
+    private void UpdateBudsView(DeskDevice dev)
     {
-        UpdateBudsView();
-        UpdateHomeAndNav();
-    }
+        var svc = dev.Buds;
+        if (svc is null) return;
 
-    private void UpdateBudsView()
-    {
-        var connected = _budsService.Connected;
-        var s = _budsService.State;
+        var connected = svc.Connected;
+        var s = svc.State;
 
-        BudsHeaderName.Text = _budsService.DeviceName;
-        ApplyDeviceArt(BudsHeaderImage, "buds2_hero", connected);
-        BudsStatusText.Text = _budsService.StatusText;
+        BudsHeaderName.Text = dev.DisplayName;
+        ApplyHeaderArt(BudsHeaderImage, dev, connected);
+        BudsStatusText.Text = svc.StatusText;
         BudsDisconnectButton.Visibility = connected ? Visibility.Visible : Visibility.Collapsed;
         BudsOfflineHint.Visibility = connected ? Visibility.Collapsed : Visibility.Visible;
         BudsControlsPanel.IsEnabled = connected;
@@ -1062,19 +1311,22 @@ public partial class MainWindow : Window
         var rightActive = connected && s.PlacementRight != BudsPlacement.Disconnected;
         var caseActive = connected && caseBat is not null;
 
-        ApplyDeviceArt(BudsLeftImage, "buds2_left", leftActive, offlineOpacity: 0.36);
+        var leftArtKey = dev.SamsungSpec?.LeftArtKey ?? "buds2_left";
+        var rightArtKey = dev.SamsungSpec?.RightArtKey ?? "buds2_right";
+
+        ApplyBuiltInArt(BudsLeftImage, leftArtKey, leftActive, offlineOpacity: 0.36);
         BudsLeftBattery.Text = leftBat is { } lb ? Loc.Percent(lb) : "—";
         BudsLeftPlacement.Text = connected ? Loc.BudsPlacementName(s.PlacementLeft) : "—";
         AnimateBar(BudsLeftBar, leftBat ?? 0);
         SetBarBrush(BudsLeftBar, leftBat, _settings.AudioLowBatteryPercent, leftActive);
 
-        ApplyDeviceArt(BudsRightImage, "buds2_right", rightActive, offlineOpacity: 0.36);
+        ApplyBuiltInArt(BudsRightImage, rightArtKey, rightActive, offlineOpacity: 0.36);
         BudsRightBattery.Text = rightBat is { } rb ? Loc.Percent(rb) : "—";
         BudsRightPlacement.Text = connected ? Loc.BudsPlacementName(s.PlacementRight) : "—";
         AnimateBar(BudsRightBar, rightBat ?? 0);
         SetBarBrush(BudsRightBar, rightBat, _settings.AudioLowBatteryPercent, rightActive);
 
-        ApplyDeviceArt(BudsCaseImage, "buds2_case", caseActive, offlineOpacity: 0.40);
+        ApplyBuiltInArt(BudsCaseImage, "buds2_case", caseActive, offlineOpacity: 0.40);
         BudsCaseBattery.Text = caseBat is { } cb ? Loc.Percent(cb) : "—";
         BudsCaseStatus.Text = connected && s.IsCaseCharging ? Loc.T("Charging") : " ";
         AnimateBar(BudsCaseBar, caseBat ?? 0);
@@ -1122,22 +1374,26 @@ public partial class MainWindow : Window
         }
     }
 
-    private async void RefreshBuds_Click(object sender, RoutedEventArgs e) => await _budsService.RefreshAsync();
+    private async void RefreshBuds_Click(object sender, RoutedEventArgs e)
+    {
+        if (ActiveBudsService is { } svc) await svc.RefreshAsync();
+    }
 
     private async void BudsDisconnect_Click(object sender, RoutedEventArgs e)
     {
-        var ok = await _budsService.DisconnectAsync();
+        if (ActiveBudsService is not { } svc) return;
+        var ok = await svc.DisconnectAsync();
         ShowMessage(Loc.T(ok ? "DisconnectedToast" : "DisconnectFailed"), ok ? MessageKind.Info : MessageKind.Warning);
     }
 
     private async void BudsNoisePill_Click(object sender, RoutedEventArgs e)
     {
-        if (_updating) return;
+        if (_updating || ActiveBudsService is not { } svc) return;
         var mode = ReferenceEquals(sender, BudsNoiseAncPill) ? BudsNoiseMode.Anc
             : ReferenceEquals(sender, BudsNoiseAmbientPill) ? BudsNoiseMode.Ambient
             : BudsNoiseMode.Off;
 
-        if (!await _budsService.SetNoiseModeAsync(mode))
+        if (!await svc.SetNoiseModeAsync(mode))
             ShowMessage(Loc.T("CommandFailed"), MessageKind.Error);
     }
 
@@ -1145,47 +1401,83 @@ public partial class MainWindow : Window
     {
         var level = Math.Clamp((int)Math.Round(e.NewValue), 0, 2);
         UpdateBudsAmbientTicks(level);
-        if (_updating) return;
+        if (_updating || ActiveBudsService is not { } svc) return;
 
-        if (level != _budsService.State.AmbientVolume)
+        if (level != svc.State.AmbientVolume)
         {
-            if (!await _budsService.SetAmbientVolumeAsync(level))
+            if (!await svc.SetAmbientVolumeAsync(level))
                 ShowMessage(Loc.T("CommandFailed"), MessageKind.Error);
         }
     }
 
     private async void BudsEqCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (!_updating && BudsEqCombo.SelectedItem is Choice<BudsEqPreset> choice && choice.Value != _budsService.State.EqPreset)
+        if (!_updating && ActiveBudsService is { } svc && BudsEqCombo.SelectedItem is Choice<BudsEqPreset> choice && choice.Value != svc.State.EqPreset)
         {
-            if (!await _budsService.SetEqPresetAsync(choice.Value))
+            if (!await svc.SetEqPresetAsync(choice.Value))
                 ShowMessage(Loc.T("CommandFailed"), MessageKind.Error);
         }
     }
 
     private async void BudsGaming_Click(object sender, RoutedEventArgs e)
     {
-        if (!await _budsService.SetGamingModeAsync(BudsGamingCheck.IsChecked == true))
+        if (ActiveBudsService is { } svc && !await svc.SetGamingModeAsync(BudsGamingCheck.IsChecked == true))
             ShowMessage(Loc.T("CommandFailed"), MessageKind.Error);
     }
 
     private async void BudsTouchLock_Click(object sender, RoutedEventArgs e)
     {
-        if (!await _budsService.SetTouchpadLockAsync(BudsTouchLockCheck.IsChecked == true))
+        if (ActiveBudsService is { } svc && !await svc.SetTouchpadLockAsync(BudsTouchLockCheck.IsChecked == true))
             ShowMessage(Loc.T("CommandFailed"), MessageKind.Error);
     }
 
     private async void BudsSeamless_Click(object sender, RoutedEventArgs e)
     {
-        if (!await _budsService.SetSeamlessConnectionAsync(BudsSeamlessCheck.IsChecked == true))
+        if (ActiveBudsService is { } svc && !await svc.SetSeamlessConnectionAsync(BudsSeamlessCheck.IsChecked == true))
             ShowMessage(Loc.T("CommandFailed"), MessageKind.Error);
     }
 
     private async void BudsFind_Click(object sender, RoutedEventArgs e)
     {
-        var start = !_budsService.State.FindMyEarbudsActive;
-        if (!await _budsService.SetFindMyEarbudsAsync(start))
+        if (ActiveBudsService is not { } svc) return;
+        var start = !svc.State.FindMyEarbudsActive;
+        if (!await svc.SetFindMyEarbudsAsync(start))
             ShowMessage(Loc.T("CommandFailed"), MessageKind.Error);
+    }
+
+    // ======================== GENERIC BLUETOOTH ===============================
+
+    private void UpdateGenericBtView(DeskDevice dev)
+    {
+        var svc = dev.GenericBt;
+        if (svc is null) return;
+
+        var connected = svc.Connected;
+        GenericBtHeaderName.Text = dev.DisplayName;
+        GenericBtStatusText.Text = svc.StatusText;
+        ApplyHeaderArt(GenericBtHeaderImage, dev, connected, GenericBtHeaderFallback);
+        GenericBtDisconnectButton.Visibility = connected ? Visibility.Visible : Visibility.Collapsed;
+        GenericBtOfflineHint.Visibility = connected ? Visibility.Collapsed : Visibility.Visible;
+        GenericBtAddressText.Text = dev.BluetoothAddressFormatted;
+
+        var bat = connected ? svc.BatteryPercent : null;
+        GenericBtBatteryText.Text = bat is { } p ? Loc.Percent(p) : "—";
+        GenericBtBatteryText.Opacity = bat is not null ? 1.0 : 0.5;
+        AnimateBar(GenericBtBatteryBar, bat ?? 0);
+        SetBarBrush(GenericBtBatteryBar, bat, _settings.AudioLowBatteryPercent, connected);
+        GenericBtBatteryHint.Visibility = connected && bat is null ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private async void RefreshGenericBt_Click(object sender, RoutedEventArgs e)
+    {
+        if (ActiveGenericBtService is { } svc) await svc.RefreshAsync();
+    }
+
+    private async void GenericBtDisconnect_Click(object sender, RoutedEventArgs e)
+    {
+        if (ActiveGenericBtService is not { } svc) return;
+        var ok = await svc.DisconnectAsync();
+        ShowMessage(Loc.T(ok ? "DisconnectedToast" : "DisconnectFailed"), ok ? MessageKind.Info : MessageKind.Warning);
     }
 
     // ======================== APP SETTINGS & UPDATES ==========================
@@ -1294,8 +1586,9 @@ public partial class MainWindow : Window
 
     private void TrayPinCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (_updating || TrayPinCombo.SelectedItem is not Choice<TrayPinnedDevice> choice) return;
-        _settings.TrayPinnedDevice = choice.Value;
+        if (_updating || TrayPinCombo.SelectedItem is not Choice<string?> choice) return;
+        _settings.TrayPinnedDeviceId = choice.Value;
+        _settings.TrayPinnedDevice = TrayPinnedDevice.None;
         _settings.Save();
         ((App)Application.Current).ApplySettingsChanged();
     }
@@ -1341,7 +1634,7 @@ public partial class MainWindow : Window
     }
 
     private void OpenEventLog_Click(object sender, RoutedEventArgs e) =>
-        OpenLogFile(Native.HidEventListener.LogPath, "NoEventsYet");
+        OpenLogFile(HidEventListener.LogPath, "NoEventsYet");
 
     private void OpenDeviceLog_Click(object sender, RoutedEventArgs e) =>
         OpenLogFile(DeviceLog.FilePath, "NoDeviceLogYet");
@@ -1397,7 +1690,8 @@ public partial class MainWindow : Window
     {
         _busy = busy;
         RefreshButton.IsEnabled = !busy;
-        ViperSettingsPanel.IsEnabled = !busy && _mouseService.Connected && _mouseService.Snapshot is not null;
+        var mouse = ActiveMouseService;
+        ViperSettingsPanel.IsEnabled = !busy && mouse is { Connected: true, Snapshot: not null };
     }
 
     private void ShowMessage(string text, MessageKind kind, bool autoHide = true)
@@ -1425,6 +1719,7 @@ public partial class MainWindow : Window
         MessageBar.Visibility = Visibility.Collapsed;
     }
 
+    private enum PageMode { Home, Device, AddDevice, Settings }
     private enum MessageKind { Info, Success, Warning, Error }
 
     private sealed record Choice<T>(T Value, string Label);

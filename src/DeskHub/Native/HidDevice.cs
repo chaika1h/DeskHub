@@ -10,13 +10,15 @@ namespace DeskHub.Native;
 /// <summary>Finds the Viper receiver's Razer control collection and opens it.</summary>
 internal static class HidDevice
 {
+    public static string? FindViperPath() => FindRazerPath(ViperCommands.ProductId);
+
     /// <summary>
-    /// Returns the device path of the Viper V3 HyperSpeed control collection:
+    /// Returns the device path of a Razer mouse's control collection:
     /// usage page 0x0001, usage 0x0002 (mouse), 91-byte feature reports.
     /// </summary>
-    public static string? FindViperPath()
+    public static string? FindRazerPath(ushort productId)
     {
-        var vidPid = $"vid_{ViperCommands.VendorId:x4}&pid_{ViperCommands.ProductId:x4}";
+        var vidPid = $"vid_{ViperCommands.VendorId:x4}&pid_{productId:x4}";
         string? fallback = null;
 
         foreach (var path in EnumerateHidPaths())
@@ -41,10 +43,49 @@ internal static class HidDevice
         return fallback;
     }
 
-    public static IFeatureChannel? OpenViper()
+    public static IFeatureChannel? OpenViper() => OpenRazer(ViperCommands.ProductId);
+
+    public static IFeatureChannel? OpenRazer(ushort productId)
     {
-        var path = FindViperPath();
+        var path = FindRazerPath(productId);
         return path is null ? null : new HidFeatureChannel(path);
+    }
+
+    /// <summary>
+    /// Scans all present USB HID devices for Razer mice (VID 1532) exposing a 91-byte Razer feature report.
+    /// </summary>
+    public static List<ushort> EnumerateConnectedRazerPids()
+    {
+        var vidTag = $"vid_{ViperCommands.VendorId:x4}&pid_";
+        var found = new HashSet<ushort>();
+
+        foreach (var path in EnumerateHidPaths())
+        {
+            var idx = path.IndexOf(vidTag, StringComparison.OrdinalIgnoreCase);
+            if (idx < 0 || idx + vidTag.Length + 4 > path.Length)
+            {
+                continue;
+            }
+
+            var hex = path.AsSpan(idx + vidTag.Length, 4);
+            if (!ushort.TryParse(hex, System.Globalization.NumberStyles.HexNumber,
+                    System.Globalization.CultureInfo.InvariantCulture, out var pid))
+            {
+                continue;
+            }
+
+            if (found.Contains(pid))
+            {
+                continue;
+            }
+
+            if (TryGetCaps(path, out var caps) && caps.FeatureReportByteLength == RazerReport.Length)
+            {
+                found.Add(pid);
+            }
+        }
+
+        return [.. found];
     }
 
     internal static IEnumerable<string> EnumerateHidPaths()

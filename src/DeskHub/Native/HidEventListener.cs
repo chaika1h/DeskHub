@@ -16,11 +16,14 @@ internal sealed class HidEventListener : IDisposable
     private const int LoggedReportLimit = 40;
     private const int FloodLimit = 30;
 
+    private readonly ushort _productId;
     private readonly object _gate = new();
     private readonly List<FileStream> _streams = [];
     private CancellationTokenSource? _cts;
     private int _loggedReports;
     private bool _disposed;
+
+    public HidEventListener(ushort productId = ViperCommands.ProductId) => _productId = productId;
 
     /// <summary>Raised on a background thread with the raw input report (byte 0 = report id).</summary>
     public event Action<byte[]>? ReportReceived;
@@ -58,7 +61,7 @@ internal sealed class HidEventListener : IDisposable
 
     private void OpenAll(CancellationToken token)
     {
-        var vidPid = $"vid_{ViperCommands.VendorId:x4}&pid_{ViperCommands.ProductId:x4}";
+        var vidPid = $"vid_{ViperCommands.VendorId:x4}&pid_{_productId:x4}";
         var opened = new List<string>();
         try
         {

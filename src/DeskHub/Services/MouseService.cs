@@ -18,7 +18,7 @@ internal sealed class MouseService : IDisposable
     private static readonly TimeSpan SlowInterval = TimeSpan.FromMinutes(3);
     private static readonly TimeSpan RetryInterval = TimeSpan.FromSeconds(30);
 
-    private readonly ViperMouse _mouse = new(HidDevice.OpenViper);
+    private readonly ViperMouse _mouse;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly DispatcherTimer _timer;
     private readonly DispatcherTimer _deviceChangeDebounce;
@@ -31,9 +31,11 @@ internal sealed class MouseService : IDisposable
     private ViperErrorKind? _lastLoggedKind;
     private readonly System.Collections.Concurrent.ConcurrentQueue<string> _transportLines = new();
 
-    public MouseService(AppSettings settings)
+    public MouseService(AppSettings settings, ushort productId = ViperCommands.ProductId)
     {
         Settings = settings;
+        ProductId = productId;
+        _mouse = new ViperMouse(() => HidDevice.OpenRazer(productId));
         // Keep the last low-level exchange details; they're written to device.log when the connection drops.
         _mouse.Log = line =>
         {
@@ -54,6 +56,7 @@ internal sealed class MouseService : IDisposable
     }
 
     public AppSettings Settings { get; }
+    public ushort ProductId { get; }
 
     /// <summary>Last full read. Updated on the UI thread.</summary>
     public MouseSnapshot? Snapshot { get; private set; }

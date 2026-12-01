@@ -15,6 +15,8 @@ internal sealed class GalaxyBudsService : IDisposable
     private static readonly TimeSpan DiscoveryInterval = TimeSpan.FromSeconds(4);
 
     private readonly AppSettings _settings;
+    private readonly ulong _targetAddress;
+    private readonly string _defaultName;
     private readonly Dispatcher _dispatcher = Dispatcher.CurrentDispatcher;
     private readonly DispatcherTimer _discoveryTimer;
     private readonly BudsFrameDecoder _decoder = new();
@@ -23,7 +25,7 @@ internal sealed class GalaxyBudsService : IDisposable
     private RfcommConnection? _connection;
     private CancellationTokenSource? _sessionCts;
     private ulong _address;
-    private string _deviceName = "Galaxy Buds 2";
+    private string _deviceName;
     private bool _paired;
     private bool _connected;
     private bool _connecting;
@@ -37,14 +39,19 @@ internal sealed class GalaxyBudsService : IDisposable
     private DateTime _lastQuickSyncUtc = DateTime.MinValue;
     private BudsState _state = new();
 
-    public GalaxyBudsService(AppSettings settings)
+    public GalaxyBudsService(AppSettings settings, ulong targetAddress = 0, string defaultName = "Galaxy Buds 2")
     {
         _settings = settings;
+        _targetAddress = targetAddress;
+        _defaultName = string.IsNullOrWhiteSpace(defaultName) ? "Galaxy Buds 2" : defaultName;
+        _deviceName = _defaultName;
+        _address = targetAddress;
         _discoveryTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = DiscoveryInterval };
         _discoveryTimer.Tick += (_, _) => ProbeAsync();
     }
 
     public string DeviceName => _deviceName;
+    public ulong Address => _address != 0 ? _address : _targetAddress;
     public bool IsPaired => _paired;
     public bool Connected => _connected;
     public bool Connecting => _connecting;
@@ -73,20 +80,20 @@ internal sealed class GalaxyBudsService : IDisposable
 
     public void OnResumed()
     {
-        DeviceLog.Write("Galaxy Buds 2: PC resumed, resetting RFCOMM link");
+        DeviceLog.Write($"{_defaultName}: PC resumed, resetting RFCOMM link");
         CloseConnection();
         ProbeAsync();
     }
 
     /// <summary>
-    /// Refreshes Galaxy Buds 2 state. When already connected, cycles only the SPP RFCOMM socket
+    /// Refreshes Galaxy Buds state. When already connected, cycles only the SPP RFCOMM socket
     /// (leaving Bluetooth audio untouched) so the earbuds push a fresh ExtendedStatusUpdated snapshot.
     /// </summary>
     public Task RefreshAsync()
     {
         if (_connected)
         {
-            DeviceLog.Write("Galaxy Buds 2: manual refresh — cycling RFCOMM session for fresh status snapshot");
+            DeviceLog.Write($"{_defaultName}: manual refresh — cycling RFCOMM session for fresh status snapshot");
             CloseConnection(keepState: true);
         }
         ProbeAsync();
@@ -123,14 +130,16 @@ internal sealed class GalaxyBudsService : IDisposable
             try
             {
                 var paired = BluetoothRfcomm.EnumeratePairedDevices();
-                var match = FindGalaxyBuds2(paired);
+                var match = _targetAddress != 0
+                    ? paired.FirstOrDefault(d => d.Address == _targetAddress)
+                    : FindGalaxyBuds2(paired);
                 if (match is null)
                 {
-                    UpdateDiscoveryState(paired: false, name: "Galaxy Buds 2", address: 0);
+                    UpdateDiscoveryState(paired: false, name: _defaultName, address: _targetAddress);
                     return;
                 }
 
-                UpdateDiscoveryState(paired: true, name: string.IsNullOrWhiteSpace(match.Name) ? "Galaxy Buds 2" : match.Name, address: match.Address);
+                UpdateDiscoveryState(paired: true, name: string.IsNullOrWhiteSpace(match.Name) ? _defaultName : match.Name, address: match.Address);
                 if (match.Connected)
                 {
                     ConnectAndListen(match.Address, match.Name);
@@ -138,7 +147,7 @@ internal sealed class GalaxyBudsService : IDisposable
             }
             catch (Exception ex)
             {
-                DeviceLog.Write($"Galaxy Buds 2 discovery error: {ex.Message}");
+                DeviceLog.Write($"{_defaultName} discovery error: {ex.Message}");
             }
         });
     }

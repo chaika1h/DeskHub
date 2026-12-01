@@ -1,0 +1,364 @@
+using System.Windows.Media;
+using System.Windows.Threading;
+using DeskHub.Core.Devices;
+using DeskHub.Core.Nothing;
+using DeskHub.Core.Samsung;
+using DeskHub.Native;
+
+namespace DeskHub.Services;
+
+/// <summary>One live managed peripheral instance in DeskHub.</summary>
+internal sealed class DeskDevice : IDisposable
+{
+    private readonly AppSettings _settings;
+    private readonly HidEventListener? _hidEvents;
+    private readonly DispatcherTimer? _hidEventsRestart;
+    private bool _disposed;
+
+    public DeskDevice(SavedDevice config, AppSettings settings)
+    {
+        Config = config;
+        _settings = settings;
+
+        switch (config.Kind)
+        {
+            case DeviceKind.RazerMouse:
+            {
+                RazerSpec = DeviceCatalog.FindRazerByModelIdOrPid(config.ModelId, config.UsbPid);
+                Mouse = new MouseService(settings, RazerSpec.ProductId);
+                Mouse.Changed += (_, _) => Changed?.Invoke(this, EventArgs.Empty);
+                Mouse.DpiChanged += (_, dpi) => DpiChanged?.Invoke(this, dpi);
+                Mouse.LowBattery += (_, pct) => LowBatteryNotification?.Invoke(this, (
+                    Loc.T("LowBatteryTitle"),
+                    Loc.F("DeviceLowBatteryText", DisplayName, pct)));
+
+                _hidEvents = new HidEventListener(RazerSpec.ProductId);
+                _hidEvents.ReportReceived += _ => Mouse.OnDeviceEvent();
+                _hidEventsRestart = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+                _hidEventsRestart.Tick += (_, _) =>
+                {
+                    _hidEventsRestart.Stop();
+                    _hidEvents.Restart();
+                };
+                Mouse.Reconnected += (_, _) => _hidEvents.Restart();
+                break;
+            }
+
+            case DeviceKind.NothingAudio:
+            {
+                NothingSpec = DeviceCatalog.FindNothingModel(config.ModelId);
+                Nothing = new CmfHeadphoneService(settings, config.BluetoothAddress, DisplayName);
+                Nothing.Changed += (_, _) => Changed?.Invoke(this, EventArgs.Empty);
+                Nothing.AncChangedByDevice += (_, mode) => NothingAncChanged?.Invoke(this, mode);
+                Nothing.HeadsetConnected += (_, pct) =>
+                {
+                    var text = pct is { } p ? $"{DisplayName} · {Loc.Percent(p)}" : DisplayName;
+                    ConnectedToastRequested?.Invoke(this, ("\uE7F6", text));
+                };
+                Nothing.LowBattery += (_, pct) => LowBatteryNotification?.Invoke(this, (
+                    Loc.T("HeadphoneLowBatteryTitle"),
+                    Loc.F("DeviceLowBatteryText", DisplayName, pct)));
+                break;
+            }
+
+            case DeviceKind.SamsungBuds:
+            {
+                SamsungSpec = DeviceCatalog.FindSamsungModel(config.ModelId);
+                Buds = new GalaxyBudsService(settings, config.BluetoothAddress, DisplayName);
+                Buds.Changed += (_, _) => Changed?.Invoke(this, EventArgs.Empty);
+                Buds.NoiseModeChangedByDevice += (_, mode) => BudsNoiseChanged?.Invoke(this, mode);
+                Buds.BudsConnected += (_, state) =>
+                {
+                    var parts = new List<string>();
+                    if (state.BatteryLeft is { } l) parts.Add($"L {Loc.Percent(l)}");
+                    if (state.BatteryRight is { } r) parts.Add($"R {Loc.Percent(r)}");
+                    var text = parts.Count > 0 ? $"{DisplayName} · {string.Join(" · ", parts)}" : DisplayName;
+                    ConnectedToastRequested?.Invoke(this, ("\uE95B", text));
+                };
+                Buds.LowBattery += (_, info) => LowBatteryNotification?.Invoke(this, (
+                    Loc.T("BudsLowBatteryTitle"),
+                    Loc.F("BudsLowBatteryText", $"{DisplayName} ({info.Side})", info.Percent)));
+                break;
+            }
+
+            default:
+            {
+                GenericBt = new GenericBluetoothService(settings, config.BluetoothAddress, DisplayName);
+                GenericBt.Changed += (_, _) => Changed?.Invoke(this, EventArgs.Empty);
+                GenericBt.DeviceConnected += (_, pct) =>
+                {
+                    var text = pct is { } p ? $"{DisplayName} · {Loc.Percent(p)}" : DisplayName;
+                    ConnectedToastRequested?.Invoke(this, ("\uE702", text));
+                };
+                GenericBt.LowBattery += (_, pct) => LowBatteryNotification?.Invoke(this, (
+                    Loc.T("HeadphoneLowBatteryTitle"),
+                    Loc.F("DeviceLowBatteryText", DisplayName, pct)));
+                break;
+            }
+        }
+    }
+
+    public SavedDevice Config { get; }
+    public string Id => Config.Id;
+    public DeviceKind Kind => Config.Kind;
+    public string ModelId => Config.ModelId;
+    public string DisplayName => string.IsNullOrWhiteSpace(Config.DisplayName) ? DefaultModelName : Config.DisplayName;
+    public string? CustomArtFile => Config.CustomArtFile;
+
+    public RazerMouseSpec? RazerSpec { get; }
+    public NothingAudioSpec? NothingSpec { get; }
+    public SamsungBudsSpec? SamsungSpec { get; }
+
+    public MouseService? Mouse { get; }
+    public CmfHeadphoneService? Nothing { get; }
+    public GalaxyBudsService? Buds { get; }
+    public GenericBluetoothService? GenericBt { get; }
+
+    public string DefaultModelName => Kind switch
+    {
+        DeviceKind.RazerMouse => RazerSpec?.DefaultName ?? "Razer Mouse",
+        DeviceKind.NothingAudio => NothingSpec?.DefaultName ?? "Nothing Audio",
+        DeviceKind.SamsungBuds => SamsungSpec?.DefaultName ?? "Galaxy Buds",
+        _ => "Bluetooth Device",
+    };
+
+    public string? BuiltInArtKey => Kind switch
+    {
+        DeviceKind.RazerMouse => RazerSpec?.BuiltInArtKey,
+        DeviceKind.NothingAudio => NothingSpec?.BuiltInArtKey,
+        DeviceKind.SamsungBuds => SamsungSpec?.BuiltInArtKey,
+        _ => null,
+    };
+
+    public bool Connected => Kind switch
+    {
+        DeviceKind.RazerMouse => Mouse!.Connected,
+        DeviceKind.NothingAudio => Nothing!.Connected,
+        DeviceKind.SamsungBuds => Buds!.Connected,
+        _ => GenericBt!.Connected,
+    };
+
+    public string StatusText => Kind switch
+    {
+        DeviceKind.RazerMouse => Mouse!.Connected ? Loc.T("Connected") : Mouse.Status,
+        DeviceKind.NothingAudio => Nothing!.StatusText,
+        DeviceKind.SamsungBuds => Buds!.StatusText,
+        _ => GenericBt!.StatusText,
+    };
+
+    public string MetaText => Kind switch
+    {
+        DeviceKind.RazerMouse => Mouse!.Connected && Mouse.Snapshot?.CurrentDpi is { } dpi ? $"{StageRow.Format(dpi)} DPI" : " ",
+        DeviceKind.NothingAudio => Nothing!.Connected && Nothing.State.AncMode is { } anc ? Loc.NothingAncName(anc) : " ",
+        DeviceKind.SamsungBuds => Buds!.Connected && Buds.State.NoiseMode is { } nm ? Loc.BudsNoiseName(nm) : " ",
+        _ => Connected ? Loc.T("GenericBluetooth") : " ",
+    };
+
+    public int? SummaryBatteryPercent => Kind switch
+    {
+        DeviceKind.RazerMouse => Mouse!.Connected ? Mouse.Battery : (Mouse.ReceiverPresent ? Mouse.Battery : null),
+        DeviceKind.NothingAudio => Nothing!.Connected ? Nothing.State.BatteryPercent : null,
+        DeviceKind.SamsungBuds => Buds!.Connected ? Buds.State.LowestBudBattery : null,
+        _ => GenericBt!.Connected ? GenericBt.BatteryPercent : null,
+    };
+
+    public int LowBatteryThreshold => Kind == DeviceKind.RazerMouse
+        ? (Mouse!.Snapshot?.LowBatteryPercent ?? 10)
+        : _settings.AudioLowBatteryPercent;
+
+    public bool IsBatteryStale => Kind == DeviceKind.RazerMouse && !Mouse!.Connected && SummaryBatteryPercent is not null;
+
+    public bool IsLowBattery
+    {
+        get
+        {
+            if (Kind == DeviceKind.SamsungBuds)
+            {
+                if (!Buds!.Connected) return false;
+                var s = Buds.State;
+                var t = _settings.AudioLowBatteryPercent;
+                return (s.BatteryLeft is { } l && !s.IsLeftCharging && l <= t) ||
+                       (s.BatteryRight is { } r && !s.IsRightCharging && r <= t);
+            }
+            if (Kind == DeviceKind.NothingAudio && Nothing!.State.IsCharging)
+            {
+                return false;
+            }
+            return SummaryBatteryPercent is { } pct && pct <= LowBatteryThreshold;
+        }
+    }
+
+    public string BatteryDisplayText
+    {
+        get
+        {
+            if (Kind == DeviceKind.SamsungBuds)
+            {
+                var bs = Buds!.State;
+                if (!Buds.Connected || (bs.BatteryLeft is null && bs.BatteryRight is null))
+                {
+                    return "—";
+                }
+                var parts = new List<string>();
+                if (bs.BatteryLeft is { } l) parts.Add($"L {Loc.Percent(l)}");
+                if (bs.BatteryRight is { } r) parts.Add($"R {Loc.Percent(r)}");
+                return string.Join(" · ", parts);
+            }
+            return SummaryBatteryPercent is { } pct ? Loc.Percent(pct) : "—";
+        }
+    }
+
+    public string SidebarBatteryText => SummaryBatteryPercent is { } pct ? Loc.Percent(pct) : string.Empty;
+
+    public string TraySummaryLine
+    {
+        get
+        {
+            switch (Kind)
+            {
+                case DeviceKind.RazerMouse:
+                {
+                    var live = Mouse!.Connected ? Mouse.Battery : null;
+                    var shown = SummaryBatteryPercent;
+                    return live is { } l
+                        ? $"{DisplayName} · {Loc.Percent(l)}"
+                        : shown is { } s
+                            ? $"{DisplayName} · {Loc.Percent(s)} ({Loc.T("Disconnected")})"
+                            : $"{DisplayName} · {Mouse.Status}";
+                }
+                case DeviceKind.SamsungBuds:
+                {
+                    if (!Buds!.Connected)
+                    {
+                        return $"{DisplayName} · {Buds.StatusText}";
+                    }
+                    var bs = Buds.State;
+                    var parts = new List<string>();
+                    if (bs.BatteryLeft is { } l) parts.Add($"L {Loc.Percent(l)}");
+                    if (bs.BatteryRight is { } r) parts.Add($"R {Loc.Percent(r)}");
+                    if (bs.BatteryCase is { } c) parts.Add($"{Loc.T("CaseBattery")} {Loc.Percent(c)}");
+                    return parts.Count > 0
+                        ? $"{DisplayName} · {string.Join(" · ", parts)}"
+                        : $"{DisplayName} · {Loc.T("Connected")}";
+                }
+                default:
+                {
+                    if (!Connected)
+                    {
+                        return $"{DisplayName} · {StatusText}";
+                    }
+                    return SummaryBatteryPercent is { } p
+                        ? $"{DisplayName} · {Loc.Percent(p)}"
+                        : $"{DisplayName} · {Loc.T("Connected")}";
+                }
+            }
+        }
+    }
+
+    public string? TrayTooltipLine
+    {
+        get
+        {
+            if (Kind == DeviceKind.SamsungBuds)
+            {
+                var bs = Buds!.State;
+                if (!Buds.Connected || (bs.BatteryLeft is null && bs.BatteryRight is null))
+                {
+                    return null;
+                }
+                var parts = new List<string>();
+                if (bs.BatteryLeft is { } l) parts.Add($"L {Loc.Percent(l)}");
+                if (bs.BatteryRight is { } r) parts.Add($"R {Loc.Percent(r)}");
+                return $"{DisplayName}: {string.Join(" ", parts)}";
+            }
+            return SummaryBatteryPercent is { } p ? $"{DisplayName}: {Loc.Percent(p)}" : null;
+        }
+    }
+
+    public bool SupportsAncCycle => Kind is DeviceKind.NothingAudio or DeviceKind.SamsungBuds;
+    public bool SupportsDisconnect => Kind is DeviceKind.NothingAudio or DeviceKind.SamsungBuds or DeviceKind.GenericBluetooth;
+
+    public string BluetoothAddressFormatted => Config.BluetoothAddress != 0
+        ? BluetoothRfcomm.FormatAddress(Config.BluetoothAddress)
+        : "—";
+
+    public ImageSource? GetArtwork(bool active) => DeviceArt.TryGet(BuiltInArtKey, CustomArtFile, active);
+
+    public event EventHandler? Changed;
+    public event EventHandler<DpiChange>? DpiChanged;
+    public event EventHandler<NothingAncMode>? NothingAncChanged;
+    public event EventHandler<BudsNoiseMode>? BudsNoiseChanged;
+    public event EventHandler<(string Glyph, string Text)>? ConnectedToastRequested;
+    public event EventHandler<(string Title, string Body)>? LowBatteryNotification;
+
+    public void Start()
+    {
+        Mouse?.Start();
+        _hidEvents?.Restart();
+        Nothing?.Start();
+        Buds?.Start();
+        GenericBt?.Start();
+    }
+
+    public void OnDevicesChanged()
+    {
+        Mouse?.OnDevicesChanged();
+        if (_hidEventsRestart is not null)
+        {
+            _hidEventsRestart.Stop();
+            _hidEventsRestart.Start();
+        }
+        Nothing?.OnDevicesChanged();
+        Buds?.OnDevicesChanged();
+        GenericBt?.OnDevicesChanged();
+    }
+
+    public void OnResumed()
+    {
+        Mouse?.OnResumed();
+        if (_hidEventsRestart is not null)
+        {
+            _hidEventsRestart.Stop();
+            _hidEventsRestart.Start();
+        }
+        Nothing?.OnResumed();
+        Buds?.OnResumed();
+        GenericBt?.OnResumed();
+    }
+
+    public void SetFastPolling(bool fast) => Mouse?.SetFastPolling(fast);
+
+    public void RequestQuickSync()
+    {
+        Nothing?.RequestQuickSync();
+        Buds?.RequestQuickSync();
+    }
+
+    public Task RefreshAsync() => Kind switch
+    {
+        DeviceKind.RazerMouse => Mouse!.RefreshBatteryAsync(),
+        DeviceKind.NothingAudio => Nothing!.RefreshAsync(),
+        DeviceKind.SamsungBuds => Buds!.RefreshAsync(),
+        _ => GenericBt!.RefreshAsync(),
+    };
+
+    public Task<bool> DisconnectAsync() => Kind switch
+    {
+        DeviceKind.NothingAudio => Nothing!.DisconnectAsync(),
+        DeviceKind.SamsungBuds => Buds!.DisconnectAsync(),
+        DeviceKind.GenericBluetooth => GenericBt!.DisconnectAsync(),
+        _ => Task.FromResult(false),
+    };
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        _hidEventsRestart?.Stop();
+        _hidEvents?.Dispose();
+        Mouse?.Dispose();
+        Nothing?.Dispose();
+        Buds?.Dispose();
+        GenericBt?.Dispose();
+    }
+}

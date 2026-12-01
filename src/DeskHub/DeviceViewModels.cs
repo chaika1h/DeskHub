@@ -1,0 +1,118 @@
+using System.ComponentModel;
+using System.Windows;
+using System.Windows.Media;
+using DeskHub.Core.Devices;
+using DeskHub.Native;
+using DeskHub.Services;
+
+namespace DeskHub;
+
+/// <summary>Live view-model for one device shown in the dynamic Sidebar and Home Bento grid.</summary>
+internal sealed class DeviceTileVm : INotifyPropertyChanged
+{
+    public DeviceTileVm(DeskDevice device)
+    {
+        Device = device;
+        Refresh(isActive: false, sidebarExpanded: true);
+    }
+
+    public DeskDevice Device { get; }
+    public string Id => Device.Id;
+    public DeviceKind Kind => Device.Kind;
+
+    public Visibility RazerIconVis => Kind == DeviceKind.RazerMouse ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility NothingIconVis => Kind == DeviceKind.NothingAudio ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility BudsIconVis => Kind == DeviceKind.SamsungBuds ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility GenericIconVis => Kind == DeviceKind.GenericBluetooth ? Visibility.Visible : Visibility.Collapsed;
+
+    public string DisplayName { get; private set; } = string.Empty;
+    public string StatusText { get; private set; } = string.Empty;
+    public string MetaText { get; private set; } = " ";
+    public string BatteryDisplayText { get; private set; } = "—";
+    public string SidebarBatteryText { get; private set; } = string.Empty;
+    public bool IsConnected { get; private set; }
+    public bool IsActive { get; private set; }
+    public string? ActiveTag => IsActive ? "Active" : null;
+    public Visibility ActiveIndicatorVis => IsActive ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility SidebarLabelVis { get; private set; } = Visibility.Visible;
+    public ImageSource? Artwork { get; private set; }
+    public Visibility HasArtworkVis => Artwork is not null ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility NoArtworkVis => Artwork is null ? Visibility.Visible : Visibility.Collapsed;
+    public double ArtOpacity => IsConnected ? 1.0 : 0.48;
+    public double GlowOpacity => IsConnected ? 0.24 : 0.0;
+    public double BatteryBarValue { get; private set; }
+    public string BatteryState { get; private set; } = "Normal"; // Normal | Caution | Critical
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    public void Refresh(bool isActive, bool sidebarExpanded)
+    {
+        DisplayName = Device.DisplayName;
+        StatusText = Device.StatusText;
+        MetaText = Device.MetaText;
+        BatteryDisplayText = Device.BatteryDisplayText;
+        SidebarBatteryText = Device.SidebarBatteryText;
+        IsConnected = Device.Connected;
+        IsActive = isActive;
+        SidebarLabelVis = sidebarExpanded ? Visibility.Visible : Visibility.Collapsed;
+        Artwork = Device.GetArtwork(Device.Connected);
+
+        var pct = Device.SummaryBatteryPercent;
+        BatteryBarValue = pct ?? 0;
+        var warn = Device.LowBatteryThreshold;
+        BatteryState = !Device.Connected || pct is not { } p ? "Normal"
+            : p <= warn ? "Critical"
+            : p <= warn + 10 ? "Caution"
+            : "Normal";
+
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(string.Empty));
+    }
+}
+
+/// <summary>View-model for one row in the Add Device scanner page.</summary>
+internal sealed class DiscoveredDeviceVm
+{
+    public DiscoveredDeviceVm(DiscoveredDevice source)
+    {
+        Source = source;
+        Artwork = DeviceArt.TryGet(source.BuiltInArtKey, null, active: true);
+    }
+
+    public DiscoveredDevice Source { get; }
+    public string Id => Source.Id;
+    public string Name => Source.Name;
+    public bool AlreadyAdded => Source.AlreadyAdded;
+    public bool CanAdd => !Source.AlreadyAdded;
+    public ImageSource? Artwork { get; }
+    public Visibility HasArtworkVis => Artwork is not null ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility NoArtworkVis => Artwork is null ? Visibility.Visible : Visibility.Collapsed;
+
+    public Visibility RazerIconVis => Source.Kind == DeviceKind.RazerMouse ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility NothingIconVis => Source.Kind == DeviceKind.NothingAudio ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility BudsIconVis => Source.Kind == DeviceKind.SamsungBuds ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility GenericIconVis => Source.Kind == DeviceKind.GenericBluetooth ? Visibility.Visible : Visibility.Collapsed;
+
+    public string DriverLabel => Source.Kind switch
+    {
+        DeviceKind.RazerMouse => Loc.T("DriverRazer"),
+        DeviceKind.NothingAudio => Loc.T("DriverNothing"),
+        DeviceKind.SamsungBuds => Loc.T("DriverSamsung"),
+        _ => Loc.T("DriverGenericBt"),
+    };
+
+    public string Subtitle
+    {
+        get
+        {
+            var status = Source.Connected ? Loc.T("Connected") : Loc.T("Disconnected");
+            if (Source.Kind == DeviceKind.GenericBluetooth && Source.BluetoothAddress != 0)
+            {
+                return $"{BluetoothRfcomm.FormatAddress(Source.BluetoothAddress)} · {status}";
+            }
+            return $"{DriverLabel} · {status}";
+        }
+    }
+
+    public string CapabilityBadge => Source.IsFullControl ? Loc.T("FullControlsBadge") : Loc.T("BasicBtBadge");
+    public string ActionLabel => Source.AlreadyAdded ? Loc.T("AddedBadge") : Loc.T("AddButton");
+}

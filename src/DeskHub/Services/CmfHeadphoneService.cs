@@ -15,6 +15,8 @@ internal sealed class CmfHeadphoneService : IDisposable
     private static readonly TimeSpan DiscoveryInterval = TimeSpan.FromSeconds(4);
 
     private readonly AppSettings _settings;
+    private readonly ulong _targetAddress;
+    private readonly string _defaultName;
     private readonly Dispatcher _dispatcher = Dispatcher.CurrentDispatcher;
     private readonly DispatcherTimer _discoveryTimer;
     private readonly NothingOpCounter _ops = new();
@@ -24,7 +26,7 @@ internal sealed class CmfHeadphoneService : IDisposable
     private RfcommConnection? _connection;
     private CancellationTokenSource? _sessionCts;
     private ulong _address;
-    private string _deviceName = "CMF Headphone Pro";
+    private string _deviceName;
     private bool _paired;
     private bool _connected;
     private bool _connecting;
@@ -35,14 +37,19 @@ internal sealed class CmfHeadphoneService : IDisposable
     private NothingAncMode _preferredAnc = NothingAncMode.Adaptive;
     private NothingState _state = new();
 
-    public CmfHeadphoneService(AppSettings settings)
+    public CmfHeadphoneService(AppSettings settings, ulong targetAddress = 0, string defaultName = "CMF Headphone Pro")
     {
         _settings = settings;
+        _targetAddress = targetAddress;
+        _defaultName = string.IsNullOrWhiteSpace(defaultName) ? "CMF Headphone Pro" : defaultName;
+        _deviceName = _defaultName;
+        _address = targetAddress;
         _discoveryTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = DiscoveryInterval };
         _discoveryTimer.Tick += (_, _) => ProbeAsync();
     }
 
     public string DeviceName => _deviceName;
+    public ulong Address => _address != 0 ? _address : _targetAddress;
     public bool IsPaired => _paired;
     public bool Connected => _connected;
     public bool Connecting => _connecting;
@@ -71,7 +78,7 @@ internal sealed class CmfHeadphoneService : IDisposable
 
     public void OnResumed()
     {
-        DeviceLog.Write("CMF Headphone Pro: PC resumed, resetting RFCOMM link");
+        DeviceLog.Write($"{_defaultName}: PC resumed, resetting RFCOMM link");
         CloseConnection();
         ProbeAsync();
     }
@@ -132,14 +139,16 @@ internal sealed class CmfHeadphoneService : IDisposable
             try
             {
                 var paired = BluetoothRfcomm.EnumeratePairedDevices();
-                var match = FindCmfHeadphonePro(paired);
+                var match = _targetAddress != 0
+                    ? paired.FirstOrDefault(d => d.Address == _targetAddress)
+                    : FindCmfHeadphonePro(paired);
                 if (match is null)
                 {
-                    UpdateDiscoveryState(paired: false, name: "CMF Headphone Pro", address: 0);
+                    UpdateDiscoveryState(paired: false, name: _defaultName, address: _targetAddress);
                     return;
                 }
 
-                UpdateDiscoveryState(paired: true, name: string.IsNullOrWhiteSpace(match.Name) ? "CMF Headphone Pro" : match.Name, address: match.Address);
+                UpdateDiscoveryState(paired: true, name: string.IsNullOrWhiteSpace(match.Name) ? _defaultName : match.Name, address: match.Address);
                 if (match.Connected)
                 {
                     ConnectAndListen(match.Address, match.Name);
@@ -147,7 +156,7 @@ internal sealed class CmfHeadphoneService : IDisposable
             }
             catch (Exception ex)
             {
-                DeviceLog.Write($"CMF discovery error: {ex.Message}");
+                DeviceLog.Write($"{_defaultName} discovery error: {ex.Message}");
             }
         });
     }

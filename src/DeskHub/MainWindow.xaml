@@ -100,50 +100,94 @@
 
                     <Separator Margin="14,7" Opacity="0.3" />
 
-                    <!-- Viper V3 HyperSpeed -->
-                    <Grid>
-                        <Border x:Name="NavViperIndicator" Width="3" Height="18" CornerRadius="2"
-                                HorizontalAlignment="Left" VerticalAlignment="Center" Margin="2,0,0,0"
-                                RenderTransformOrigin="0.5,0.5"
-                                Background="{DynamicResource AccentFillColorDefaultBrush}" Visibility="Collapsed">
-                            <Border.RenderTransform>
-                                <ScaleTransform ScaleY="1" />
-                            </Border.RenderTransform>
-                        </Border>
-                        <Button x:Name="NavViperButton" Style="{StaticResource NavSidebarButton}"
-                                Click="NavViper_Click" ToolTip="{DynamicResource S.NavViper}">
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="22" />
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <Grid Width="22" Height="22">
-                                    <Viewbox Width="17" Height="17" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                        <Canvas Width="24" Height="24">
-                                            <!-- Symmetrical Viper V3 mouse silhouette -->
-                                            <Path Data="M8,3.2 C8,2.2 16,2.2 16,3.2 C18.2,6.2 18.6,12 17.8,17.4 C17.1,20.8 14.9,22 12,22 C9.1,22 6.9,20.8 6.2,17.4 C5.4,12 5.8,6.2 8,3.2 Z"
-                                                  Stroke="{DynamicResource TextFillColorPrimaryBrush}" StrokeThickness="1.7" />
-                                            <Line X1="12" Y1="2.8" X2="12" Y2="10.2" Stroke="{DynamicResource TextFillColorPrimaryBrush}" StrokeThickness="1.3" />
-                                            <Rectangle Canvas.Left="10.9" Canvas.Top="5.2" Width="2.2" Height="4.2" RadiusX="1.1" RadiusY="1.1"
-                                                       Fill="{DynamicResource TextFillColorPrimaryBrush}" />
-                                        </Canvas>
-                                    </Viewbox>
-                                    <Ellipse x:Name="NavViperDot" Width="6" Height="6"
-                                             HorizontalAlignment="Right" VerticalAlignment="Bottom"
-                                             Fill="{DynamicResource TextFillColorDisabledBrush}" />
+                    <!-- Dynamic user-added devices -->
+                    <ItemsControl x:Name="SidebarDevicesList">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Grid>
+                                    <Border Width="3" Height="18" CornerRadius="2"
+                                            HorizontalAlignment="Left" VerticalAlignment="Center" Margin="2,0,0,0"
+                                            Background="{DynamicResource AccentFillColorDefaultBrush}"
+                                            Visibility="{Binding ActiveIndicatorVis}" />
+                                    <Button Style="{StaticResource NavSidebarButton}"
+                                            Tag="{Binding ActiveTag}"
+                                            Click="SidebarDevice_Click"
+                                            ToolTip="{Binding DisplayName}">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="22" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <Grid Width="22" Height="22">
+                                                <!-- Razer mouse silhouette -->
+                                                <Viewbox Width="17" Height="17" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                         Visibility="{Binding RazerIconVis}">
+                                                    <Canvas Width="24" Height="24">
+                                                        <Path Data="M8,3.2 C8,2.2 16,2.2 16,3.2 C18.2,6.2 18.6,12 17.8,17.4 C17.1,20.8 14.9,22 12,22 C9.1,22 6.9,20.8 6.2,17.4 C5.4,12 5.8,6.2 8,3.2 Z"
+                                                              Stroke="{DynamicResource TextFillColorPrimaryBrush}" StrokeThickness="1.7" />
+                                                        <Line X1="12" Y1="2.8" X2="12" Y2="10.2" Stroke="{DynamicResource TextFillColorPrimaryBrush}" StrokeThickness="1.3" />
+                                                        <Rectangle Canvas.Left="10.9" Canvas.Top="5.2" Width="2.2" Height="4.2" RadiusX="1.1" RadiusY="1.1"
+                                                                   Fill="{DynamicResource TextFillColorPrimaryBrush}" />
+                                                    </Canvas>
+                                                </Viewbox>
+                                                <!-- Nothing / CMF headphones silhouette -->
+                                                <Viewbox Width="18" Height="18" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                         Visibility="{Binding NothingIconVis}">
+                                                    <Canvas Width="24" Height="24">
+                                                        <Path Data="M4.2,13.2 A7.8,8.2 0 0 1 19.8,13.2"
+                                                              Stroke="{DynamicResource TextFillColorPrimaryBrush}" StrokeThickness="1.9"
+                                                              StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                                                        <Rectangle Canvas.Left="2.4" Canvas.Top="11.8" Width="4.8" Height="8.6" RadiusX="2.4" RadiusY="2.4"
+                                                                   Stroke="{DynamicResource TextFillColorPrimaryBrush}" StrokeThickness="1.6" />
+                                                        <Rectangle Canvas.Left="16.8" Canvas.Top="11.8" Width="4.8" Height="8.6" RadiusX="2.4" RadiusY="2.4"
+                                                                   Stroke="{DynamicResource TextFillColorPrimaryBrush}" StrokeThickness="1.6" />
+                                                    </Canvas>
+                                                </Viewbox>
+                                                <!-- Samsung Galaxy Buds silhouette -->
+                                                <Viewbox Width="18" Height="18" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                         Visibility="{Binding BudsIconVis}">
+                                                    <Canvas Width="24" Height="24">
+                                                        <Path Data="M4.5,6.2 C7.3,5.1 10.2,6.8 10.7,10.2 C11.1,12.8 10.1,15.6 7.8,16.7 L9.2,18.2 C9.6,18.6 9.3,19.3 8.7,19.4 L6.9,19.5 C6.3,19.5 5.8,19.1 5.6,18.5 L4.7,16.5 C2.5,14.8 1.9,11.6 2.6,8.8 C3.0,7.4 3.7,6.5 4.5,6.2 Z"
+                                                              Stroke="{DynamicResource TextFillColorPrimaryBrush}" StrokeThickness="1.6" StrokeLineJoin="Round" />
+                                                        <Path Data="M19.5,6.2 C16.7,5.1 13.8,6.8 13.3,10.2 C12.9,12.8 13.9,15.6 16.2,16.7 L14.8,18.2 C14.4,18.6 14.7,19.3 15.3,19.4 L17.1,19.5 C17.7,19.5 18.2,19.1 18.4,18.5 L19.3,16.5 C21.5,14.8 22.1,11.6 21.4,8.8 C21.0,7.4 20.3,6.5 19.5,6.2 Z"
+                                                              Stroke="{DynamicResource TextFillColorPrimaryBrush}" StrokeThickness="1.6" StrokeLineJoin="Round" />
+                                                    </Canvas>
+                                                </Viewbox>
+                                                <!-- Generic Bluetooth glyph -->
+                                                <TextBlock Text="&#xE702;" FontFamily="{StaticResource IconFont}" FontSize="15"
+                                                           HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                           Visibility="{Binding GenericIconVis}" />
+                                                <!-- Live connection status dot -->
+                                                <Ellipse Width="6" Height="6" HorizontalAlignment="Right" VerticalAlignment="Bottom">
+                                                    <Ellipse.Style>
+                                                        <Style TargetType="Ellipse">
+                                                            <Setter Property="Fill" Value="{DynamicResource TextFillColorDisabledBrush}" />
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding IsConnected}" Value="True">
+                                                                    <Setter Property="Fill" Value="{DynamicResource SystemFillColorSuccessBrush}" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </Ellipse.Style>
+                                                </Ellipse>
+                                            </Grid>
+                                            <TextBlock Grid.Column="1" Text="{Binding DisplayName}"
+                                                       Visibility="{Binding SidebarLabelVis}"
+                                                       FontSize="13.5" Margin="11,0,6,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Grid.Column="2" Text="{Binding SidebarBatteryText}"
+                                                       Visibility="{Binding SidebarLabelVis}"
+                                                       FontSize="11.5" Foreground="{DynamicResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
+                                        </Grid>
+                                    </Button>
                                 </Grid>
-                                <TextBlock x:Name="NavViperLabel" Grid.Column="1" Text="Viper V3"
-                                           FontSize="13.5" Margin="11,0,6,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                                <TextBlock x:Name="NavViperBat" Grid.Column="2" Text="" FontSize="11.5"
-                                           Foreground="{DynamicResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
-                            </Grid>
-                        </Button>
-                    </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
 
-                    <!-- CMF Headphone Pro -->
-                    <Grid>
-                        <Border x:Name="NavCmfIndicator" Width="3" Height="18" CornerRadius="2"
+                    <!-- Add device button -->
+                    <Grid Margin="0,4,0,0">
+                        <Border x:Name="NavAddIndicator" Width="3" Height="18" CornerRadius="2"
                                 HorizontalAlignment="Left" VerticalAlignment="Center" Margin="2,0,0,0"
                                 RenderTransformOrigin="0.5,0.5"
                                 Background="{DynamicResource AccentFillColorDefaultBrush}" Visibility="Collapsed">
@@ -151,75 +195,19 @@
                                 <ScaleTransform ScaleY="1" />
                             </Border.RenderTransform>
                         </Border>
-                        <Button x:Name="NavCmfButton" Style="{StaticResource NavSidebarButton}"
-                                Click="NavCmf_Click" ToolTip="{DynamicResource S.NavCmf}">
+                        <Button x:Name="NavAddButton" Style="{StaticResource NavSidebarButton}"
+                                Click="NavAddDevice_Click" ToolTip="{DynamicResource S.AddDevice}">
                             <Grid>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="22" />
                                     <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-                                <Grid Width="22" Height="22">
-                                    <Viewbox Width="18" Height="18" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                        <Canvas Width="24" Height="24">
-                                            <!-- CMF circular-cup over-ear headphones silhouette -->
-                                            <Path Data="M4.2,13.2 A7.8,8.2 0 0 1 19.8,13.2"
-                                                  Stroke="{DynamicResource TextFillColorPrimaryBrush}" StrokeThickness="1.9"
-                                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
-                                            <Rectangle Canvas.Left="2.4" Canvas.Top="11.8" Width="4.8" Height="8.6" RadiusX="2.4" RadiusY="2.4"
-                                                       Stroke="{DynamicResource TextFillColorPrimaryBrush}" StrokeThickness="1.6" />
-                                            <Rectangle Canvas.Left="16.8" Canvas.Top="11.8" Width="4.8" Height="8.6" RadiusX="2.4" RadiusY="2.4"
-                                                       Stroke="{DynamicResource TextFillColorPrimaryBrush}" StrokeThickness="1.6" />
-                                        </Canvas>
-                                    </Viewbox>
-                                    <Ellipse x:Name="NavCmfDot" Width="6" Height="6"
-                                             HorizontalAlignment="Right" VerticalAlignment="Bottom"
-                                             Fill="{DynamicResource TextFillColorDisabledBrush}" />
-                                </Grid>
-                                <TextBlock x:Name="NavCmfLabel" Grid.Column="1" Text="CMF Pro"
-                                           FontSize="13.5" Margin="11,0,6,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                                <TextBlock x:Name="NavCmfBat" Grid.Column="2" Text="" FontSize="11.5"
-                                           Foreground="{DynamicResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
-                            </Grid>
-                        </Button>
-                    </Grid>
-
-                    <!-- Galaxy Buds 2 -->
-                    <Grid>
-                        <Border x:Name="NavBudsIndicator" Width="3" Height="18" CornerRadius="2"
-                                HorizontalAlignment="Left" VerticalAlignment="Center" Margin="2,0,0,0"
-                                RenderTransformOrigin="0.5,0.5"
-                                Background="{DynamicResource AccentFillColorDefaultBrush}" Visibility="Collapsed">
-                            <Border.RenderTransform>
-                                <ScaleTransform ScaleY="1" />
-                            </Border.RenderTransform>
-                        </Border>
-                        <Button x:Name="NavBudsButton" Style="{StaticResource NavSidebarButton}"
-                                Click="NavBuds_Click" ToolTip="{DynamicResource S.NavBuds}">
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="22" />
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <Grid Width="22" Height="22">
-                                    <Viewbox Width="18" Height="18" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                        <Canvas Width="24" Height="24">
-                                            <!-- Pair of smooth Galaxy Buds 2 bean earbuds -->
-                                            <Path Data="M4.5,6.2 C7.3,5.1 10.2,6.8 10.7,10.2 C11.1,12.8 10.1,15.6 7.8,16.7 L9.2,18.2 C9.6,18.6 9.3,19.3 8.7,19.4 L6.9,19.5 C6.3,19.5 5.8,19.1 5.6,18.5 L4.7,16.5 C2.5,14.8 1.9,11.6 2.6,8.8 C3.0,7.4 3.7,6.5 4.5,6.2 Z"
-                                                  Stroke="{DynamicResource TextFillColorPrimaryBrush}" StrokeThickness="1.6" StrokeLineJoin="Round" />
-                                            <Path Data="M19.5,6.2 C16.7,5.1 13.8,6.8 13.3,10.2 C12.9,12.8 13.9,15.6 16.2,16.7 L14.8,18.2 C14.4,18.6 14.7,19.3 15.3,19.4 L17.1,19.5 C17.7,19.5 18.2,19.1 18.4,18.5 L19.3,16.5 C21.5,14.8 22.1,11.6 21.4,8.8 C21.0,7.4 20.3,6.5 19.5,6.2 Z"
-                                                  Stroke="{DynamicResource TextFillColorPrimaryBrush}" StrokeThickness="1.6" StrokeLineJoin="Round" />
-                                        </Canvas>
-                                    </Viewbox>
-                                    <Ellipse x:Name="NavBudsDot" Width="6" Height="6"
-                                             HorizontalAlignment="Right" VerticalAlignment="Bottom"
-                                             Fill="{DynamicResource TextFillColorDisabledBrush}" />
-                                </Grid>
-                                <TextBlock x:Name="NavBudsLabel" Grid.Column="1" Text="Buds 2"
-                                           FontSize="13.5" Margin="11,0,6,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                                <TextBlock x:Name="NavBudsBat" Grid.Column="2" Text="" FontSize="11.5"
-                                           Foreground="{DynamicResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
+                                <TextBlock Text="&#xE710;" FontFamily="{StaticResource IconFont}" FontSize="14"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center"
+                                           Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" />
+                                <TextBlock x:Name="NavAddLabel" Grid.Column="1" Text="{DynamicResource S.AddDevice}"
+                                           FontSize="13.5" Margin="11,0,0,0" VerticalAlignment="Center"
+                                           Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" />
                             </Grid>
                         </Button>
                     </Grid>
@@ -285,6 +273,26 @@
                             </Grid>
                         </Border>
 
+                        <!-- Shared inline rename bar for active device -->
+                        <Border x:Name="RenameBar" Style="{StaticResource Card}" Margin="0,0,0,14" Visibility="Collapsed">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="{DynamicResource S.RenamePrompt}" Style="{StaticResource RowTitle}"
+                                           VerticalAlignment="Center" Margin="0,0,12,0" />
+                                <TextBox x:Name="RenameBox" Grid.Column="1" VerticalContentAlignment="Center"
+                                         KeyDown="RenameBox_KeyDown" />
+                                <Button Grid.Column="2" Margin="10,0,6,0" Padding="14,5" Content="{DynamicResource S.Save}"
+                                        Click="RenameSave_Click" />
+                                <Button Grid.Column="3" Padding="12,5" Content="{DynamicResource S.Cancel}"
+                                        Click="RenameCancel_Click" />
+                            </Grid>
+                        </Border>
+
                         <!-- ======================== HOME DASHBOARD (WINTOYS BENTO) ======================== -->
                         <StackPanel x:Name="HomePage">
                             <StackPanel.RenderTransform>
@@ -295,12 +303,21 @@
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
                                 <StackPanel>
                                     <TextBlock Text="{DynamicResource S.HomeTitle}" FontSize="22" FontWeight="SemiBold" />
                                     <TextBlock Text="{DynamicResource S.HomeSubtitle}" Style="{StaticResource RowDescription}" />
                                 </StackPanel>
-                                <Button Grid.Column="1" VerticalAlignment="Center" Width="36" Height="32" Padding="0"
+                                <Button Grid.Column="1" VerticalAlignment="Center" Margin="0,0,8,0" Padding="12,5"
+                                        Click="NavAddDevice_Click">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="&#xE710;" FontFamily="{StaticResource IconFont}" FontSize="12"
+                                                   Margin="0,0,7,0" VerticalAlignment="Center" />
+                                        <TextBlock Text="{DynamicResource S.AddDevice}" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Button>
+                                <Button Grid.Column="2" VerticalAlignment="Center" Width="36" Height="32" Padding="0"
                                         Click="RefreshAll_Click" ToolTip="{DynamicResource S.Refresh}">
                                     <TextBlock Text="&#xE72C;" FontFamily="{StaticResource IconFont}" FontSize="14" />
                                 </Button>
@@ -324,178 +341,133 @@
                                 </Grid>
                             </Border>
 
-                            <!-- 3-Column Wintoys Device Bento Grid -->
-                            <Grid Margin="0,0,0,14">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="12" />
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="12" />
-                                    <ColumnDefinition Width="*" />
-                                </Grid.ColumnDefinitions>
-
-                                <!-- Viper V3 Tile -->
-                                <Button x:Name="HomeViperCard" Grid.Column="0" Style="{StaticResource DeviceCardButton}"
-                                        Click="NavViper_Click" MouseEnter="DeviceCard_MouseEnter" MouseLeave="DeviceCard_MouseLeave">
-                                    <Grid>
-                                        <Grid.RowDefinitions>
-                                            <RowDefinition Height="Auto" />
-                                            <RowDefinition Height="*" />
-                                            <RowDefinition Height="Auto" />
-                                        </Grid.RowDefinitions>
-
-                                        <Grid Grid.Row="0">
-                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                                <Ellipse x:Name="HomeViperDot" Width="7" Height="7" Margin="0,0,6,0"
-                                                         Fill="{DynamicResource TextFillColorDisabledBrush}" />
-                                                <TextBlock x:Name="HomeViperBadge" Text="{DynamicResource S.LookingForMouse}"
-                                                           FontSize="11.5" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
-                                            </StackPanel>
-                                            <TextBlock x:Name="HomeViperChevron" Text="&#xE76C;" FontFamily="{StaticResource IconFont}"
-                                                       FontSize="11" HorizontalAlignment="Right" VerticalAlignment="Center"
-                                                       Foreground="{DynamicResource TextFillColorSecondaryBrush}">
-                                                <TextBlock.RenderTransform>
-                                                    <TranslateTransform X="0" />
-                                                </TextBlock.RenderTransform>
-                                            </TextBlock>
-                                        </Grid>
-
-                                        <StackPanel Grid.Row="1" Margin="0,8,0,14" HorizontalAlignment="Center">
-                                            <Grid Width="136" Height="136" HorizontalAlignment="Center" Margin="0,0,0,8">
-                                                <Ellipse x:Name="HomeViperGlow" Width="122" Height="122"
-                                                         Fill="{DynamicResource AccentFillColorDefaultBrush}"
-                                                         OpacityMask="{StaticResource RadialGlowMask}"
-                                                         Opacity="0" IsHitTestVisible="False" />
-                                                <Image x:Name="HomeViperImage" Width="120" Height="120"
-                                                       Source="pack://application:,,,/Assets/Devices/viper_v3.png"
-                                                       RenderOptions.BitmapScalingMode="HighQuality"
-                                                       Effect="{StaticResource ProductShadow}" />
-                                            </Grid>
-                                            <TextBlock Text="Viper V3 HyperSpeed" FontSize="14.5" FontWeight="SemiBold" TextAlignment="Center" />
-                                            <TextBlock x:Name="HomeViperMeta" Text=" " FontSize="12" TextAlignment="Center"
-                                                       Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,2,0,0" />
+                            <!-- Empty state when no devices are added -->
+                            <Border x:Name="HomeEmptyCard" Style="{StaticResource Card}" Padding="28,36" Margin="0,0,0,14" Visibility="Collapsed">
+                                <StackPanel HorizontalAlignment="Center" MaxWidth="420">
+                                    <TextBlock Text="&#xE772;" FontFamily="{StaticResource IconFont}" FontSize="36"
+                                               HorizontalAlignment="Center" Margin="0,0,0,12"
+                                               Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" />
+                                    <TextBlock Text="{DynamicResource S.NoDevicesTitle}" FontSize="17" FontWeight="SemiBold"
+                                               TextAlignment="Center" />
+                                    <TextBlock Text="{DynamicResource S.NoDevicesSubtitle}" Style="{StaticResource RowDescription}"
+                                               TextAlignment="Center" Margin="0,6,0,18" />
+                                    <Button HorizontalAlignment="Center" Padding="18,7" Click="NavAddDevice_Click">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="&#xE710;" FontFamily="{StaticResource IconFont}" FontSize="13"
+                                                       Margin="0,0,8,0" VerticalAlignment="Center" />
+                                            <TextBlock Text="{DynamicResource S.AddDevice}" FontWeight="SemiBold" VerticalAlignment="Center" />
                                         </StackPanel>
+                                    </Button>
+                                </StackPanel>
+                            </Border>
 
-                                        <StackPanel Grid.Row="2">
-                                            <Grid Margin="0,0,0,6">
-                                                <TextBlock Text="{DynamicResource S.Battery}" FontSize="11.5"
-                                                           Foreground="{DynamicResource TextFillColorSecondaryBrush}" VerticalAlignment="Bottom" />
-                                                <TextBlock x:Name="HomeViperBattery" Text="—" FontSize="20" FontWeight="SemiBold"
-                                                           HorizontalAlignment="Right" />
+                            <!-- Dynamic Wintoys Device Bento Grid (1–3 columns, wraps cleanly for 4+ devices) -->
+                            <ItemsControl x:Name="HomeDevicesList" Margin="0,0,-12,2">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <UniformGrid Columns="{Binding HomeColumns, RelativeSource={RelativeSource AncestorType=Window}}" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Button Style="{StaticResource DeviceCardButton}" Margin="0,0,12,12"
+                                                Click="HomeDevice_Click">
+                                            <Grid>
+                                                <Grid.RowDefinitions>
+                                                    <RowDefinition Height="Auto" />
+                                                    <RowDefinition Height="*" />
+                                                    <RowDefinition Height="Auto" />
+                                                </Grid.RowDefinitions>
+
+                                                <Grid Grid.Row="0">
+                                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                        <Ellipse Width="7" Height="7" Margin="0,0,6,0">
+                                                            <Ellipse.Style>
+                                                                <Style TargetType="Ellipse">
+                                                                    <Setter Property="Fill" Value="{DynamicResource TextFillColorDisabledBrush}" />
+                                                                    <Style.Triggers>
+                                                                        <DataTrigger Binding="{Binding IsConnected}" Value="True">
+                                                                            <Setter Property="Fill" Value="{DynamicResource SystemFillColorSuccessBrush}" />
+                                                                        </DataTrigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </Ellipse.Style>
+                                                        </Ellipse>
+                                                        <TextBlock Text="{Binding StatusText}" FontSize="11.5"
+                                                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                                    </StackPanel>
+                                                    <TextBlock Text="&#xE76C;" FontFamily="{StaticResource IconFont}"
+                                                               FontSize="11" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                                               Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                                </Grid>
+
+                                                <StackPanel Grid.Row="1" Margin="0,8,0,14" HorizontalAlignment="Center">
+                                                    <Grid Width="136" Height="136" HorizontalAlignment="Center" Margin="0,0,0,8">
+                                                        <Ellipse Width="122" Height="122"
+                                                                 Fill="{DynamicResource AccentFillColorDefaultBrush}"
+                                                                 OpacityMask="{StaticResource RadialGlowMask}"
+                                                                 Opacity="{Binding GlowOpacity}" IsHitTestVisible="False" />
+                                                        <Image Width="120" Height="120"
+                                                               Source="{Binding Artwork}"
+                                                               Opacity="{Binding ArtOpacity}"
+                                                               Visibility="{Binding HasArtworkVis}"
+                                                               RenderOptions.BitmapScalingMode="HighQuality"
+                                                               Effect="{StaticResource ProductShadow}" />
+                                                        <!-- Crisp fallback silhouette when device has no photo/render -->
+                                                        <Grid Width="72" Height="72" Opacity="{Binding ArtOpacity}"
+                                                              Visibility="{Binding NoArtworkVis}"
+                                                              HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                            <Viewbox Width="60" Height="60" Visibility="{Binding NothingIconVis}">
+                                                                <Canvas Width="24" Height="24">
+                                                                    <Path Data="M4.2,13.2 A7.8,8.2 0 0 1 19.8,13.2"
+                                                                          Stroke="{DynamicResource TextFillColorPrimaryBrush}" StrokeThickness="1.8"
+                                                                          StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                                                                    <Rectangle Canvas.Left="2.4" Canvas.Top="11.8" Width="4.8" Height="8.6" RadiusX="2.4" RadiusY="2.4"
+                                                                               Stroke="{DynamicResource TextFillColorPrimaryBrush}" StrokeThickness="1.5" />
+                                                                    <Rectangle Canvas.Left="16.8" Canvas.Top="11.8" Width="4.8" Height="8.6" RadiusX="2.4" RadiusY="2.4"
+                                                                               Stroke="{DynamicResource TextFillColorPrimaryBrush}" StrokeThickness="1.5" />
+                                                                </Canvas>
+                                                            </Viewbox>
+                                                            <TextBlock Text="&#xE702;" FontFamily="{StaticResource IconFont}" FontSize="46"
+                                                                       HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                                       Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                                                                       Visibility="{Binding GenericIconVis}" />
+                                                        </Grid>
+                                                    </Grid>
+                                                    <TextBlock Text="{Binding DisplayName}" FontSize="14.5" FontWeight="SemiBold"
+                                                               TextAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                                    <TextBlock Text="{Binding MetaText}" FontSize="12" TextAlignment="Center"
+                                                               Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,2,0,0" />
+                                                </StackPanel>
+
+                                                <StackPanel Grid.Row="2">
+                                                    <Grid Margin="0,0,0,6">
+                                                        <TextBlock Text="{DynamicResource S.Battery}" FontSize="11.5"
+                                                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}" VerticalAlignment="Bottom" />
+                                                        <TextBlock Text="{Binding BatteryDisplayText}" FontSize="17" FontWeight="SemiBold"
+                                                                   HorizontalAlignment="Right" VerticalAlignment="Bottom" />
+                                                    </Grid>
+                                                    <ProgressBar Height="4" Minimum="0" Maximum="100" Value="{Binding BatteryBarValue}">
+                                                        <ProgressBar.Style>
+                                                            <Style TargetType="ProgressBar" BasedOn="{StaticResource {x:Type ProgressBar}}">
+                                                                <Setter Property="Foreground" Value="{DynamicResource AccentFillColorDefaultBrush}" />
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding BatteryState}" Value="Caution">
+                                                                        <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCautionBrush}" />
+                                                                    </DataTrigger>
+                                                                    <DataTrigger Binding="{Binding BatteryState}" Value="Critical">
+                                                                        <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCriticalBrush}" />
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </ProgressBar.Style>
+                                                    </ProgressBar>
+                                                </StackPanel>
                                             </Grid>
-                                            <ProgressBar x:Name="HomeViperBar" Height="4" Minimum="0" Maximum="100" Value="0" />
-                                        </StackPanel>
-                                    </Grid>
-                                </Button>
-
-                                <!-- CMF Headphone Pro Tile -->
-                                <Button x:Name="HomeCmfCard" Grid.Column="2" Style="{StaticResource DeviceCardButton}"
-                                        Click="NavCmf_Click" MouseEnter="DeviceCard_MouseEnter" MouseLeave="DeviceCard_MouseLeave">
-                                    <Grid>
-                                        <Grid.RowDefinitions>
-                                            <RowDefinition Height="Auto" />
-                                            <RowDefinition Height="*" />
-                                            <RowDefinition Height="Auto" />
-                                        </Grid.RowDefinitions>
-
-                                        <Grid Grid.Row="0">
-                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                                <Ellipse x:Name="HomeCmfDot" Width="7" Height="7" Margin="0,0,6,0"
-                                                         Fill="{DynamicResource TextFillColorDisabledBrush}" />
-                                                <TextBlock x:Name="HomeCmfBadge" Text="{DynamicResource S.Disconnected}"
-                                                           FontSize="11.5" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
-                                            </StackPanel>
-                                            <TextBlock x:Name="HomeCmfChevron" Text="&#xE76C;" FontFamily="{StaticResource IconFont}"
-                                                       FontSize="11" HorizontalAlignment="Right" VerticalAlignment="Center"
-                                                       Foreground="{DynamicResource TextFillColorSecondaryBrush}">
-                                                <TextBlock.RenderTransform>
-                                                    <TranslateTransform X="0" />
-                                                </TextBlock.RenderTransform>
-                                            </TextBlock>
-                                        </Grid>
-
-                                        <StackPanel Grid.Row="1" Margin="0,8,0,14" HorizontalAlignment="Center">
-                                            <Grid Width="136" Height="136" HorizontalAlignment="Center" Margin="0,0,0,8">
-                                                <Ellipse x:Name="HomeCmfGlow" Width="122" Height="122"
-                                                         Fill="{DynamicResource AccentFillColorDefaultBrush}"
-                                                         OpacityMask="{StaticResource RadialGlowMask}"
-                                                         Opacity="0" IsHitTestVisible="False" />
-                                                <Image x:Name="HomeCmfImage" Width="120" Height="120"
-                                                       Source="pack://application:,,,/Assets/Devices/cmf_pro.png"
-                                                       RenderOptions.BitmapScalingMode="HighQuality"
-                                                       Effect="{StaticResource ProductShadow}" />
-                                            </Grid>
-                                            <TextBlock x:Name="HomeCmfName" Text="CMF Headphone Pro" FontSize="14.5" FontWeight="SemiBold" TextAlignment="Center" />
-                                            <TextBlock x:Name="HomeCmfMeta" Text=" " FontSize="12" TextAlignment="Center"
-                                                       Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,2,0,0" />
-                                        </StackPanel>
-
-                                        <StackPanel Grid.Row="2">
-                                            <Grid Margin="0,0,0,6">
-                                                <TextBlock Text="{DynamicResource S.Battery}" FontSize="11.5"
-                                                           Foreground="{DynamicResource TextFillColorSecondaryBrush}" VerticalAlignment="Bottom" />
-                                                <TextBlock x:Name="HomeCmfBattery" Text="—" FontSize="20" FontWeight="SemiBold"
-                                                           HorizontalAlignment="Right" />
-                                            </Grid>
-                                            <ProgressBar x:Name="HomeCmfBar" Height="4" Minimum="0" Maximum="100" Value="0" />
-                                        </StackPanel>
-                                    </Grid>
-                                </Button>
-
-                                <!-- Galaxy Buds 2 Tile -->
-                                <Button x:Name="HomeBudsCard" Grid.Column="4" Style="{StaticResource DeviceCardButton}"
-                                        Click="NavBuds_Click" MouseEnter="DeviceCard_MouseEnter" MouseLeave="DeviceCard_MouseLeave">
-                                    <Grid>
-                                        <Grid.RowDefinitions>
-                                            <RowDefinition Height="Auto" />
-                                            <RowDefinition Height="*" />
-                                            <RowDefinition Height="Auto" />
-                                        </Grid.RowDefinitions>
-
-                                        <Grid Grid.Row="0">
-                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                                <Ellipse x:Name="HomeBudsDot" Width="7" Height="7" Margin="0,0,6,0"
-                                                         Fill="{DynamicResource TextFillColorDisabledBrush}" />
-                                                <TextBlock x:Name="HomeBudsBadge" Text="{DynamicResource S.Disconnected}"
-                                                           FontSize="11.5" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
-                                            </StackPanel>
-                                            <TextBlock x:Name="HomeBudsChevron" Text="&#xE76C;" FontFamily="{StaticResource IconFont}"
-                                                       FontSize="11" HorizontalAlignment="Right" VerticalAlignment="Center"
-                                                       Foreground="{DynamicResource TextFillColorSecondaryBrush}">
-                                                <TextBlock.RenderTransform>
-                                                    <TranslateTransform X="0" />
-                                                </TextBlock.RenderTransform>
-                                            </TextBlock>
-                                        </Grid>
-
-                                        <StackPanel Grid.Row="1" Margin="0,8,0,14" HorizontalAlignment="Center">
-                                            <Grid Width="136" Height="136" HorizontalAlignment="Center" Margin="0,0,0,8">
-                                                <Ellipse x:Name="HomeBudsGlow" Width="122" Height="122"
-                                                         Fill="{DynamicResource AccentFillColorDefaultBrush}"
-                                                         OpacityMask="{StaticResource RadialGlowMask}"
-                                                         Opacity="0" IsHitTestVisible="False" />
-                                                <Image x:Name="HomeBudsImage" Width="120" Height="120"
-                                                       Source="pack://application:,,,/Assets/Devices/buds2_hero.png"
-                                                       RenderOptions.BitmapScalingMode="HighQuality"
-                                                       Effect="{StaticResource ProductShadow}" />
-                                            </Grid>
-                                            <TextBlock x:Name="HomeBudsName" Text="Galaxy Buds 2" FontSize="14.5" FontWeight="SemiBold" TextAlignment="Center" TextTrimming="CharacterEllipsis" />
-                                            <TextBlock x:Name="HomeBudsMeta" Text=" " FontSize="12" TextAlignment="Center"
-                                                       Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,2,0,0" />
-                                        </StackPanel>
-
-                                        <StackPanel Grid.Row="2">
-                                            <Grid Margin="0,0,0,6">
-                                                <TextBlock Text="{DynamicResource S.Battery}" FontSize="11.5"
-                                                           Foreground="{DynamicResource TextFillColorSecondaryBrush}" VerticalAlignment="Bottom" />
-                                                <TextBlock x:Name="HomeBudsBattery" Text="—" FontSize="15" FontWeight="SemiBold"
-                                                           HorizontalAlignment="Right" VerticalAlignment="Bottom" />
-                                            </Grid>
-                                            <ProgressBar x:Name="HomeBudsBar" Height="4" Minimum="0" Maximum="100" Value="0" />
-                                        </StackPanel>
-                                    </Grid>
-                                </Button>
-                            </Grid>
+                                        </Button>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
 
                             <!-- Quick Audio Control Strip on Home -->
                             <Border Style="{StaticResource Card}" Margin="0">
@@ -556,13 +528,14 @@
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="170" />
                                         <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <Image x:Name="ViperHeaderImage" Width="62" Height="62" VerticalAlignment="Center"
                                            Source="pack://application:,,,/Assets/Devices/viper_v3.png"
                                            RenderOptions.BitmapScalingMode="HighQuality"
                                            Effect="{StaticResource ProductShadowSmall}" />
                                     <StackPanel Grid.Column="1" Margin="14,0,12,0" VerticalAlignment="Center">
-                                        <TextBlock Text="Viper V3 HyperSpeed" FontSize="19" FontWeight="SemiBold" />
+                                        <TextBlock x:Name="ViperHeaderName" Text="Viper V3 HyperSpeed" FontSize="19" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
                                         <TextBlock x:Name="StatusText" Style="{StaticResource RowDescription}" Text="{DynamicResource S.LookingForMouse}" />
                                     </StackPanel>
                                     <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="0,0,16,0">
@@ -577,9 +550,13 @@
                                         </Grid>
                                         <ProgressBar x:Name="BatteryBar" Height="4" Minimum="0" Maximum="100" Value="0" />
                                     </StackPanel>
-                                    <Button x:Name="RefreshButton" Grid.Column="3" VerticalAlignment="Center"
+                                    <Button x:Name="RefreshButton" Grid.Column="3" VerticalAlignment="Center" Margin="0,0,6,0"
                                             Width="36" Height="32" Padding="0" Click="RefreshViper_Click" ToolTip="{DynamicResource S.Refresh}">
                                         <TextBlock Text="&#xE72C;" FontFamily="{StaticResource IconFont}" FontSize="14" />
+                                    </Button>
+                                    <Button Grid.Column="4" VerticalAlignment="Center" Width="36" Height="32" Padding="0"
+                                            Click="CustomizeDevice_Click" ToolTip="{DynamicResource S.Customize}">
+                                        <TextBlock Text="&#xE712;" FontFamily="{StaticResource IconFont}" FontSize="14" />
                                     </Button>
                                 </Grid>
                             </Border>
@@ -669,9 +646,9 @@
                                                           DisplayMemberPath="Label" SelectionChanged="PollingCombo_SelectionChanged" />
                                             </Grid>
 
-                                            <Border Style="{StaticResource CardDivider}" />
+                                            <Border x:Name="ChemistryDivider" Style="{StaticResource CardDivider}" />
 
-                                            <Grid Style="{StaticResource RowGrid}">
+                                            <Grid x:Name="ChemistryRow" Style="{StaticResource RowGrid}">
                                                 <Grid.ColumnDefinitions>
                                                     <ColumnDefinition Width="Auto" />
                                                     <ColumnDefinition Width="*" />
@@ -734,13 +711,27 @@
                                         <ColumnDefinition Width="170" />
                                         <ColumnDefinition Width="Auto" />
                                         <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
-                                    <Image x:Name="CmfHeaderImage" Width="62" Height="62" VerticalAlignment="Center"
-                                           Source="pack://application:,,,/Assets/Devices/cmf_pro.png"
-                                           RenderOptions.BitmapScalingMode="HighQuality"
-                                           Effect="{StaticResource ProductShadowSmall}" />
+                                    <Grid Width="62" Height="62" VerticalAlignment="Center">
+                                        <Image x:Name="CmfHeaderImage" Width="62" Height="62"
+                                               Source="pack://application:,,,/Assets/Devices/cmf_pro.png"
+                                               RenderOptions.BitmapScalingMode="HighQuality"
+                                               Effect="{StaticResource ProductShadowSmall}" />
+                                        <Viewbox x:Name="CmfHeaderFallback" Width="38" Height="38" Visibility="Collapsed">
+                                            <Canvas Width="24" Height="24">
+                                                <Path Data="M4.2,13.2 A7.8,8.2 0 0 1 19.8,13.2"
+                                                      Stroke="{DynamicResource TextFillColorPrimaryBrush}" StrokeThickness="1.8"
+                                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                                                <Rectangle Canvas.Left="2.4" Canvas.Top="11.8" Width="4.8" Height="8.6" RadiusX="2.4" RadiusY="2.4"
+                                                           Stroke="{DynamicResource TextFillColorPrimaryBrush}" StrokeThickness="1.5" />
+                                                <Rectangle Canvas.Left="16.8" Canvas.Top="11.8" Width="4.8" Height="8.6" RadiusX="2.4" RadiusY="2.4"
+                                                           Stroke="{DynamicResource TextFillColorPrimaryBrush}" StrokeThickness="1.5" />
+                                            </Canvas>
+                                        </Viewbox>
+                                    </Grid>
                                     <StackPanel Grid.Column="1" Margin="14,0,12,0" VerticalAlignment="Center">
-                                        <TextBlock x:Name="CmfHeaderName" Text="CMF Headphone Pro" FontSize="19" FontWeight="SemiBold" />
+                                        <TextBlock x:Name="CmfHeaderName" Text="CMF Headphone Pro" FontSize="19" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
                                         <StackPanel Orientation="Horizontal">
                                             <TextBlock x:Name="CmfStatusText" Style="{StaticResource RowDescription}" Text="{DynamicResource S.Disconnected}" />
                                             <TextBlock x:Name="CmfChargingBadge" Text="{DynamicResource S.Charging}" Style="{StaticResource RowDescription}"
@@ -757,9 +748,13 @@
                                     </StackPanel>
                                     <Button x:Name="CmfDisconnectButton" Grid.Column="3" VerticalAlignment="Center" Margin="0,0,8,0"
                                             Padding="12,5" Content="{DynamicResource S.Disconnect}" Click="CmfDisconnect_Click" Visibility="Collapsed" />
-                                    <Button Grid.Column="4" VerticalAlignment="Center" Width="36" Height="32" Padding="0"
+                                    <Button Grid.Column="4" VerticalAlignment="Center" Margin="0,0,6,0" Width="36" Height="32" Padding="0"
                                             Click="RefreshCmf_Click" ToolTip="{DynamicResource S.Refresh}">
                                         <TextBlock Text="&#xE72C;" FontFamily="{StaticResource IconFont}" FontSize="14" />
+                                    </Button>
+                                    <Button Grid.Column="5" VerticalAlignment="Center" Width="36" Height="32" Padding="0"
+                                            Click="CustomizeDevice_Click" ToolTip="{DynamicResource S.Customize}">
+                                        <TextBlock Text="&#xE712;" FontFamily="{StaticResource IconFont}" FontSize="14" />
                                     </Button>
                                 </Grid>
                             </Border>
@@ -849,29 +844,31 @@
                                         </StackPanel>
                                     </Border>
 
-                                    <TextBlock Text="{DynamicResource S.SpatialAudio}" Style="{StaticResource SectionHeader}" />
-                                    <Border Style="{StaticResource Card}">
-                                        <Border Background="{DynamicResource ControlFillColorSecondaryBrush}"
-                                                BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}"
-                                                BorderThickness="1" CornerRadius="8" Padding="3">
-                                            <Grid>
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="*" />
-                                                    <ColumnDefinition Width="*" />
-                                                    <ColumnDefinition Width="*" />
-                                                </Grid.ColumnDefinitions>
-                                                <RadioButton x:Name="CmfSpatialOffPill" Grid.Column="0" GroupName="CmfSpatial"
-                                                             Style="{StaticResource SegmentPill}" Content="{DynamicResource S.Off}"
-                                                             Click="CmfSpatialPill_Click" />
-                                                <RadioButton x:Name="CmfSpatialConcertPill" Grid.Column="1" GroupName="CmfSpatial"
-                                                             Style="{StaticResource SegmentPill}" Content="{DynamicResource S.SpatialConcert}"
-                                                             Click="CmfSpatialPill_Click" />
-                                                <RadioButton x:Name="CmfSpatialCinemaPill" Grid.Column="2" GroupName="CmfSpatial"
-                                                             Style="{StaticResource SegmentPill}" Content="{DynamicResource S.SpatialCinema}"
-                                                             Click="CmfSpatialPill_Click" />
-                                            </Grid>
+                                    <StackPanel x:Name="CmfSpatialSection">
+                                        <TextBlock Text="{DynamicResource S.SpatialAudio}" Style="{StaticResource SectionHeader}" />
+                                        <Border Style="{StaticResource Card}">
+                                            <Border Background="{DynamicResource ControlFillColorSecondaryBrush}"
+                                                    BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}"
+                                                    BorderThickness="1" CornerRadius="8" Padding="3">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="*" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <RadioButton x:Name="CmfSpatialOffPill" Grid.Column="0" GroupName="CmfSpatial"
+                                                                 Style="{StaticResource SegmentPill}" Content="{DynamicResource S.Off}"
+                                                                 Click="CmfSpatialPill_Click" />
+                                                    <RadioButton x:Name="CmfSpatialConcertPill" Grid.Column="1" GroupName="CmfSpatial"
+                                                                 Style="{StaticResource SegmentPill}" Content="{DynamicResource S.SpatialConcert}"
+                                                                 Click="CmfSpatialPill_Click" />
+                                                    <RadioButton x:Name="CmfSpatialCinemaPill" Grid.Column="2" GroupName="CmfSpatial"
+                                                                 Style="{StaticResource SegmentPill}" Content="{DynamicResource S.SpatialCinema}"
+                                                                 Click="CmfSpatialPill_Click" />
+                                                </Grid>
+                                            </Border>
                                         </Border>
-                                    </Border>
+                                    </StackPanel>
                                 </StackPanel>
 
                                 <!-- Right: Equalizer + Grouped Features -->
@@ -942,7 +939,7 @@
                                     <TextBlock Text="{DynamicResource S.Features}" Style="{StaticResource SectionHeader}" />
                                     <Border Style="{StaticResource Card}">
                                         <StackPanel>
-                                            <Grid Style="{StaticResource RowGrid}">
+                                            <Grid x:Name="CmfPersonalRow" Style="{StaticResource RowGrid}">
                                                 <Grid.ColumnDefinitions>
                                                     <ColumnDefinition Width="Auto" />
                                                     <ColumnDefinition Width="*" />
@@ -957,7 +954,7 @@
                                                           Click="CmfPersonalSound_Click" />
                                             </Grid>
 
-                                            <Border Style="{StaticResource CardDivider}" />
+                                            <Border x:Name="CmfPersonalDivider" Style="{StaticResource CardDivider}" />
 
                                             <Grid Style="{StaticResource RowGrid}">
                                                 <Grid.ColumnDefinitions>
@@ -994,6 +991,7 @@
                                             <ColumnDefinition Width="*" />
                                             <ColumnDefinition Width="Auto" />
                                             <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
                                         <Image x:Name="BudsHeaderImage" Width="62" Height="62" VerticalAlignment="Center"
                                                Source="pack://application:,,,/Assets/Devices/buds2_hero.png"
@@ -1005,9 +1003,13 @@
                                         </StackPanel>
                                         <Button x:Name="BudsDisconnectButton" Grid.Column="2" VerticalAlignment="Center" Margin="0,0,8,0"
                                                 Padding="12,5" Content="{DynamicResource S.Disconnect}" Click="BudsDisconnect_Click" Visibility="Collapsed" />
-                                        <Button Grid.Column="3" VerticalAlignment="Center" Width="36" Height="32" Padding="0"
+                                        <Button Grid.Column="3" VerticalAlignment="Center" Margin="0,0,6,0" Width="36" Height="32" Padding="0"
                                                 Click="RefreshBuds_Click" ToolTip="{DynamicResource S.Refresh}">
                                             <TextBlock Text="&#xE72C;" FontFamily="{StaticResource IconFont}" FontSize="14" />
+                                        </Button>
+                                        <Button Grid.Column="4" VerticalAlignment="Center" Width="36" Height="32" Padding="0"
+                                                Click="CustomizeDevice_Click" ToolTip="{DynamicResource S.Customize}">
+                                            <TextBlock Text="&#xE712;" FontFamily="{StaticResource IconFont}" FontSize="14" />
                                         </Button>
                                     </Grid>
 
@@ -1255,6 +1257,226 @@
                                     </Border>
                                 </StackPanel>
                             </Grid>
+                        </StackPanel>
+
+                        <!-- ======================== GENERIC BLUETOOTH DEVICE PAGE ======================== -->
+                        <StackPanel x:Name="GenericBtPage" Visibility="Collapsed">
+                            <StackPanel.RenderTransform>
+                                <TranslateTransform Y="0" />
+                            </StackPanel.RenderTransform>
+
+                            <Border Style="{StaticResource Card}" Padding="20,16">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <Grid Width="62" Height="62" VerticalAlignment="Center">
+                                        <Image x:Name="GenericBtHeaderImage" Width="62" Height="62"
+                                               RenderOptions.BitmapScalingMode="HighQuality"
+                                               Effect="{StaticResource ProductShadowSmall}" Visibility="Collapsed" />
+                                        <Border x:Name="GenericBtHeaderFallback" Width="54" Height="54" CornerRadius="12"
+                                                Background="{DynamicResource SubtleFillColorSecondaryBrush}">
+                                            <TextBlock Text="&#xE702;" FontFamily="{StaticResource IconFont}" FontSize="26"
+                                                       HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                       Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" />
+                                        </Border>
+                                    </Grid>
+                                    <StackPanel Grid.Column="1" Margin="14,0,12,0" VerticalAlignment="Center">
+                                        <TextBlock x:Name="GenericBtHeaderName" Text="Bluetooth Device" FontSize="19" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock x:Name="GenericBtStatusText" Style="{StaticResource RowDescription}" Text="{DynamicResource S.Disconnected}" />
+                                    </StackPanel>
+                                    <Button x:Name="GenericBtDisconnectButton" Grid.Column="2" VerticalAlignment="Center" Margin="0,0,8,0"
+                                            Padding="12,5" Content="{DynamicResource S.Disconnect}" Click="GenericBtDisconnect_Click" Visibility="Collapsed" />
+                                    <Button Grid.Column="3" VerticalAlignment="Center" Margin="0,0,6,0" Width="36" Height="32" Padding="0"
+                                            Click="RefreshGenericBt_Click" ToolTip="{DynamicResource S.Refresh}">
+                                        <TextBlock Text="&#xE72C;" FontFamily="{StaticResource IconFont}" FontSize="14" />
+                                    </Button>
+                                    <Button Grid.Column="4" VerticalAlignment="Center" Width="36" Height="32" Padding="0"
+                                            Click="CustomizeDevice_Click" ToolTip="{DynamicResource S.Customize}">
+                                        <TextBlock Text="&#xE712;" FontFamily="{StaticResource IconFont}" FontSize="14" />
+                                    </Button>
+                                </Grid>
+                            </Border>
+
+                            <TextBlock x:Name="GenericBtOfflineHint" Text="{DynamicResource S.GenericBtHint}"
+                                       Style="{StaticResource RowDescription}" Margin="4,0,4,10" />
+
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="12" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+
+                                <!-- Left: Windows Bluetooth Battery -->
+                                <StackPanel Grid.Column="0">
+                                    <TextBlock Text="{DynamicResource S.Battery}" Style="{StaticResource SectionHeader}" />
+                                    <Border Style="{StaticResource Card}">
+                                        <StackPanel>
+                                            <Grid Margin="0,0,0,8">
+                                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                    <TextBlock Text="&#xE83F;" Style="{StaticResource RowIcon}" />
+                                                    <TextBlock Text="{DynamicResource S.Battery}" Style="{StaticResource RowTitle}" VerticalAlignment="Center" />
+                                                </StackPanel>
+                                                <TextBlock x:Name="GenericBtBatteryText" Text="—" FontSize="22" FontWeight="SemiBold"
+                                                           HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                            </Grid>
+                                            <ProgressBar x:Name="GenericBtBatteryBar" Height="4" Minimum="0" Maximum="100" Value="0" />
+                                            <TextBlock x:Name="GenericBtBatteryHint" Text="{DynamicResource S.BatteryNotReported}"
+                                                       Style="{StaticResource RowDescription}" Margin="0,8,0,0" Visibility="Collapsed" />
+                                        </StackPanel>
+                                    </Border>
+                                </StackPanel>
+
+                                <!-- Right: Device Details -->
+                                <StackPanel Grid.Column="2">
+                                    <TextBlock Text="{DynamicResource S.DeviceDetails}" Style="{StaticResource SectionHeader}" />
+                                    <Border Style="{StaticResource Card}">
+                                        <StackPanel>
+                                            <Grid Style="{StaticResource RowGrid}">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Text="&#xE702;" Style="{StaticResource RowIcon}" />
+                                                <TextBlock Grid.Column="1" Text="{DynamicResource S.BluetoothAddress}" Style="{StaticResource RowTitle}" VerticalAlignment="Center" />
+                                                <TextBlock x:Name="GenericBtAddressText" Grid.Column="2" Text="—" FontSize="12.5"
+                                                           Foreground="{DynamicResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
+                                            </Grid>
+                                            <Border Style="{StaticResource CardDivider}" />
+                                            <Grid Style="{StaticResource RowGrid}">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Text="&#xE946;" Style="{StaticResource RowIcon}" />
+                                                <TextBlock Grid.Column="1" Text="{DynamicResource S.Driver}" Style="{StaticResource RowTitle}" VerticalAlignment="Center" />
+                                                <TextBlock Grid.Column="2" Text="{DynamicResource S.DriverGenericBt}" FontSize="12.5"
+                                                           Foreground="{DynamicResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
+                                            </Grid>
+                                        </StackPanel>
+                                    </Border>
+                                </StackPanel>
+                            </Grid>
+                        </StackPanel>
+
+                        <!-- ======================== ADD DEVICE SCANNER PAGE ======================== -->
+                        <StackPanel x:Name="AddDevicePage" Visibility="Collapsed">
+                            <StackPanel.RenderTransform>
+                                <TranslateTransform Y="0" />
+                            </StackPanel.RenderTransform>
+
+                            <Grid Margin="0,0,0,16">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel>
+                                    <TextBlock Text="{DynamicResource S.AddDeviceTitle}" FontSize="22" FontWeight="SemiBold" />
+                                    <TextBlock Text="{DynamicResource S.AddDeviceSubtitle}" Style="{StaticResource RowDescription}" />
+                                </StackPanel>
+                                <Button x:Name="AddRescanButton" Grid.Column="1" VerticalAlignment="Center" Padding="12,5"
+                                        Click="RescanDevices_Click">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="&#xE72C;" FontFamily="{StaticResource IconFont}" FontSize="12"
+                                                   Margin="0,0,7,0" VerticalAlignment="Center" />
+                                        <TextBlock Text="{DynamicResource S.Rescan}" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Button>
+                            </Grid>
+
+                            <TextBlock x:Name="AddScanningText" Text="{DynamicResource S.Scanning}"
+                                       Style="{StaticResource RowDescription}" Margin="2,0,0,12" Visibility="Collapsed" />
+
+                            <!-- Full-Control Supported Devices -->
+                            <TextBlock Text="{DynamicResource S.SupportedDevices}" Style="{StaticResource SectionHeader}" />
+                            <Border Style="{StaticResource Card}">
+                                <StackPanel>
+                                    <TextBlock x:Name="AddSupportedEmpty" Text="{DynamicResource S.NoSupportedFound}"
+                                               Style="{StaticResource RowDescription}" Visibility="Collapsed" />
+                                    <ItemsControl x:Name="AddSupportedList">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Grid Margin="0,6">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="46" />
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <Grid Width="40" Height="40" VerticalAlignment="Center" HorizontalAlignment="Left">
+                                                        <Image Width="40" Height="40" Source="{Binding Artwork}"
+                                                               Visibility="{Binding HasArtworkVis}"
+                                                               RenderOptions.BitmapScalingMode="HighQuality" />
+                                                        <Border Width="38" Height="38" CornerRadius="8"
+                                                                Background="{DynamicResource SubtleFillColorSecondaryBrush}"
+                                                                Visibility="{Binding NoArtworkVis}">
+                                                            <TextBlock Text="&#xE7F6;" FontFamily="{StaticResource IconFont}" FontSize="17"
+                                                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                        </Border>
+                                                    </Grid>
+                                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="8,0,12,0">
+                                                        <TextBlock Text="{Binding Name}" Style="{StaticResource RowTitle}" TextTrimming="CharacterEllipsis" />
+                                                        <TextBlock Text="{Binding Subtitle}" Style="{StaticResource RowDescription}" />
+                                                    </StackPanel>
+                                                    <Border Grid.Column="2" Style="{StaticResource ValuePill}" VerticalAlignment="Center" Margin="0,0,10,0">
+                                                        <TextBlock Text="{Binding CapabilityBadge}" FontSize="11" FontWeight="SemiBold"
+                                                                   Foreground="{DynamicResource SystemFillColorSuccessBrush}" />
+                                                    </Border>
+                                                    <Button Grid.Column="3" Padding="14,5" VerticalAlignment="Center"
+                                                            Content="{Binding ActionLabel}" IsEnabled="{Binding CanAdd}"
+                                                            Click="AddDiscoveredDevice_Click" />
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Other Paired Bluetooth Devices (Generic BT fallback) -->
+                            <TextBlock Text="{DynamicResource S.OtherBluetoothDevices}" Style="{StaticResource SectionHeader}" />
+                            <Border Style="{StaticResource Card}">
+                                <StackPanel>
+                                    <TextBlock x:Name="AddOtherBtEmpty" Text="{DynamicResource S.NoOtherBtFound}"
+                                               Style="{StaticResource RowDescription}" Visibility="Collapsed" />
+                                    <ItemsControl x:Name="AddOtherBtList">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Grid Margin="0,6">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="46" />
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <Border Width="38" Height="38" CornerRadius="8" HorizontalAlignment="Left"
+                                                            Background="{DynamicResource SubtleFillColorSecondaryBrush}">
+                                                        <TextBlock Text="&#xE702;" FontFamily="{StaticResource IconFont}" FontSize="17"
+                                                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                    </Border>
+                                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="8,0,12,0">
+                                                        <TextBlock Text="{Binding Name}" Style="{StaticResource RowTitle}" TextTrimming="CharacterEllipsis" />
+                                                        <TextBlock Text="{Binding Subtitle}" Style="{StaticResource RowDescription}" />
+                                                    </StackPanel>
+                                                    <Border Grid.Column="2" Style="{StaticResource ValuePill}" VerticalAlignment="Center" Margin="0,0,10,0">
+                                                        <TextBlock Text="{Binding CapabilityBadge}" FontSize="11"
+                                                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                                    </Border>
+                                                    <Button Grid.Column="3" Padding="14,5" VerticalAlignment="Center"
+                                                            Content="{Binding ActionLabel}" IsEnabled="{Binding CanAdd}"
+                                                            Click="AddDiscoveredDevice_Click" />
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </Border>
                         </StackPanel>
 
                         <!-- ======================== SETTINGS PAGE (2-COLUMN WINTOYS GROUPS) ======================== -->

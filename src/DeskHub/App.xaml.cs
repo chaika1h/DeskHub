@@ -2,6 +2,7 @@ using System.Runtime;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Threading;
+using DeskHub.Core.Devices;
 using DeskHub.Core.Nothing;
 using DeskHub.Core.Samsung;
 using DeskHub.Native;
@@ -28,20 +29,14 @@ public partial class App : Application
     private RegisteredWaitHandle? _exitWait;
 
     private AppSettings? _settings;
-    private MouseService? _mouseService;
-    private CmfHeadphoneService? _cmfService;
-    private GalaxyBudsService? _budsService;
+    private DeviceManager? _devices;
     private TrayIcon? _tray;
     private MainWindow? _window;
-    private HidEventListener? _events;
-    private DispatcherTimer? _eventsRestart;
     private OsdWindow? _osd;
     private UpdateRelease? _availableUpdate;
 
     internal AppSettings Settings => _settings!;
-    internal MouseService MouseService => _mouseService!;
-    internal CmfHeadphoneService CmfService => _cmfService!;
-    internal GalaxyBudsService BudsService => _budsService!;
+    internal DeviceManager DeviceManager => _devices!;
     internal UpdateRelease? AvailableUpdate => _availableUpdate;
 
     internal event EventHandler? AvailableUpdateChanged;
@@ -112,7 +107,7 @@ public partial class App : Application
         }
 
         _showWait = ThreadPool.RegisterWaitForSingleObject(_showEvent,
-            (_, _) => Dispatcher.BeginInvoke(() => ShowMainWindow(TrayPageTarget.Home)), null, Timeout.Infinite, executeOnlyOnce: false);
+            (_, _) => Dispatcher.BeginInvoke(() => ShowMainWindow()), null, Timeout.Infinite, executeOnlyOnce: false);
         _exitWait = ThreadPool.RegisterWaitForSingleObject(_exitEvent,
             (_, _) => Dispatcher.BeginInvoke(ExitApp), null, Timeout.Infinite, executeOnlyOnce: true);
 
@@ -126,9 +121,7 @@ public partial class App : Application
         Loc.Apply(_settings.Language);
         ThemeManager.Apply(_settings.Theme);
 
-        _mouseService = new MouseService(_settings);
-        _cmfService = new CmfHeadphoneService(_settings);
-        _budsService = new GalaxyBudsService(_settings);
+        _devices = new DeviceManager(_settings);
 
         _tray = new TrayIcon();
         _tray.SetAncHotkeyEnabled(_settings.AncHotkeyEnabled);
@@ -138,130 +131,108 @@ public partial class App : Application
         themeCheck.Tick += (_, _) => ThemeManager.Refresh();
         themeCheck.Start();
 
-        _tray.OpenPageRequested += (_, page) => ShowMainWindow(page);
+        _tray.OpenHomeRequested += (_, _) => ShowMainWindow();
+        _tray.AddDeviceRequested += (_, _) => ShowAddDevice();
+        _tray.OpenDeviceRequested += (_, id) => ShowMainWindow(id);
         _tray.RefreshRequested += async (_, _) => await RefreshAllDevicesAsync();
         _tray.ExitRequested += (_, _) => ExitApp();
         _tray.AncHotkeyPressed += async (_, _) => await CycleActiveHeadsetAncAsync();
 
-        // Tray quick-control actions
-        _tray.CmfAncSelected += async (_, mode) =>
+        // Dynamic per-device tray quick-control actions
+        _tray.NothingAncSelected += async (_, args) =>
         {
-            if (await _cmfService.SetAncModeAsync(mode, fromUserUi: true) && _settings.ShowAncOsd)
+            var dev = _devices.FindById(args.DeviceId);
+            if (dev?.Nothing is { } svc && await svc.SetAncModeAsync(args.Mode, fromUserUi: true) && _settings.ShowAncOsd)
             {
-                ShowCmfAncOsd(mode);
+                ShowNothingAncOsd(dev.DisplayName, args.Mode);
             }
         };
-        _tray.CmfLowLatencyToggled += async (_, enabled) => await _cmfService.SetLowLatencyAsync(enabled);
-        _tray.CmfDisconnectRequested += async (_, _) => await _cmfService.DisconnectAsync();
-
-        _tray.BudsNoiseSelected += async (_, mode) =>
+        _tray.NothingLowLatencyToggled += async (_, args) =>
         {
-            if (await _budsService.SetNoiseModeAsync(mode, fromUserUi: true) && _settings.ShowAncOsd)
+            if (_devices.FindById(args.DeviceId)?.Nothing is { } svc)
             {
-                ShowBudsNoiseOsd(mode);
+                await svc.SetLowLatencyAsync(args.Enabled);
             }
         };
-        _tray.BudsGamingToggled += async (_, enabled) => await _budsService.SetGamingModeAsync(enabled);
-        _tray.BudsTouchLockToggled += async (_, locked) => await _budsService.SetTouchpadLockAsync(locked);
-        _tray.BudsDisconnectRequested += async (_, _) => await _budsService.DisconnectAsync();
+        _tray.BudsNoiseSelected += async (_, args) =>
+        {
+            var dev = _devices.FindById(args.DeviceId);
+            if (dev?.Buds is { } svc && await svc.SetNoiseModeAsync(args.Mode, fromUserUi: true) && _settings.ShowAncOsd)
+            {
+                ShowBudsNoiseOsd(dev.DisplayName, args.Mode);
+            }
+        };
+        _tray.BudsGamingToggled += async (_, args) =>
+        {
+            if (_devices.FindById(args.DeviceId)?.Buds is { } svc)
+            {
+                await svc.SetGamingModeAsync(args.Enabled);
+            }
+        };
+        _tray.BudsTouchLockToggled += async (_, args) =>
+        {
+            if (_devices.FindById(args.DeviceId)?.Buds is { } svc)
+            {
+                await svc.SetTouchpadLockAsync(args.Locked);
+            }
+        };
+        _tray.DeviceDisconnectRequested += async (_, id) =>
+        {
+            if (_devices.FindById(id) is { } dev)
+            {
+                await dev.DisconnectAsync();
+            }
+        };
 
         // Sleep / wake & USB/Bluetooth device changes
-        _tray.Resumed += (_, _) =>
-        {
-            _mouseService.OnResumed();
-            _cmfService.OnResumed();
-            _budsService.OnResumed();
-            _eventsRestart!.Stop();
-            _eventsRestart.Start();
-        };
-        _tray.DevicesChanged += (_, _) =>
-        {
-            _mouseService.OnDevicesChanged();
-            _cmfService.OnDevicesChanged();
-            _budsService.OnDevicesChanged();
-            _eventsRestart!.Stop();
-            _eventsRestart.Start();
-        };
+        _tray.Resumed += (_, _) => _devices.OnResumed();
+        _tray.DevicesChanged += (_, _) => _devices.OnDevicesChanged();
 
-        _mouseService.Changed += (_, _) => UpdateTray();
-        _cmfService.Changed += (_, _) => UpdateTray();
-        _budsService.Changed += (_, _) => UpdateTray();
+        _devices.RosterChanged += (_, _) => UpdateTray();
+        _devices.DeviceUpdated += (_, _) => UpdateTray();
 
         Loc.Changed += async (_, _) =>
         {
             UpdateTray();
-            await _mouseService.RefreshBatteryAsync();
+            await _devices.RefreshAllAsync();
         };
 
         // OSD triggers: mouse DPI, headset connect, and on-device hardware ANC changes
-        _mouseService.DpiChanged += (_, change) =>
+        _devices.DpiChanged += (_, args) =>
         {
             if (_settings.ShowDpiOsd)
             {
-                var color = change.Stage is { } stage ? StageColors.For(stage) : (Color?)null;
-                EnsureOsd().ShowDpi(change, color);
+                var color = args.Change.Stage is { } stage ? StageColors.For(stage) : (Color?)null;
+                EnsureOsd().ShowDpi(args.Change, color);
             }
         };
-        _cmfService.AncChangedByDevice += (_, mode) =>
+        _devices.NothingAncChanged += (_, args) =>
         {
             if (_settings.ShowAncOsd)
             {
-                ShowCmfAncOsd(mode);
+                ShowNothingAncOsd(args.Device.DisplayName, args.Mode);
             }
         };
-        _budsService.NoiseModeChangedByDevice += (_, mode) =>
+        _devices.BudsNoiseChanged += (_, args) =>
         {
             if (_settings.ShowAncOsd)
             {
-                ShowBudsNoiseOsd(mode);
+                ShowBudsNoiseOsd(args.Device.DisplayName, args.Mode);
             }
         };
-        _cmfService.HeadsetConnected += (_, pct) =>
+        _devices.ConnectedToastRequested += (_, toast) =>
         {
             if (_settings.ShowConnectOsd)
             {
-                var text = pct is { } p ? $"CMF Pro · {Loc.Percent(p)}" : "CMF Headphone Pro";
-                EnsureOsd().ShowToast("\uE7F6", text, ConnectColor);
+                EnsureOsd().ShowToast(toast.Glyph, toast.Text, ConnectColor);
             }
         };
-        _budsService.BudsConnected += (_, state) =>
-        {
-            if (_settings.ShowConnectOsd)
-            {
-                var parts = new List<string>();
-                if (state.BatteryLeft is { } l) parts.Add($"L {Loc.Percent(l)}");
-                if (state.BatteryRight is { } r) parts.Add($"R {Loc.Percent(r)}");
-                var text = parts.Count > 0 ? $"Buds 2 · {string.Join(" · ", parts)}" : "Galaxy Buds 2";
-                EnsureOsd().ShowToast("\uE95B", text, ConnectColor);
-            }
-        };
-
-        // Low-battery notifications for all 3 devices
-        _mouseService.LowBattery += (_, percent) => _tray.ShowNotification(
-            Loc.T("LowBatteryTitle"), Loc.F("LowBatteryText", percent));
-        _cmfService.LowBattery += (_, percent) => _tray.ShowNotification(
-            Loc.T("HeadphoneLowBatteryTitle"), Loc.F("HeadphoneLowBatteryText", percent));
-        _budsService.LowBattery += (_, info) => _tray.ShowNotification(
-            Loc.T("BudsLowBatteryTitle"), Loc.F("BudsLowBatteryText", info.Side, info.Percent));
-
-        // Receiver HID event listener for mouse DPI button
-        _events = new HidEventListener();
-        _events.ReportReceived += _ => _mouseService.OnDeviceEvent();
-        _eventsRestart = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
-        _eventsRestart.Tick += (_, _) =>
-        {
-            _eventsRestart.Stop();
-            _events.Restart();
-        };
-        _events.Restart();
-        _mouseService.Reconnected += (_, _) => _events.Restart();
+        _devices.LowBatteryNotification += (_, notif) => _tray.ShowNotification(notif.Title, notif.Body);
 
         if (_settings.ShowDpiOsd || _settings.ShowAncOsd || _settings.ShowConnectOsd)
         {
             EnsureOsd();
         }
-
-        UpdateTray();
 
         try
         {
@@ -271,9 +242,8 @@ public partial class App : Application
         {
         }
 
-        _mouseService.Start();
-        _cmfService.Start();
-        _budsService.Start();
+        _devices.Initialize();
+        UpdateTray();
 
         if (trayOnly)
         {
@@ -281,7 +251,7 @@ public partial class App : Application
         }
         else
         {
-            ShowMainWindow(TrayPageTarget.Home);
+            ShowMainWindow();
         }
 
         LogMemoryLater(TimeSpan.FromSeconds(8), "started");
@@ -354,42 +324,36 @@ public partial class App : Application
 
     internal async Task RefreshAllDevicesAsync()
     {
-        if (_mouseService is null || _cmfService is null || _budsService is null)
+        if (_devices is null)
         {
             return;
         }
-        await Task.WhenAll(
-            _mouseService.RefreshBatteryAsync(),
-            _cmfService.RefreshAsync(),
-            _budsService.RefreshAsync());
+        await _devices.RefreshAllAsync();
         UpdateTray();
     }
 
     private async Task CycleActiveHeadsetAncAsync()
     {
-        if (_cmfService is null || _budsService is null || _settings is null)
+        if (_devices is null || _settings is null)
         {
             return;
         }
-        if (_cmfService.Connected)
+        var result = await _devices.CycleActiveAncAsync();
+        if (result is null || !_settings.ShowAncOsd)
         {
-            var next = await _cmfService.CycleAncModeAsync();
-            if (next is { } mode && _settings.ShowAncOsd)
-            {
-                ShowCmfAncOsd(mode);
-            }
+            return;
         }
-        else if (_budsService.Connected)
+        if (result.Value.NothingMode is { } nm)
         {
-            var next = await _budsService.CycleNoiseModeAsync();
-            if (next is { } mode && _settings.ShowAncOsd)
-            {
-                ShowBudsNoiseOsd(mode);
-            }
+            ShowNothingAncOsd(result.Value.Device.DisplayName, nm);
+        }
+        else if (result.Value.BudsMode is { } bm)
+        {
+            ShowBudsNoiseOsd(result.Value.Device.DisplayName, bm);
         }
     }
 
-    private void ShowCmfAncOsd(NothingAncMode mode)
+    private void ShowNothingAncOsd(string name, NothingAncMode mode)
     {
         var color = mode switch
         {
@@ -397,10 +361,10 @@ public partial class App : Application
             NothingAncMode.Transparency => AmbientColor,
             _ => AncOnColor,
         };
-        EnsureOsd().ShowToast("\uE7F6", $"CMF Pro · {Loc.NothingAncName(mode)}", color);
+        EnsureOsd().ShowToast("\uE7F6", $"{name} · {Loc.NothingAncName(mode)}", color);
     }
 
-    private void ShowBudsNoiseOsd(BudsNoiseMode mode)
+    private void ShowBudsNoiseOsd(string name, BudsNoiseMode mode)
     {
         var color = mode switch
         {
@@ -408,7 +372,7 @@ public partial class App : Application
             BudsNoiseMode.Ambient => AmbientColor,
             _ => AncOnColor,
         };
-        EnsureOsd().ShowToast("\uE95B", $"Buds 2 · {Loc.BudsNoiseName(mode)}", color);
+        EnsureOsd().ShowToast("\uE95B", $"{name} · {Loc.BudsNoiseName(mode)}", color);
     }
 
     private OsdWindow EnsureOsd()
@@ -433,142 +397,126 @@ public partial class App : Application
         timer.Start();
     }
 
-    internal void ShowMainWindow(TrayPageTarget page = TrayPageTarget.Home)
+    internal void ShowMainWindow(string? deviceId = null)
     {
-        if (_mouseService is null || _cmfService is null || _budsService is null || _settings is null)
+        if (_devices is null || _settings is null)
         {
             return;
         }
 
-        if (_window is null)
+        EnsureMainWindow();
+        if (string.IsNullOrEmpty(deviceId))
         {
-            _window = new MainWindow(_settings, _mouseService, _cmfService, _budsService)
-            {
-                ThemeMode = ThemeManager.Current,
-            };
-            _window.Closed += (_, _) =>
-            {
-                _window = null;
-                _mouseService.SetFastPolling(false);
-                ScheduleTrim(TimeSpan.FromSeconds(2), "window closed");
-            };
-            _window.NavigateTo(page);
-            _window.Show();
-            LogMemoryLater(TimeSpan.FromSeconds(3), "window open");
+            _window!.NavigateToHome();
         }
         else
         {
-            _window.NavigateTo(page);
+            _window!.NavigateToDevice(deviceId);
+        }
+        ActivateMainWindow();
+    }
+
+    internal void ShowAddDevice()
+    {
+        if (_devices is null || _settings is null)
+        {
+            return;
         }
 
+        EnsureMainWindow();
+        _window!.NavigateToAddDevice();
+        ActivateMainWindow();
+    }
+
+    private void EnsureMainWindow()
+    {
+        if (_window is not null)
+        {
+            return;
+        }
+
+        _window = new MainWindow(_settings!, _devices!)
+        {
+            ThemeMode = ThemeManager.Current,
+        };
+        _window.Closed += (_, _) =>
+        {
+            _window = null;
+            _devices!.SetFastMousePolling(false);
+            ScheduleTrim(TimeSpan.FromSeconds(2), "window closed");
+        };
+        _window.Show();
+        LogMemoryLater(TimeSpan.FromSeconds(3), "window open");
+    }
+
+    private void ActivateMainWindow()
+    {
+        if (_window is null)
+        {
+            return;
+        }
         if (_window.WindowState == WindowState.Minimized)
         {
             _window.WindowState = WindowState.Normal;
         }
         _window.Activate();
-        _mouseService.SetFastPolling(true);
+        _devices!.SetFastMousePolling(true);
     }
 
     internal void UpdateTray()
     {
-        if (_tray is null || _mouseService is null || _cmfService is null || _budsService is null || _settings is null)
+        if (_tray is null || _devices is null || _settings is null)
         {
             return;
         }
 
-        // Mouse summary
-        var mouseThreshold = _mouseService.Snapshot?.LowBatteryPercent ?? 10;
-        var mouseLive = _mouseService.Connected ? _mouseService.Battery : null;
-        var mouseShown = mouseLive ?? (_mouseService.ReceiverPresent ? _mouseService.Battery : null);
-        var mouseLow = mouseShown is { } mb && mb <= mouseThreshold;
-        var viperLine = mouseLive is { } livePct
-            ? $"Viper V3 · {Loc.Percent(livePct)}"
-            : mouseShown is { } lastPct
-                ? $"Viper V3 · {Loc.Percent(lastPct)} ({Loc.T("Disconnected")})"
-                : $"Viper V3 · {_mouseService.Status}";
-
-        // CMF Headphone Pro summary
-        var audioThreshold = _settings.AudioLowBatteryPercent;
-        var cmfBat = _cmfService.Connected ? _cmfService.State.BatteryPercent : null;
-        var cmfLow = cmfBat is { } cb && !_cmfService.State.IsCharging && cb <= audioThreshold;
-        var cmfLine = _cmfService.Connected
-            ? (cmfBat is { } cp ? $"CMF Headphone Pro · {Loc.Percent(cp)}" : $"CMF Headphone Pro · {Loc.T("Connected")}")
-            : $"CMF Headphone Pro · {_cmfService.StatusText}";
-
-        // Galaxy Buds 2 summary
-        var budsState = _budsService.State;
-        var budsMin = _budsService.Connected ? budsState.LowestBudBattery : null;
-        var budsLow = _budsService.Connected && (
-            (budsState.BatteryLeft is { } bl && !budsState.IsLeftCharging && bl <= audioThreshold) ||
-            (budsState.BatteryRight is { } br && !budsState.IsRightCharging && br <= audioThreshold));
-
-        string budsLine;
-        if (_budsService.Connected)
-        {
-            var parts = new List<string>();
-            if (budsState.BatteryLeft is { } l) parts.Add($"L {Loc.Percent(l)}");
-            if (budsState.BatteryRight is { } r) parts.Add($"R {Loc.Percent(r)}");
-            if (budsState.BatteryCase is { } c) parts.Add($"{Loc.T("CaseBattery")} {Loc.Percent(c)}");
-            budsLine = parts.Count > 0
-                ? $"Galaxy Buds 2 · {string.Join(" · ", parts)}"
-                : $"Galaxy Buds 2 · {Loc.T("Connected")}";
-        }
-        else
-        {
-            budsLine = $"Galaxy Buds 2 · {_budsService.StatusText}";
-        }
-
-        // Compact hover tooltip (Win32 szTip max 127 chars)
+        var entries = new List<TrayDeviceEntry>(_devices.Devices.Count);
         var tipLines = new List<string>();
-        if (mouseShown is { } mp) tipLines.Add($"Viper V3: {Loc.Percent(mp)}");
-        if (cmfBat is { } hp) tipLines.Add($"CMF Pro: {Loc.Percent(hp)}");
-        if (_budsService.Connected && (budsState.BatteryLeft is not null || budsState.BatteryRight is not null))
+        var anyLow = false;
+
+        foreach (var d in _devices.Devices)
         {
-            var lText = budsState.BatteryLeft is { } l ? $"L {Loc.Percent(l)}" : "";
-            var rText = budsState.BatteryRight is { } r ? $"R {Loc.Percent(r)}" : "";
-            tipLines.Add($"Buds 2: {string.Join(" ", new[] { lText, rText }.Where(x => x.Length > 0))}");
+            if (d.IsLowBattery)
+            {
+                anyLow = true;
+            }
+            if (d.TrayTooltipLine is { } tip)
+            {
+                tipLines.Add(tip);
+            }
+
+            entries.Add(new TrayDeviceEntry(
+                DeviceId: d.Id,
+                DisplayName: d.DisplayName,
+                Kind: d.Kind,
+                SummaryLine: d.TraySummaryLine,
+                Connected: d.Connected,
+                NothingAnc: d.Nothing?.State.AncMode,
+                NothingLowLatency: d.Nothing?.State.LowLatency == true,
+                BudsNoise: d.Buds?.State.NoiseMode,
+                BudsGamingMode: d.Buds?.State.GamingMode == true,
+                BudsTouchLocked: d.Buds?.State.Touch.Locked == true));
         }
+
         var tooltip = tipLines.Count > 0 ? "DeskHub\n" + string.Join("\n", tipLines) : "DeskHub";
 
-        // Optional pinned battery % on the tray icon
         int? pinnedPct = null;
         var pinnedLow = false;
         var pinnedStale = false;
-        switch (_settings.TrayPinnedDevice)
+        if (_devices.FindById(_settings.TrayPinnedDeviceId) is { } pinned)
         {
-            case TrayPinnedDevice.Viper:
-                pinnedPct = mouseShown;
-                pinnedLow = mouseLow;
-                pinnedStale = mouseLive is null && mouseShown is not null;
-                break;
-            case TrayPinnedDevice.CmfHeadphonePro:
-                pinnedPct = cmfBat;
-                pinnedLow = cmfLow;
-                break;
-            case TrayPinnedDevice.GalaxyBuds2:
-                pinnedPct = budsMin;
-                pinnedLow = budsLow;
-                break;
+            pinnedPct = pinned.SummaryBatteryPercent;
+            pinnedLow = pinned.IsLowBattery;
+            pinnedStale = pinned.IsBatteryStale;
         }
 
-        var menuState = new TrayMenuState(
+        _tray.Update(new TrayMenuState(
             Tooltip: tooltip,
-            AnyLowBattery: mouseLow || cmfLow || budsLow,
+            AnyLowBattery: anyLow,
             PinnedPercent: pinnedPct,
             PinnedLow: pinnedLow,
             PinnedStale: pinnedStale,
-            ViperLine: viperLine,
-            CmfLine: cmfLine,
-            CmfConnected: _cmfService.Connected,
-            CmfAnc: _cmfService.State.AncMode,
-            CmfLowLatency: _cmfService.State.LowLatency == true,
-            BudsLine: budsLine,
-            BudsConnected: _budsService.Connected,
-            BudsNoise: budsState.NoiseMode,
-            BudsGamingMode: budsState.GamingMode,
-            BudsTouchLocked: budsState.Touch.Locked);
-
-        _tray.Update(menuState);
+            Devices: entries));
     }
 
     private void ScheduleTrim(TimeSpan delay, string reason)
@@ -627,7 +575,7 @@ public partial class App : Application
                                        System.ComponentModel.Win32Exception or System.Runtime.InteropServices.COMException)
         {
             MessageBox.Show(Loc.F("InstallFailed", ex.Message), "DeskHub", MessageBoxButton.OK, MessageBoxImage.Error);
-            if (_mouseService is null)
+            if (_devices is null)
             {
                 Shutdown();
             }
@@ -656,12 +604,9 @@ public partial class App : Application
     {
         _window?.Close();
         _osd?.Close();
-        _events?.Dispose();
         _tray?.Dispose();
         _tray = null;
-        _cmfService?.Dispose();
-        _budsService?.Dispose();
-        _mouseService?.Dispose();
+        _devices?.Dispose();
         Shutdown();
     }
 
@@ -670,11 +615,8 @@ public partial class App : Application
         _showWait?.Unregister(null);
         _exitWait?.Unregister(null);
         _exitEvent?.Dispose();
-        _events?.Dispose();
         _tray?.Dispose();
-        _cmfService?.Dispose();
-        _budsService?.Dispose();
-        _mouseService?.Dispose();
+        _devices?.Dispose();
         _showEvent?.Dispose();
         if (_instance is not null)
         {

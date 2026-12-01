@@ -2,6 +2,7 @@ using System.IO;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.Win32;
+using DeskHub.Core.Devices;
 using DeskHub.Core.Razer;
 
 namespace DeskHub.Services;
@@ -14,6 +15,21 @@ public enum TrayPinnedDevice
     GalaxyBuds2,
 }
 
+/// <summary>One user-added peripheral persisted in settings.json.</summary>
+internal sealed class SavedDevice
+{
+    public string Id { get; set; } = string.Empty;
+
+    [JsonConverter(typeof(JsonStringEnumConverter<DeviceKind>))]
+    public DeviceKind Kind { get; set; }
+
+    public string ModelId { get; set; } = string.Empty;
+    public string DisplayName { get; set; } = string.Empty;
+    public ulong BluetoothAddress { get; set; }
+    public ushort UsbPid { get; set; }
+    public string? CustomArtFile { get; set; }
+}
+
 /// <summary>Small per-user settings file in %LOCALAPPDATA%\DeskHub (auto-migrates legacy ViperControl settings).</summary>
 internal sealed class AppSettings
 {
@@ -21,12 +37,17 @@ internal sealed class AppSettings
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DeskHub");
     private static readonly string FilePath = Path.Combine(Folder, "settings.json");
 
+    public static string ArtFolder { get; } = Path.Combine(Folder, "art");
+
     private static readonly string LegacyFilePath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ViperControl", "settings.json");
 
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
 
-    /// <summary>The battery type last chosen here, used when the mouse can't report it.</summary>
+    /// <summary>The user's ordered list of added devices. Null triggers first-run auto-discovery / migration.</summary>
+    public List<SavedDevice>? Devices { get; set; }
+
+    /// <summary>The battery type last chosen here, used when a Razer mouse can't report it.</summary>
     public BatteryChemistry? Chemistry { get; set; }
 
     public bool NotifyOnLowBattery { get; set; } = true;
@@ -34,7 +55,7 @@ internal sealed class AppSettings
     /// <summary>Low-battery warning percentage for Bluetooth headphones and earbuds.</summary>
     public int AudioLowBatteryPercent { get; set; } = 20;
 
-    /// <summary>Show the new DPI on screen when the mouse's DPI button is pressed.</summary>
+    /// <summary>Show the new DPI on screen when a mouse's DPI button is pressed.</summary>
     public bool ShowDpiOsd { get; set; } = true;
 
     /// <summary>Show a brief OSD toast when ANC mode changes (via hotkey or on-device button/touch).</summary>
@@ -49,7 +70,10 @@ internal sealed class AppSettings
     /// <summary>Check GitHub Releases automatically for newer versions of DeskHub.</summary>
     public bool AutoCheckUpdates { get; set; } = true;
 
-    /// <summary>Optional device whose battery % is drawn directly on the tray icon instead of the DeskHub emblem.</summary>
+    /// <summary>ID of the device whose battery % is drawn directly on the tray icon (null/empty = DeskHub emblem).</summary>
+    public string? TrayPinnedDeviceId { get; set; }
+
+    /// <summary>Legacy v0.1–v0.3 tray pin setting, automatically migrated to <see cref="TrayPinnedDeviceId"/>.</summary>
     [JsonConverter(typeof(JsonStringEnumConverter<TrayPinnedDevice>))]
     public TrayPinnedDevice TrayPinnedDevice { get; set; } = TrayPinnedDevice.None;
 

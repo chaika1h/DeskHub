@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Windows.Interop;
+using DeskHub.Core.Devices;
 using DeskHub.Core.Nothing;
 using DeskHub.Core.Samsung;
 using DeskHub.Native;
@@ -7,14 +8,18 @@ using DeskHub.Services;
 
 namespace DeskHub.Tray;
 
-internal enum TrayPageTarget
-{
-    Home,
-    Viper,
-    CmfHeadphonePro,
-    GalaxyBuds2,
-    Settings,
-}
+/// <summary>One device's live summary &amp; quick controls rendered in the tray right-click menu.</summary>
+internal sealed record TrayDeviceEntry(
+    string DeviceId,
+    string DisplayName,
+    DeviceKind Kind,
+    string SummaryLine,
+    bool Connected,
+    NothingAncMode? NothingAnc = null,
+    bool NothingLowLatency = false,
+    BudsNoiseMode? BudsNoise = null,
+    bool BudsGamingMode = false,
+    bool BudsTouchLocked = false);
 
 /// <summary>Live snapshot passed to <see cref="TrayIcon"/> to render its tooltip and right-click menu.</summary>
 internal sealed record TrayMenuState(
@@ -23,20 +28,11 @@ internal sealed record TrayMenuState(
     int? PinnedPercent,
     bool PinnedLow,
     bool PinnedStale,
-    string ViperLine,
-    string CmfLine,
-    bool CmfConnected,
-    NothingAncMode? CmfAnc,
-    bool CmfLowLatency,
-    string BudsLine,
-    bool BudsConnected,
-    BudsNoiseMode? BudsNoise,
-    bool BudsGamingMode,
-    bool BudsTouchLocked);
+    IReadOnlyList<TrayDeviceEntry> Devices);
 
 /// <summary>
-/// A single combined notification-area icon for DeskHub with a native Windows 11 styled
-/// right-click menu (live batteries + quick audio toggles) and global ANC hotkey support.
+/// A single combined notification-area icon for DeskHub with a dynamic native Windows 11
+/// right-click menu (live batteries + per-device quick audio toggles) and global ANC hotkey support.
 /// </summary>
 internal sealed class TrayIcon : IDisposable
 {
@@ -57,31 +53,29 @@ internal sealed class TrayIcon : IDisposable
 
     private static readonly Guid ConsoleDisplayState = new("6FE69556-704A-47A0-8F24-C28D936FDA47");
 
-    // Menu command IDs
+    // Static menu command IDs
     private const int CmdOpenHome = 1;
-    private const int CmdOpenViper = 2;
-    private const int CmdOpenCmf = 3;
-    private const int CmdOpenBuds = 4;
-    private const int CmdRefresh = 5;
-    private const int CmdExit = 6;
+    private const int CmdAddDevice = 2;
+    private const int CmdRefresh = 3;
+    private const int CmdExit = 4;
 
-    // CMF quick controls
-    private const int CmdCmfAncOff = 100;
-    private const int CmdCmfAncTransparency = 101;
-    private const int CmdCmfAncHigh = 102;
-    private const int CmdCmfAncMid = 103;
-    private const int CmdCmfAncLow = 104;
-    private const int CmdCmfAncAdaptive = 105;
-    private const int CmdCmfLowLatency = 110;
-    private const int CmdCmfDisconnect = 111;
-
-    // Galaxy Buds 2 quick controls
-    private const int CmdBudsNoiseOff = 200;
-    private const int CmdBudsNoiseAnc = 201;
-    private const int CmdBudsNoiseAmbient = 202;
-    private const int CmdBudsGaming = 210;
-    private const int CmdBudsTouchLock = 211;
-    private const int CmdBudsDisconnect = 212;
+    // Dynamic per-device command ID blocks: Base + index * Stride + offset
+    private const int DeviceCmdBase = 1000;
+    private const int DeviceCmdStride = 20;
+    private const int OffOpen = 0;
+    private const int OffDisconnect = 1;
+    private const int OffNothingAncOff = 2;
+    private const int OffNothingAncTransparency = 3;
+    private const int OffNothingAncLow = 4;
+    private const int OffNothingAncMid = 5;
+    private const int OffNothingAncHigh = 6;
+    private const int OffNothingAncAdaptive = 7;
+    private const int OffNothingLowLatency = 8;
+    private const int OffBudsNoiseOff = 10;
+    private const int OffBudsNoiseAnc = 11;
+    private const int OffBudsNoiseAmbient = 12;
+    private const int OffBudsGaming = 13;
+    private const int OffBudsTouchLock = 14;
 
     private readonly HwndSource _window;
     private readonly int _taskbarCreated;
@@ -90,10 +84,7 @@ internal sealed class TrayIcon : IDisposable
     private bool _added;
     private bool _hotkeyRegistered;
     private int? _displayState;
-    private TrayMenuState _state = new(
-        "DeskHub", false, null, false, false,
-        "Viper V3 HyperSpeed", "CMF Headphone Pro", false, null, false,
-        "Galaxy Buds 2", false, null, false, false);
+    private TrayMenuState _state = new("DeskHub", false, null, false, false, []);
 
     public TrayIcon()
     {
@@ -115,18 +106,18 @@ internal sealed class TrayIcon : IDisposable
     public event EventHandler? DevicesChanged;
     public event EventHandler? AncHotkeyPressed;
 
-    public event EventHandler<TrayPageTarget>? OpenPageRequested;
+    public event EventHandler? OpenHomeRequested;
+    public event EventHandler? AddDeviceRequested;
+    public event EventHandler<string>? OpenDeviceRequested;
     public event EventHandler? RefreshRequested;
     public event EventHandler? ExitRequested;
 
-    public event EventHandler<NothingAncMode>? CmfAncSelected;
-    public event EventHandler<bool>? CmfLowLatencyToggled;
-    public event EventHandler? CmfDisconnectRequested;
-
-    public event EventHandler<BudsNoiseMode>? BudsNoiseSelected;
-    public event EventHandler<bool>? BudsGamingToggled;
-    public event EventHandler<bool>? BudsTouchLockToggled;
-    public event EventHandler? BudsDisconnectRequested;
+    public event EventHandler<(string DeviceId, NothingAncMode Mode)>? NothingAncSelected;
+    public event EventHandler<(string DeviceId, bool Enabled)>? NothingLowLatencyToggled;
+    public event EventHandler<(string DeviceId, BudsNoiseMode Mode)>? BudsNoiseSelected;
+    public event EventHandler<(string DeviceId, bool Enabled)>? BudsGamingToggled;
+    public event EventHandler<(string DeviceId, bool Locked)>? BudsTouchLockToggled;
+    public event EventHandler<string>? DeviceDisconnectRequested;
 
     public void SetAncHotkeyEnabled(bool enabled)
     {
@@ -152,6 +143,10 @@ internal sealed class TrayIcon : IDisposable
 
     public void ShowNotification(string title, string text)
     {
+        if (!_added)
+        {
+            return;
+        }
         var data = NewData();
         data.uFlags = NativeMethods.NIF_INFO;
         data.szInfoTitle = title.Length > 63 ? title[..63] : title;
@@ -207,7 +202,7 @@ internal sealed class TrayIcon : IDisposable
             {
                 case WM_LBUTTONUP:
                 case WM_LBUTTONDBLCLK:
-                    OpenPageRequested?.Invoke(this, TrayPageTarget.Home);
+                    OpenHomeRequested?.Invoke(this, EventArgs.Empty);
                     break;
                 case WM_RBUTTONUP:
                     ShowMenu();
@@ -258,51 +253,76 @@ internal sealed class TrayIcon : IDisposable
 
     private void ShowMenu()
     {
+        var snapshot = _state.Devices.ToList();
         var menu = NativeMethods.CreatePopupMenu();
         try
         {
-            // Live battery summary lines — clicking any device opens DeskHub directly to its page.
-            NativeMethods.AppendMenu(menu, NativeMethods.MF_STRING, CmdOpenViper, _state.ViperLine);
-            NativeMethods.AppendMenu(menu, NativeMethods.MF_STRING, CmdOpenCmf, _state.CmfLine);
-            NativeMethods.AppendMenu(menu, NativeMethods.MF_STRING, CmdOpenBuds, _state.BudsLine);
+            // 1. Live summary line for every added device in Home order.
+            if (snapshot.Count == 0)
+            {
+                NativeMethods.AppendMenu(menu, NativeMethods.MF_STRING | NativeMethods.MF_GRAYED, 0, Loc.T("NoDevicesTray"));
+            }
+            else
+            {
+                for (var i = 0; i < snapshot.Count; i++)
+                {
+                    var cmdOpen = (nuint)(DeviceCmdBase + i * DeviceCmdStride + OffOpen);
+                    NativeMethods.AppendMenu(menu, NativeMethods.MF_STRING, cmdOpen, snapshot[i].SummaryLine);
+                }
+            }
 
-            if (_state.CmfConnected || _state.BudsConnected)
+            // 2. Quick-control submenus for connected Bluetooth devices.
+            var hasSubmenus = snapshot.Any(d => d.Connected && d.Kind != DeviceKind.RazerMouse);
+            if (hasSubmenus)
             {
                 NativeMethods.AppendMenu(menu, NativeMethods.MF_SEPARATOR, 0, null);
-            }
+                for (var i = 0; i < snapshot.Count; i++)
+                {
+                    var dev = snapshot[i];
+                    if (!dev.Connected || dev.Kind == DeviceKind.RazerMouse)
+                    {
+                        continue;
+                    }
 
-            if (_state.CmfConnected)
-            {
-                var cmfSub = NativeMethods.CreatePopupMenu();
-                AddRadio(cmfSub, CmdCmfAncAdaptive, Loc.T("AncAdaptive"), _state.CmfAnc == NothingAncMode.Adaptive);
-                AddRadio(cmfSub, CmdCmfAncHigh, Loc.T("AncHigh"), _state.CmfAnc == NothingAncMode.High);
-                AddRadio(cmfSub, CmdCmfAncMid, Loc.T("AncMid"), _state.CmfAnc == NothingAncMode.Mid);
-                AddRadio(cmfSub, CmdCmfAncLow, Loc.T("AncLow"), _state.CmfAnc == NothingAncMode.Low);
-                AddRadio(cmfSub, CmdCmfAncTransparency, Loc.T("AncTransparency"), _state.CmfAnc == NothingAncMode.Transparency);
-                AddRadio(cmfSub, CmdCmfAncOff, Loc.T("AncOff"), _state.CmfAnc == NothingAncMode.Off);
-                NativeMethods.AppendMenu(cmfSub, NativeMethods.MF_SEPARATOR, 0, null);
-                AddCheck(cmfSub, CmdCmfLowLatency, Loc.T("LowLatency"), _state.CmfLowLatency);
-                NativeMethods.AppendMenu(cmfSub, NativeMethods.MF_SEPARATOR, 0, null);
-                NativeMethods.AppendMenu(cmfSub, NativeMethods.MF_STRING, CmdCmfDisconnect, Loc.T("Disconnect"));
-                NativeMethods.AppendMenu(menu, NativeMethods.MF_POPUP, (nuint)cmfSub, Loc.T("NavCmf"));
-            }
+                    var baseId = DeviceCmdBase + i * DeviceCmdStride;
+                    var sub = NativeMethods.CreatePopupMenu();
 
-            if (_state.BudsConnected)
-            {
-                var budsSub = NativeMethods.CreatePopupMenu();
-                AddRadio(budsSub, CmdBudsNoiseAnc, Loc.T("AncOn"), _state.BudsNoise == BudsNoiseMode.Anc);
-                AddRadio(budsSub, CmdBudsNoiseAmbient, Loc.T("AncAmbient"), _state.BudsNoise == BudsNoiseMode.Ambient);
-                AddRadio(budsSub, CmdBudsNoiseOff, Loc.T("AncOff"), _state.BudsNoise == BudsNoiseMode.Off);
-                NativeMethods.AppendMenu(budsSub, NativeMethods.MF_SEPARATOR, 0, null);
-                AddCheck(budsSub, CmdBudsGaming, Loc.T("GamingMode"), _state.BudsGamingMode);
-                AddCheck(budsSub, CmdBudsTouchLock, Loc.T("TouchpadLock"), _state.BudsTouchLocked);
-                NativeMethods.AppendMenu(budsSub, NativeMethods.MF_SEPARATOR, 0, null);
-                NativeMethods.AppendMenu(budsSub, NativeMethods.MF_STRING, CmdBudsDisconnect, Loc.T("Disconnect"));
-                NativeMethods.AppendMenu(menu, NativeMethods.MF_POPUP, (nuint)budsSub, Loc.T("NavBuds"));
+                    if (dev.Kind == DeviceKind.NothingAudio)
+                    {
+                        AddRadio(sub, (nuint)(baseId + OffNothingAncAdaptive), Loc.T("AncAdaptive"), dev.NothingAnc == NothingAncMode.Adaptive);
+                        AddRadio(sub, (nuint)(baseId + OffNothingAncHigh), Loc.T("AncHigh"), dev.NothingAnc == NothingAncMode.High);
+                        AddRadio(sub, (nuint)(baseId + OffNothingAncMid), Loc.T("AncMid"), dev.NothingAnc == NothingAncMode.Mid);
+                        AddRadio(sub, (nuint)(baseId + OffNothingAncLow), Loc.T("AncLow"), dev.NothingAnc == NothingAncMode.Low);
+                        AddRadio(sub, (nuint)(baseId + OffNothingAncTransparency), Loc.T("AncTransparency"), dev.NothingAnc == NothingAncMode.Transparency);
+                        AddRadio(sub, (nuint)(baseId + OffNothingAncOff), Loc.T("AncOff"), dev.NothingAnc == NothingAncMode.Off);
+                        NativeMethods.AppendMenu(sub, NativeMethods.MF_SEPARATOR, 0, null);
+                        AddCheck(sub, (nuint)(baseId + OffNothingLowLatency), Loc.T("LowLatency"), dev.NothingLowLatency);
+                        NativeMethods.AppendMenu(sub, NativeMethods.MF_SEPARATOR, 0, null);
+                        NativeMethods.AppendMenu(sub, NativeMethods.MF_STRING, (nuint)(baseId + OffDisconnect), Loc.T("Disconnect"));
+                    }
+                    else if (dev.Kind == DeviceKind.SamsungBuds)
+                    {
+                        AddRadio(sub, (nuint)(baseId + OffBudsNoiseAnc), Loc.T("AncOn"), dev.BudsNoise == BudsNoiseMode.Anc);
+                        AddRadio(sub, (nuint)(baseId + OffBudsNoiseAmbient), Loc.T("AncAmbient"), dev.BudsNoise == BudsNoiseMode.Ambient);
+                        AddRadio(sub, (nuint)(baseId + OffBudsNoiseOff), Loc.T("AncOff"), dev.BudsNoise == BudsNoiseMode.Off);
+                        NativeMethods.AppendMenu(sub, NativeMethods.MF_SEPARATOR, 0, null);
+                        AddCheck(sub, (nuint)(baseId + OffBudsGaming), Loc.T("GamingMode"), dev.BudsGamingMode);
+                        AddCheck(sub, (nuint)(baseId + OffBudsTouchLock), Loc.T("TouchpadLock"), dev.BudsTouchLocked);
+                        NativeMethods.AppendMenu(sub, NativeMethods.MF_SEPARATOR, 0, null);
+                        NativeMethods.AppendMenu(sub, NativeMethods.MF_STRING, (nuint)(baseId + OffDisconnect), Loc.T("Disconnect"));
+                    }
+                    else
+                    {
+                        NativeMethods.AppendMenu(sub, NativeMethods.MF_STRING, (nuint)(baseId + OffDisconnect), Loc.T("Disconnect"));
+                    }
+
+                    NativeMethods.AppendMenu(menu, NativeMethods.MF_POPUP, (nuint)sub, dev.DisplayName);
+                }
             }
 
             NativeMethods.AppendMenu(menu, NativeMethods.MF_SEPARATOR, 0, null);
             NativeMethods.AppendMenu(menu, NativeMethods.MF_STRING, CmdOpenHome, Loc.T("TrayOpen"));
+            NativeMethods.AppendMenu(menu, NativeMethods.MF_STRING, CmdAddDevice, Loc.T("AddDevice"));
             NativeMethods.AppendMenu(menu, NativeMethods.MF_STRING, CmdRefresh, Loc.T("TrayCheck"));
             NativeMethods.AppendMenu(menu, NativeMethods.MF_SEPARATOR, 0, null);
             NativeMethods.AppendMenu(menu, NativeMethods.MF_STRING, CmdExit, Loc.T("TrayExit"));
@@ -316,7 +336,7 @@ internal sealed class TrayIcon : IDisposable
                 point.X, point.Y, _window.Handle, IntPtr.Zero);
             NativeMethods.PostMessage(_window.Handle, WM_NULL, IntPtr.Zero, IntPtr.Zero);
 
-            DispatchCommand(command);
+            DispatchCommand(command, snapshot);
         }
         finally
         {
@@ -324,32 +344,50 @@ internal sealed class TrayIcon : IDisposable
         }
     }
 
-    private void DispatchCommand(int command)
+    private void DispatchCommand(int command, List<TrayDeviceEntry> snapshot)
     {
+        if (command <= 0)
+        {
+            return;
+        }
+
         switch (command)
         {
-            case CmdOpenHome: OpenPageRequested?.Invoke(this, TrayPageTarget.Home); break;
-            case CmdOpenViper: OpenPageRequested?.Invoke(this, TrayPageTarget.Viper); break;
-            case CmdOpenCmf: OpenPageRequested?.Invoke(this, TrayPageTarget.CmfHeadphonePro); break;
-            case CmdOpenBuds: OpenPageRequested?.Invoke(this, TrayPageTarget.GalaxyBuds2); break;
-            case CmdRefresh: RefreshRequested?.Invoke(this, EventArgs.Empty); break;
-            case CmdExit: ExitRequested?.Invoke(this, EventArgs.Empty); break;
+            case CmdOpenHome: OpenHomeRequested?.Invoke(this, EventArgs.Empty); return;
+            case CmdAddDevice: AddDeviceRequested?.Invoke(this, EventArgs.Empty); return;
+            case CmdRefresh: RefreshRequested?.Invoke(this, EventArgs.Empty); return;
+            case CmdExit: ExitRequested?.Invoke(this, EventArgs.Empty); return;
+        }
 
-            case CmdCmfAncOff: CmfAncSelected?.Invoke(this, NothingAncMode.Off); break;
-            case CmdCmfAncTransparency: CmfAncSelected?.Invoke(this, NothingAncMode.Transparency); break;
-            case CmdCmfAncHigh: CmfAncSelected?.Invoke(this, NothingAncMode.High); break;
-            case CmdCmfAncMid: CmfAncSelected?.Invoke(this, NothingAncMode.Mid); break;
-            case CmdCmfAncLow: CmfAncSelected?.Invoke(this, NothingAncMode.Low); break;
-            case CmdCmfAncAdaptive: CmfAncSelected?.Invoke(this, NothingAncMode.Adaptive); break;
-            case CmdCmfLowLatency: CmfLowLatencyToggled?.Invoke(this, !_state.CmfLowLatency); break;
-            case CmdCmfDisconnect: CmfDisconnectRequested?.Invoke(this, EventArgs.Empty); break;
+        if (command < DeviceCmdBase)
+        {
+            return;
+        }
 
-            case CmdBudsNoiseOff: BudsNoiseSelected?.Invoke(this, BudsNoiseMode.Off); break;
-            case CmdBudsNoiseAnc: BudsNoiseSelected?.Invoke(this, BudsNoiseMode.Anc); break;
-            case CmdBudsNoiseAmbient: BudsNoiseSelected?.Invoke(this, BudsNoiseMode.Ambient); break;
-            case CmdBudsGaming: BudsGamingToggled?.Invoke(this, !_state.BudsGamingMode); break;
-            case CmdBudsTouchLock: BudsTouchLockToggled?.Invoke(this, !_state.BudsTouchLocked); break;
-            case CmdBudsDisconnect: BudsDisconnectRequested?.Invoke(this, EventArgs.Empty); break;
+        var idx = (command - DeviceCmdBase) / DeviceCmdStride;
+        var offset = (command - DeviceCmdBase) % DeviceCmdStride;
+        if (idx < 0 || idx >= snapshot.Count)
+        {
+            return;
+        }
+
+        var dev = snapshot[idx];
+        switch (offset)
+        {
+            case OffOpen: OpenDeviceRequested?.Invoke(this, dev.DeviceId); break;
+            case OffDisconnect: DeviceDisconnectRequested?.Invoke(this, dev.DeviceId); break;
+            case OffNothingAncOff: NothingAncSelected?.Invoke(this, (dev.DeviceId, NothingAncMode.Off)); break;
+            case OffNothingAncTransparency: NothingAncSelected?.Invoke(this, (dev.DeviceId, NothingAncMode.Transparency)); break;
+            case OffNothingAncLow: NothingAncSelected?.Invoke(this, (dev.DeviceId, NothingAncMode.Low)); break;
+            case OffNothingAncMid: NothingAncSelected?.Invoke(this, (dev.DeviceId, NothingAncMode.Mid)); break;
+            case OffNothingAncHigh: NothingAncSelected?.Invoke(this, (dev.DeviceId, NothingAncMode.High)); break;
+            case OffNothingAncAdaptive: NothingAncSelected?.Invoke(this, (dev.DeviceId, NothingAncMode.Adaptive)); break;
+            case OffNothingLowLatency: NothingLowLatencyToggled?.Invoke(this, (dev.DeviceId, !dev.NothingLowLatency)); break;
+            case OffBudsNoiseOff: BudsNoiseSelected?.Invoke(this, (dev.DeviceId, BudsNoiseMode.Off)); break;
+            case OffBudsNoiseAnc: BudsNoiseSelected?.Invoke(this, (dev.DeviceId, BudsNoiseMode.Anc)); break;
+            case OffBudsNoiseAmbient: BudsNoiseSelected?.Invoke(this, (dev.DeviceId, BudsNoiseMode.Ambient)); break;
+            case OffBudsGaming: BudsGamingToggled?.Invoke(this, (dev.DeviceId, !dev.BudsGamingMode)); break;
+            case OffBudsTouchLock: BudsTouchLockToggled?.Invoke(this, (dev.DeviceId, !dev.BudsTouchLocked)); break;
         }
     }
 
