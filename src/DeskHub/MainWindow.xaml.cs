@@ -157,15 +157,7 @@ public partial class MainWindow : Window
         var maximized = WindowState == WindowState.Maximized;
         // Under WindowChrome, maximized windows slightly overhang the monitor edge by ~7px.
         RootGrid.Margin = maximized ? new Thickness(7) : new Thickness(0);
-        MaxRestoreGlyph.Text = maximized ? "\uE923" : "\uE922";
     }
-
-    private void Minimize_Click(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
-
-    private void MaximizeRestore_Click(object sender, RoutedEventArgs e) =>
-        WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
-
-    private void Close_Click(object sender, RoutedEventArgs e) => Close();
 
     // ---- navigation & Fluent motion ------------------------------------------
 

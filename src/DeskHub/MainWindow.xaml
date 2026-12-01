@@ -13,7 +13,7 @@
                       CornerRadius="8"
                       GlassFrameThickness="-1"
                       ResizeBorderThickness="6"
-                      UseAeroCaptionButtons="False" />
+                      UseAeroCaptionButtons="True" />
     </WindowChrome.WindowChrome>
 
     <Window.Resources>
@@ -28,12 +28,12 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <!-- WinUI 3 Integrated Mica Title Bar -->
+        <!-- WinUI 3 Integrated Mica Title Bar (native Windows 11 caption buttons + Snap Layouts on the right) -->
         <Grid Grid.Row="0">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="140" />
             </Grid.ColumnDefinitions>
 
             <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="4,0,0,0">
@@ -45,19 +45,6 @@
                        Margin="10,0,10,0" VerticalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality" />
                 <TextBlock x:Name="TitleCaption" Text="DeskHub" FontSize="12" FontWeight="Normal"
                            VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
-            </StackPanel>
-
-            <!-- WinUI 3 Caption Buttons -->
-            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Top">
-                <Button Style="{StaticResource CaptionButton}" Click="Minimize_Click" ToolTip="Minimize">
-                    <TextBlock Text="&#xE921;" FontFamily="{StaticResource IconFont}" FontSize="10" />
-                </Button>
-                <Button Style="{StaticResource CaptionButton}" Click="MaximizeRestore_Click" ToolTip="Maximize">
-                    <TextBlock x:Name="MaxRestoreGlyph" Text="&#xE922;" FontFamily="{StaticResource IconFont}" FontSize="10" />
-                </Button>
-                <Button Style="{StaticResource CloseCaptionButton}" Click="Close_Click" ToolTip="Close">
-                    <TextBlock Text="&#xE8BB;" FontFamily="{StaticResource IconFont}" FontSize="10" />
-                </Button>
             </StackPanel>
         </Grid>
 
