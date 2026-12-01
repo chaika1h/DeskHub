@@ -37,23 +37,16 @@ jobs:
           echo "tag=$tag" >> $env:GITHUB_OUTPUT
           echo "version=$clean" >> $env:GITHUB_OUTPUT
 
-      - name: Publish DeskHub (framework-dependent)
-        run: dotnet publish src/DeskHub -c Release -p:SelfContained=false -p:Version=${{ steps.ver.outputs.version }} -o dist/small
+      - name: Publish DeskHub
+        run: dotnet publish src/DeskHub -c Release -p:SelfContained=false -p:Version=${{ steps.ver.outputs.version }} -o dist
 
-      - name: Publish DeskHub (standalone)
-        run: dotnet publish src/DeskHub -c Release --self-contained true -p:EnableCompressionInSingleFile=true -p:Version=${{ steps.ver.outputs.version }} -o dist/standalone
-
-      - name: Stage release assets & checksums
+      - name: Stage release asset & checksum
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path dist/release | Out-Null
-          Copy-Item dist/small/DeskHub.exe dist/release/DeskHub-win-x64.exe
-          Copy-Item dist/standalone/DeskHub.exe dist/release/DeskHub-standalone-win-x64.exe
-          $hashes = Get-ChildItem dist/release/*.exe | ForEach-Object {
-            $h = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
-            "$h  $($_.Name)"
-          }
-          $hashes | Out-File -Encoding utf8NoBOM dist/release/SHA256SUMS.txt
+          Copy-Item dist/DeskHub.exe dist/release/DeskHub-win-x64.exe
+          $h = (Get-FileHash dist/release/DeskHub-win-x64.exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$h  DeskHub-win-x64.exe" | Out-File -Encoding utf8NoBOM dist/release/SHA256SUMS.txt
 
       - name: Create GitHub Release
         shell: pwsh
@@ -63,7 +56,6 @@ jobs:
           $tag = "${{ steps.ver.outputs.tag }}"
           gh release create $tag `
             dist/release/DeskHub-win-x64.exe `
-            dist/release/DeskHub-standalone-win-x64.exe `
             dist/release/SHA256SUMS.txt `
             --title "DeskHub $tag" `
             --generate-notes

@@ -24,8 +24,7 @@ internal static class UpdateService
     public const string RepoOwner = "chaika1h";
     public const string RepoName = "deskhub";
     private const string LatestReleaseApi = $"https://api.github.com/repos/{RepoOwner}/{RepoName}/releases/latest";
-    private const string SmallAssetName = "DeskHub-win-x64.exe";
-    private const string StandaloneAssetName = "DeskHub-standalone-win-x64.exe";
+    private const string PreferredAssetName = "DeskHub-win-x64.exe";
 
     private static readonly HttpClient Http = CreateClient();
 
@@ -39,23 +38,6 @@ internal static class UpdateService
     }
 
     public static string CurrentVersionString => $"{CurrentVersion.Major}.{CurrentVersion.Minor}.{CurrentVersion.Build}";
-
-    /// <summary>Heuristic: standalone single-file exe is ~60+ MB; framework-dependent exe is under 2 MB.</summary>
-    public static bool IsStandaloneBuild
-    {
-        get
-        {
-            try
-            {
-                var path = Environment.ProcessPath;
-                return !string.IsNullOrEmpty(path) && new FileInfo(path).Length > 15 * 1024 * 1024;
-            }
-            catch (IOException)
-            {
-                return false;
-            }
-        }
-    }
 
     /// <summary>
     /// Queries GitHub Releases for a newer version than <see cref="CurrentVersion"/>.
@@ -90,7 +72,6 @@ internal static class UpdateService
             ? urlEl.GetString() ?? $"https://github.com/{RepoOwner}/{RepoName}/releases/latest"
             : $"https://github.com/{RepoOwner}/{RepoName}/releases/latest";
 
-        var preferredAsset = IsStandaloneBuild ? StandaloneAssetName : SmallAssetName;
         string? assetUrl = null;
         string? assetName = null;
 
@@ -104,7 +85,7 @@ internal static class UpdateService
                 {
                     continue;
                 }
-                if (string.Equals(name, preferredAsset, StringComparison.OrdinalIgnoreCase))
+                if (string.Equals(name, PreferredAssetName, StringComparison.OrdinalIgnoreCase))
                 {
                     assetName = name;
                     assetUrl = dl;

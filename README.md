@@ -33,7 +33,7 @@ A lightweight Windows 11 Fluent control hub for your PC peripherals—built to r
 
 ## Running & installing
 
-Download `DeskHub-win-x64.exe` (small, requires .NET 10 Desktop Runtime) or `DeskHub-standalone-win-x64.exe` (self-contained) from [Releases](https://github.com/chaika1h/deskhub/releases/latest).
+Download `DeskHub-win-x64.exe` (requires the .NET 10 Desktop Runtime) from [Releases](https://github.com/chaika1h/DeskHub/releases/latest).
 
 Pair your CMF Headphone Pro and/or Galaxy Buds 2 in Windows Bluetooth Settings as usual. Close Razer Synapse before using the Viper V3 HyperSpeed controls.
 
@@ -47,8 +47,7 @@ Requires the **.NET 10 SDK**:
 
 ```bash
 dotnet test tests/DeskHub.Tests
-dotnet publish src/DeskHub -c Release -p:SelfContained=false -o dist/small
-dotnet publish src/DeskHub -c Release --self-contained true -p:EnableCompressionInSingleFile=true -o dist/standalone
+dotnet publish src/DeskHub -c Release -p:SelfContained=false -o dist
 ```
 
 Project layout:

@@ -21,16 +21,11 @@ jobs:
       - name: Run protocol tests
         run: dotnet test tests/DeskHub.Tests -c Release
 
-      - name: Publish DeskHub (framework-dependent)
-        run: dotnet publish src/DeskHub -c Release -p:SelfContained=false -o dist/small
-
-      - name: Publish DeskHub (standalone)
-        run: dotnet publish src/DeskHub -c Release --self-contained true -p:EnableCompressionInSingleFile=true -o dist/standalone
+      - name: Publish DeskHub
+        run: dotnet publish src/DeskHub -c Release -p:SelfContained=false -o dist
 
       - name: Upload DeskHub.exe artifact
         uses: actions/upload-artifact@v4
         with:
           name: DeskHub-win-x64
-          path: |
-            dist/small/DeskHub.exe
-            dist/standalone/DeskHub.exe
+          path: dist/DeskHub.exe
