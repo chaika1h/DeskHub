@@ -1,60 +1,59 @@
-# Viper Control
+# DeskHub
 
-A small Windows 11 app for the **Razer Viper V3 HyperSpeed** (USB `1532:00B8`). It shows the battery level in the notification area and lets you change the mouse's settings. It doesn't need Razer Synapse.
+A lightweight Windows 11 Fluent control hub for your PC peripherals—built to replace bloated vendor suites with a single low-memory tray app. Zero third-party packages, zero admin rights, zero internet calls.
 
-- **Battery:** the percentage is drawn as the tray icon itself, with a level bar. You get a Windows notification when it reaches the warning level.
-- **DPI stages:** 1–5 stages, 100–30000 DPI in steps of 50, and which stage is active. Type `800 x 1600` for separate X and Y values.
-- **Polling rate:** 125, 500 or 1000 Hz.
-- **Sleep timer:** 1–15 minutes.
-- **Low-battery warning level:** 5–50%.
-- **Battery type:** alkaline, rechargeable NiMH or lithium, so the percentage matches the AA cell you use.
-- **Start with Windows:** starts minimised to the tray.
-- **Theme:** use the system setting (followed live, including PowerToys Light Switch), or always light or always dark.
-- **Language:** English or Turkish, following the Windows display language by default.
-- **DPI on screen:** when you press the DPI button, the new DPI and stage appear briefly above the taskbar. The pop-up never takes focus. The app listens on the receiver's event channel and reads the DPI once per event. It doesn't poll, so it costs no extra battery. If the pop-up doesn't appear, the first reports the receiver sent are in `%LOCALAPPDATA%\ViperControl\events.log`.
+## Supported devices
 
-Settings are stored in the mouse itself, so they still apply when the app isn't running.
+- **Razer Viper V3 HyperSpeed** *(USB HID `1532:00B8`)*
+  - Live battery percentage & low-battery alerts, battery chemistry calibration (Alkaline / NiMH / Lithium)
+  - 1–5 DPI stages (100–30,000 DPI, independent X × Y support) & active stage selection
+  - Polling rate (125 / 500 / 1000 Hz) & sleep timer (1–15 min)
+  - Focus-free Fluent DPI OSD popup when pressing the mouse DPI button
+- **CMF Headphone Pro** *(Model `B175`, Bluetooth RFCOMM Nothing NT Link)*
+  - Live headphone battery & charging state
+  - Noise Control: Off, Transparency, and ANC (Low, Mid, High, Adaptive)
+  - Equalizer presets (Pop, Rock, Electronic, Enhance vocals, Classical, Custom) + live 3-band Custom EQ (Bass / Mid / Treble, −6 to +6 dB)
+  - Spatial Audio (Off / Concert / Cinema), Personal Sound toggle, Low Latency mode
+  - Quick Disconnect from Windows Bluetooth
+- **Samsung Galaxy Buds 2** *(SM-R177, Bluetooth RFCOMM Samsung SPP)*
+  - Live Left / Right / Case battery levels, charging state & wear detection
+  - Noise Control (Off / Noise Cancelling / Ambient Sound) & Ambient Sound volume (Low / Medium / High)
+  - Equalizer presets (Normal, Bass boost, Soft, Dynamic, Clear, Treble boost)
+  - Gaming Mode (low latency), Touchpad Lock, Seamless Earbud Connection, Find My Earbuds beep
+  - Quick Disconnect from Windows Bluetooth
 
-## Running it
+## Daily workflow features
 
-Close Razer Synapse first, and uninstall it if you're replacing it. Two programs talking to the receiver at once causes errors.
+- **Single combined tray icon:** Clean DeskHub emblem with a red alert dot when any connected device hits low battery (or pin one device's live `%` directly on the icon in Settings).
+- **Rich right-click tray menu:** Live battery levels for all devices (click any device to jump straight to its controls) plus quick submenus for ANC mode, Low Latency, Touchpad Lock, and Quick Disconnect.
+- **Home overview:** Slim Windows 11 left icon rail + clickable Home device cards with theme-aware vector artwork and live battery bars.
+- **Fluent OSD toasts:** Non-intrusive Windows 11 Mica/Acrylic popups above the taskbar for mouse DPI switches, headset connections, and ANC mode changes—whether triggered via the global shortcut (`Ctrl+Alt+A`) or directly from your headset's physical/touch controls.
+- **Theme & Language:** Follows Windows Light/Dark mode live, with full **English** and **Turkish** UI support.
 
+## Running & installing
 
-Run `ViperControl.exe` from wherever you downloaded or built it. If you downloaded it, SmartScreen may warn you because the exe isn't code-signed: choose **More info → Run anyway**, or unblock the zip first (Properties → Unblock).
+Pair your CMF Headphone Pro and/or Galaxy Buds 2 in Windows Bluetooth Settings as usual. Close Razer Synapse before using the Viper V3 HyperSpeed controls.
 
-### Installing
+Run `DeskHub.exe`. In **Settings → Install on this PC**, DeskHub copies itself to `%LOCALAPPDATA%\Programs\DeskHub`, creates a Start Menu shortcut, adds a **Settings → Apps** uninstall entry, and automatically migrates any previous `ViperControl` settings.
 
-In the window, under **App**, choose **Install**. The app copies itself to `%LOCALAPPDATA%\Programs\ViperControl`, adds a **Viper Control** shortcut to the Start menu (so Windows search finds it), and adds an entry to **Settings → Apps**. Then it restarts from the installed copy, and you can delete the downloaded file. No administrator rights are needed.
-
-- **Updating:** run a newer `ViperControl.exe`. If the installed copy is running, it asks whether to update it; otherwise use **Update** under **App**.
-- **Uninstalling:** **Settings → Apps → Viper Control → Uninstall**. This closes the app if it's running and removes the app, its shortcut, its start-with-Windows entry and its settings.
-
-### Using it
-
-- Closing the window leaves the tray icon running. To quit, right-click the tray icon and choose **Exit**.
-- Left-click the tray icon to open the window.
-- If the icon is hidden, drag it from the taskbar overflow (^) onto the taskbar.
-- While the mouse is asleep, the tray shows its last battery reading dimmed. The mouse outline appears only when the receiver isn't found or nothing has been read yet. Connection drops and recoveries are recorded in `%LOCALAPPDATA%\ViperControl\device.log`.
-
-The app doesn't need administrator rights and never connects to the internet. It stores settings and logs in `%LOCALAPPDATA%\ViperControl`. Installing adds the files and entries described above, and turning on start-with-Windows adds one entry under the current user's `Run` registry key.
-
+Settings and diagnostic logs (`device.log`, `events.log`, `memory.log`) are stored in `%LOCALAPPDATA%\DeskHub`.
 
 ## Building from source
 
-You need the .NET 10 SDK. It builds on Windows, or on Linux/macOS using `EnableWindowsTargeting`, which the project already sets.
+Requires the **.NET 10 SDK**:
 
 ```bash
-dotnet test tests/ViperControl.Tests
-dotnet publish src/ViperControl -c Release -p:SelfContained=false -o dist/small
-dotnet publish src/ViperControl -c Release --self-contained true -p:EnableCompressionInSingleFile=true -o dist/standalone
+dotnet test tests/DeskHub.Tests
+dotnet publish src/DeskHub -c Release -p:SelfContained=false -o dist/small
+dotnet publish src/DeskHub -c Release --self-contained true -p:EnableCompressionInSingleFile=true -o dist/standalone
 ```
 
 Project layout:
 
-- `src/ViperControl.Core`: the protocol, with no Windows dependencies. It handles packet layout, the checksum, retries, and verified writes.
-- `src/ViperControl`: the WPF app with the Windows 11 Fluent theme, plus HID access, the tray icon and settings.
-- `tests/ViperControl.Tests`: the simulated mouse and protocol tests.
+- `src/DeskHub.Core`: Platform-agnostic device protocols (`Razer`, `Nothing`, `Samsung`) with zero dependencies.
+- `src/DeskHub`: Windows 11 Fluent WPF app, Win32 HID & Winsock2 Bluetooth RFCOMM transports, tray icon, OSD, and settings.
+- `tests/DeskHub.Tests`: Unit tests and golden-frame protocol verification for all three devices.
 
-## License
+## License & credits
 
-AGPL-3.0, matching OpenSynapse, whose device documentation this is based on. Not affiliated with or endorsed by Razer.
+AGPL-3.0. Not affiliated with or endorsed by Razer, Nothing/CMF, or Samsung. Protocol documentation references [OpenSynapse](https://github.com/A1mAssist/OpenSynapse), [ear-web](https://github.com/radiance-project/ear-web) / [nothingctl](https://github.com/FormalSnake/nothingctl), and [GalaxyBudsClient](https://github.com/timschneeb/GalaxyBudsClient).

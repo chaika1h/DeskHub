@@ -1,0 +1,33 @@
+<Window x:Class="DeskHub.OsdWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="DeskHub OSD"
+        Width="180" Height="50"
+        WindowStyle="None" ResizeMode="NoResize" ShowInTaskbar="False" Topmost="True"
+        ShowActivated="False" Focusable="False" WindowStartupLocation="Manual"
+        Background="Transparent"
+        TextOptions.TextFormattingMode="Ideal" TextOptions.TextRenderingMode="ClearType">
+    <!-- Same window setup as MicaWPF's MicaWindow (used by FluentFlyout): a borderless
+         window whose whole area is glass, so Windows draws real Mica, rounded corners,
+         the border and the shadow. -->
+    <WindowChrome.WindowChrome>
+        <WindowChrome CaptionHeight="0" CornerRadius="8" GlassFrameThickness="-1"
+                      ResizeBorderThickness="0" UseAeroCaptionButtons="False" />
+    </WindowChrome.WindowChrome>
+
+    <Grid>
+        <!-- Only shown where Mica isn't available (Windows 10, early Windows 11). -->
+        <Border x:Name="Fallback" Visibility="Collapsed" CornerRadius="8" BorderThickness="1"
+                Background="{DynamicResource SolidBackgroundFillColorBaseBrush}"
+                BorderBrush="{DynamicResource SurfaceStrokeColorDefaultBrush}" />
+
+        <Grid Margin="16,6,14,10">
+            <TextBlock x:Name="GlyphText" Text="&#xE962;" FontFamily="{StaticResource IconFont}" FontSize="20"
+                       HorizontalAlignment="Left" VerticalAlignment="Center" Margin="0,0,0,-2" />
+            <TextBlock x:Name="ValueText" Text="800 DPI" FontSize="14" FontWeight="Medium"
+                       HorizontalAlignment="Center" VerticalAlignment="Center" Margin="24,0,0,2" />
+        </Grid>
+        <Rectangle x:Name="Bar" Width="60" Height="3" RadiusX="2" RadiusY="2" Margin="0,0,0,7"
+                   HorizontalAlignment="Center" VerticalAlignment="Bottom" />
+    </Grid>
+</Window>

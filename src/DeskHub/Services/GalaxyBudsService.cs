@@ -1,0 +1,541 @@
+using System.IO;
+using System.Windows.Threading;
+using DeskHub.Core.Samsung;
+using DeskHub.Native;
+
+namespace DeskHub.Services;
+
+/// <summary>
+/// Manages the Bluetooth SPP RFCOMM connection to paired Samsung Galaxy Buds 2 (SM-R177).
+/// Holds a passive reader thread while connected so battery, wearing state, and touch-and-hold
+/// ANC switches stream in live with zero polling.
+/// </summary>
+internal sealed class GalaxyBudsService : IDisposable
+{
+    private static readonly TimeSpan DiscoveryInterval = TimeSpan.FromSeconds(4);
+
+    private readonly AppSettings _settings;
+    private readonly Dispatcher _dispatcher = Dispatcher.CurrentDispatcher;
+    private readonly DispatcherTimer _discoveryTimer;
+    private readonly BudsFrameDecoder _decoder = new();
+    private readonly object _connGate = new();
+
+    private RfcommConnection? _connection;
+    private CancellationTokenSource? _sessionCts;
+    private ulong _address;
+    private string _deviceName = "Galaxy Buds 2";
+    private bool _paired;
+    private bool _connected;
+    private bool _connecting;
+    private bool _connectNotified;
+    private bool _lowLeftNotified;
+    private bool _lowRightNotified;
+    private bool _disposed;
+    private DateTime _lastLocalAncWriteUtc = DateTime.MinValue;
+    private BudsState _state = new();
+
+    public GalaxyBudsService(AppSettings settings)
+    {
+        _settings = settings;
+        _discoveryTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = DiscoveryInterval };
+        _discoveryTimer.Tick += (_, _) => ProbeAsync();
+    }
+
+    public string DeviceName => _deviceName;
+    public bool IsPaired => _paired;
+    public bool Connected => _connected;
+    public bool Connecting => _connecting;
+    public BudsState State => _state;
+
+    public string StatusText => _connected
+        ? Loc.T("Connected")
+        : _connecting
+            ? Loc.T("Connecting")
+            : _paired
+                ? Loc.T("Disconnected")
+                : Loc.T("NotPaired");
+
+    public event EventHandler? Changed;
+    public event EventHandler<BudsNoiseMode>? NoiseModeChangedByDevice;
+    public event EventHandler<BudsState>? BudsConnected;
+    public event EventHandler<(string Side, int Percent)>? LowBattery;
+
+    public void Start()
+    {
+        _discoveryTimer.Start();
+        ProbeAsync();
+    }
+
+    public void OnDevicesChanged() => ProbeAsync();
+
+    public void OnResumed()
+    {
+        DeviceLog.Write("Galaxy Buds 2: PC resumed, resetting RFCOMM link");
+        CloseConnection();
+        ProbeAsync();
+    }
+
+    public Task RefreshAsync()
+    {
+        if (!_connected)
+        {
+            ProbeAsync();
+        }
+        return Task.CompletedTask;
+    }
+
+    private void ProbeAsync()
+    {
+        if (_disposed || _connected || _connecting)
+        {
+            return;
+        }
+
+        Task.Run(() =>
+        {
+            try
+            {
+                var paired = BluetoothRfcomm.EnumeratePairedDevices();
+                var match = FindGalaxyBuds2(paired);
+                if (match is null)
+                {
+                    UpdateDiscoveryState(paired: false, name: "Galaxy Buds 2", address: 0);
+                    return;
+                }
+
+                UpdateDiscoveryState(paired: true, name: string.IsNullOrWhiteSpace(match.Name) ? "Galaxy Buds 2" : match.Name, address: match.Address);
+                if (match.Connected)
+                {
+                    ConnectAndListen(match.Address, match.Name);
+                }
+            }
+            catch (Exception ex)
+            {
+                DeviceLog.Write($"Galaxy Buds 2 discovery error: {ex.Message}");
+            }
+        });
+    }
+
+    private static PairedBluetoothDevice? FindGalaxyBuds2(List<PairedBluetoothDevice> devices)
+    {
+        var sppNew = devices
+            .Where(d => d.Services.Contains(BudsConstants.SppNewUuid))
+            .ToList();
+
+        // 1. Exact hardware model id in vendor UUID (survives custom device renames).
+        var byId = sppNew.FirstOrDefault(d =>
+            d.Services.Select(BudsProtocol.TryExtractDeviceId)
+                      .Any(id => id is { } v && BudsConstants.Buds2DeviceIds.Contains(v)));
+        if (byId is not null)
+        {
+            return byId;
+        }
+
+        // 2. Name match (avoiding Buds2 Pro if both are paired).
+        return sppNew.FirstOrDefault(d =>
+                   (d.Name.Contains("Buds2", StringComparison.OrdinalIgnoreCase) ||
+                    d.Name.Contains("Buds 2", StringComparison.OrdinalIgnoreCase)) &&
+                   !d.Name.Contains("Pro", StringComparison.OrdinalIgnoreCase))
+            ?? sppNew.FirstOrDefault(d => d.Name.Contains("Galaxy Buds", StringComparison.OrdinalIgnoreCase))
+            ?? (sppNew.Count == 1 ? sppNew[0] : null);
+    }
+
+    private void UpdateDiscoveryState(bool paired, string name, ulong address)
+    {
+        if (_paired == paired && _deviceName == name && _address == address)
+        {
+            return;
+        }
+        _dispatcher.BeginInvoke(() =>
+        {
+            _paired = paired;
+            _deviceName = name;
+            _address = address;
+            Changed?.Invoke(this, EventArgs.Empty);
+        });
+    }
+
+    private void ConnectAndListen(ulong address, string name)
+    {
+        lock (_connGate)
+        {
+            if (_disposed || _connected || _connecting)
+            {
+                return;
+            }
+            _connecting = true;
+        }
+
+        _dispatcher.BeginInvoke(() => Changed?.Invoke(this, EventArgs.Empty));
+
+        RfcommConnection? conn = null;
+        try
+        {
+            DeviceLog.Write($"Galaxy Buds 2: connecting RFCOMM to {name} ({BluetoothRfcomm.FormatAddress(address)})");
+            conn = BluetoothRfcomm.Connect(address, BudsConstants.SppNewUuid);
+
+            lock (_connGate)
+            {
+                if (_disposed)
+                {
+                    conn.Dispose();
+                    return;
+                }
+                _connection = conn;
+                _sessionCts = new CancellationTokenSource();
+                _decoder.Reset();
+                _connected = true;
+                _connecting = false;
+                _connectNotified = false;
+            }
+
+            DeviceLog.Write("Galaxy Buds 2: RFCOMM connected");
+            _dispatcher.BeginInvoke(() => Changed?.Invoke(this, EventArgs.Empty));
+
+            var token = _sessionCts!.Token;
+            var reader = new Thread(() => ReadLoop(conn, token))
+            {
+                IsBackground = true,
+                Name = "DeskHub.BudsReader",
+            };
+            reader.Start();
+        }
+        catch (Exception ex)
+        {
+            conn?.Dispose();
+            DeviceLog.Write($"Galaxy Buds 2: connect failed ({ex.Message})");
+            lock (_connGate)
+            {
+                _connecting = false;
+                _connected = false;
+                _connection = null;
+            }
+            _dispatcher.BeginInvoke(() => Changed?.Invoke(this, EventArgs.Empty));
+        }
+    }
+
+    private void ReadLoop(RfcommConnection conn, CancellationToken token)
+    {
+        var buffer = new byte[1024];
+        try
+        {
+            while (!token.IsCancellationRequested && conn.IsOpen)
+            {
+                var n = conn.Receive(buffer);
+                if (n <= 0)
+                {
+                    break;
+                }
+
+                var messages = _decoder.Feed(buffer.AsSpan(0, n));
+                foreach (var msg in messages)
+                {
+                    HandleIncomingMessage(msg);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            if (!token.IsCancellationRequested)
+            {
+                DeviceLog.Write($"Galaxy Buds 2: read loop ended ({ex.Message})");
+            }
+        }
+        finally
+        {
+            HandleDisconnected(conn);
+        }
+    }
+
+    private void HandleIncomingMessage(BudsMessage msg)
+    {
+        _dispatcher.BeginInvoke(() =>
+        {
+            var result = BudsProtocol.ApplyMessage(_state, msg);
+            _state = result.State;
+
+            if (!_connectNotified && (_state.BatteryLeft is not null || _state.BatteryRight is not null))
+            {
+                _connectNotified = true;
+                BudsConnected?.Invoke(this, _state);
+            }
+
+            CheckLowBattery(_state);
+
+            var suppressAncOsd = (DateTime.UtcNow - _lastLocalAncWriteUtc) < TimeSpan.FromMilliseconds(1500);
+            if (result.NoiseChangedByDevice && !suppressAncOsd && _state.NoiseMode is { } newMode)
+            {
+                NoiseModeChangedByDevice?.Invoke(this, newMode);
+            }
+
+            Changed?.Invoke(this, EventArgs.Empty);
+        });
+    }
+
+    private void CheckLowBattery(BudsState s)
+    {
+        var threshold = _settings.AudioLowBatteryPercent;
+
+        CheckSide(s.BatteryLeft, s.IsLeftCharging, s.PlacementLeft, Loc.T("LeftBud"), threshold, ref _lowLeftNotified);
+        CheckSide(s.BatteryRight, s.IsRightCharging, s.PlacementRight, Loc.T("RightBud"), threshold, ref _lowRightNotified);
+    }
+
+    private void CheckSide(int? pct, bool charging, BudsPlacement placement, string sideName, int threshold, ref bool notified)
+    {
+        if (pct is not { } value || placement == BudsPlacement.Disconnected)
+        {
+            return;
+        }
+        if (charging || value > threshold + 5)
+        {
+            notified = false;
+            return;
+        }
+        if (!notified && value <= threshold)
+        {
+            notified = true;
+            if (_settings.NotifyOnLowBattery)
+            {
+                LowBattery?.Invoke(this, (sideName, value));
+            }
+        }
+    }
+
+    private void HandleDisconnected(RfcommConnection ended)
+    {
+        lock (_connGate)
+        {
+            if (!ReferenceEquals(_connection, ended))
+            {
+                return;
+            }
+            _connection = null;
+            _connected = false;
+            _connecting = false;
+            _connectNotified = false;
+        }
+        ended.Dispose();
+        DeviceLog.Write("Galaxy Buds 2: disconnected");
+        _dispatcher.BeginInvoke(() =>
+        {
+            _state = new BudsState();
+            Changed?.Invoke(this, EventArgs.Empty);
+        });
+    }
+
+    private void SendFrame(byte[] frame)
+    {
+        RfcommConnection? conn;
+        lock (_connGate)
+        {
+            conn = _connection;
+        }
+        if (conn is null || !conn.IsOpen)
+        {
+            throw new IOException("Galaxy Buds 2 are not connected.");
+        }
+        conn.Send(frame);
+    }
+
+    // ---- control commands ----------------------------------------------------
+
+    public async Task<bool> SetNoiseModeAsync(BudsNoiseMode mode, bool fromUserUi = true)
+    {
+        if (!_connected)
+        {
+            return false;
+        }
+        if (fromUserUi)
+        {
+            _lastLocalAncWriteUtc = DateTime.UtcNow;
+        }
+        try
+        {
+            await Task.Run(() => SendFrame(BudsProtocol.BuildSetNoiseMode(mode)));
+            _state = _state with { NoiseMode = mode };
+            Changed?.Invoke(this, EventArgs.Empty);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            DeviceLog.Write($"Galaxy Buds 2 set noise mode failed: {ex.Message}");
+            return false;
+        }
+    }
+
+    public async Task<BudsNoiseMode?> CycleNoiseModeAsync()
+    {
+        if (!_connected)
+        {
+            return null;
+        }
+        var next = BudsProtocol.NextCycleMode(_state.NoiseMode);
+        return await SetNoiseModeAsync(next, fromUserUi: true) ? next : null;
+    }
+
+    public async Task<bool> SetAmbientVolumeAsync(int level)
+    {
+        if (!_connected)
+        {
+            return false;
+        }
+        var clamped = Math.Clamp(level, BudsConstants.MinAmbientVolume, BudsConstants.MaxAmbientVolume);
+        try
+        {
+            await Task.Run(() => SendFrame(BudsProtocol.BuildSetAmbientVolume(clamped)));
+            _state = _state with { AmbientVolume = clamped };
+            Changed?.Invoke(this, EventArgs.Empty);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            DeviceLog.Write($"Galaxy Buds 2 set ambient volume failed: {ex.Message}");
+            return false;
+        }
+    }
+
+    public async Task<bool> SetEqPresetAsync(BudsEqPreset preset)
+    {
+        if (!_connected)
+        {
+            return false;
+        }
+        try
+        {
+            await Task.Run(() => SendFrame(BudsProtocol.BuildSetEqualizer(preset)));
+            _state = _state with { EqPreset = preset };
+            Changed?.Invoke(this, EventArgs.Empty);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            DeviceLog.Write($"Galaxy Buds 2 set EQ failed: {ex.Message}");
+            return false;
+        }
+    }
+
+    public async Task<bool> SetGamingModeAsync(bool enabled)
+    {
+        if (!_connected)
+        {
+            return false;
+        }
+        try
+        {
+            await Task.Run(() => SendFrame(BudsProtocol.BuildSetGamingMode(enabled)));
+            _state = _state with { GamingMode = enabled };
+            Changed?.Invoke(this, EventArgs.Empty);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            DeviceLog.Write($"Galaxy Buds 2 set gaming mode failed: {ex.Message}");
+            return false;
+        }
+    }
+
+    public async Task<bool> SetTouchpadLockAsync(bool locked)
+    {
+        if (!_connected)
+        {
+            return false;
+        }
+        try
+        {
+            var current = _state.Touch;
+            await Task.Run(() => SendFrame(BudsProtocol.BuildSetTouchpadLock(locked, current)));
+            _state = _state with { Touch = current with { Locked = locked } };
+            Changed?.Invoke(this, EventArgs.Empty);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            DeviceLog.Write($"Galaxy Buds 2 set touchpad lock failed: {ex.Message}");
+            return false;
+        }
+    }
+
+    public async Task<bool> SetSeamlessConnectionAsync(bool enabled)
+    {
+        if (!_connected)
+        {
+            return false;
+        }
+        try
+        {
+            await Task.Run(() => SendFrame(BudsProtocol.BuildSetSeamlessConnection(enabled)));
+            _state = _state with { SeamlessConnection = enabled };
+            Changed?.Invoke(this, EventArgs.Empty);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            DeviceLog.Write($"Galaxy Buds 2 set seamless failed: {ex.Message}");
+            return false;
+        }
+    }
+
+    public async Task<bool> SetFindMyEarbudsAsync(bool start)
+    {
+        if (!_connected)
+        {
+            return false;
+        }
+        try
+        {
+            await Task.Run(() => SendFrame(BudsProtocol.BuildFindMyEarbuds(start)));
+            _state = _state with { FindMyEarbudsActive = start };
+            Changed?.Invoke(this, EventArgs.Empty);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            DeviceLog.Write($"Galaxy Buds 2 find my earbuds failed: {ex.Message}");
+            return false;
+        }
+    }
+
+    public async Task<bool> DisconnectAsync()
+    {
+        var addr = _address;
+        CloseConnection();
+        if (addr == 0)
+        {
+            return false;
+        }
+        var ok = await Task.Run(() => BluetoothRfcomm.TryDisconnectDevice(addr));
+        DeviceLog.Write($"Galaxy Buds 2: disconnect ACL result={ok}");
+        return ok;
+    }
+
+    private void CloseConnection()
+    {
+        RfcommConnection? conn;
+        CancellationTokenSource? cts;
+        lock (_connGate)
+        {
+            conn = _connection;
+            cts = _sessionCts;
+            _connection = null;
+            _sessionCts = null;
+            _connected = false;
+            _connecting = false;
+            _connectNotified = false;
+        }
+        try { cts?.Cancel(); } catch (ObjectDisposedException) { }
+        cts?.Dispose();
+        conn?.Dispose();
+        _dispatcher.BeginInvoke(() =>
+        {
+            _state = new BudsState();
+            Changed?.Invoke(this, EventArgs.Empty);
+        });
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        _discoveryTimer.Stop();
+        CloseConnection();
+    }
+}

@@ -1,0 +1,330 @@
+using System.Globalization;
+using System.Windows;
+using DeskHub.Core.Nothing;
+using DeskHub.Core.Razer;
+using DeskHub.Core.Samsung;
+
+namespace DeskHub.Services;
+
+public enum AppLanguage
+{
+    System,
+    English,
+    Turkish,
+}
+
+/// <summary>
+/// UI text in English and Turkish. "System" follows the Windows display language.
+/// XAML reads strings as {DynamicResource S.Key}, so switching updates open windows live;
+/// code uses <see cref="T"/> and <see cref="F"/>.
+/// </summary>
+internal static class Loc
+{
+    private static readonly Dictionary<string, (string En, string Tr)> Strings = new()
+    {
+        // Navigation & Home
+        ["NavHome"] = ("Home", "Ana Sayfa"),
+        ["NavViper"] = ("Viper V3 HyperSpeed", "Viper V3 HyperSpeed"),
+        ["NavCmf"] = ("CMF Headphone Pro", "CMF Headphone Pro"),
+        ["NavBuds"] = ("Galaxy Buds 2", "Galaxy Buds 2"),
+        ["NavSettings"] = ("Settings", "Ayarlar"),
+        ["HomeTitle"] = ("Devices", "Cihazlar"),
+        ["HomeSubtitle"] = ("Select a device to adjust its controls", "Ayarlarını değiştirmek için bir cihaz seçin"),
+        ["Disconnected"] = ("Disconnected", "Bağlı değil"),
+        ["NotPaired"] = ("Not paired in Windows Bluetooth", "Windows Bluetooth'ta eşleşmemiş"),
+        ["Connecting"] = ("Connecting…", "Bağlanıyor…"),
+        ["Charging"] = ("Charging", "Şarj oluyor"),
+        ["Disconnect"] = ("Disconnect", "Bağlantıyı kes"),
+        ["DisconnectedToast"] = ("Disconnected from Windows.", "Windows bağlantısı kesildi."),
+        ["DisconnectFailed"] = ("Couldn't disconnect the Bluetooth link.", "Bluetooth bağlantısı kesilemedi."),
+
+        // Common / Mouse Window
+        ["Battery"] = ("Battery", "Pil"),
+        ["Connected"] = ("Connected", "Bağlı"),
+        ["LookingForMouse"] = ("Looking for the mouse…", "Fare aranıyor…"),
+        ["Reading"] = ("Reading from the mouse…", "Fareden okunuyor…"),
+        ["Refresh"] = ("Refresh", "Yenile"),
+        ["Dismiss"] = ("Dismiss", "Kapat"),
+        ["Sensitivity"] = ("Sensitivity", "Hassasiyet"),
+        ["DpiStages"] = ("DPI stages", "DPI kademeleri"),
+        ["ActiveStage"] = ("Active stage", "Etkin kademe"),
+        ["StageColour"] = ("Indicator colour on the mouse for this stage", "Faredeki bu kademenin gösterge rengi"),
+        ["DpiHint"] = ("DPI, or X x Y such as 800 x 1600", "DPI ya da 800 x 1600 gibi X x Y"),
+        ["RemoveStage"] = ("Remove stage", "Kademeyi kaldır"),
+        ["AddStage"] = ("Add stage", "Kademe ekle"),
+        ["Undo"] = ("Undo", "Geri al"),
+        ["Save"] = ("Save", "Kaydet"),
+        ["PollingRate"] = ("Polling rate", "Yoklama hızı"),
+        ["Power"] = ("Power", "Güç"),
+        ["BatteryType"] = ("Battery type", "Pil türü"),
+        ["BatteryTypeHint"] = ("Match the AA cell in the mouse", "Faredeki AA pilin türünü seçin"),
+        ["SleepAfter"] = ("Sleep after", "Uykuya geçme süresi"),
+        ["LowBatteryWarning"] = ("Low-battery warning", "Düşük pil uyarısı"),
+        ["App"] = ("App", "Uygulama"),
+        ["Theme"] = ("Theme", "Tema"),
+        ["Language"] = ("Language", "Dil"),
+        ["ShowDpiOnScreen"] = ("Show DPI on screen", "DPI'ı ekranda göster"),
+        ["ShowAncOnScreen"] = ("Show ANC mode on screen", "ANC modunu ekranda göster"),
+        ["ShowAncOnScreenHint"] = ("Pop up when changed via hotkey or headset buttons", "Kısayol ya da kulaklık tuşlarıyla değiştiğinde göster"),
+        ["ShowConnectOnScreen"] = ("Show headset connect popup", "Kulaklık bağlantı bildirimi göster"),
+        ["AncHotkey"] = ("ANC cycle shortcut (Ctrl+Alt+A)", "ANC değiştirme kısayolu (Ctrl+Alt+A)"),
+        ["AncHotkeyHint"] = ("Cycles noise control on the active headphones or earbuds", "Bağlı kulaklık veya kulakiçinde gürültü modunu değiştirir"),
+        ["TrayIconDisplay"] = ("Tray icon display", "Tepsi simgesi görünümü"),
+        ["TrayIconDisplayHint"] = ("Show the DeskHub emblem or pin a device's battery %", "DeskHub simgesini ya da seçili cihazın pil yüzdesini göster"),
+        ["TrayPinNone"] = ("DeskHub icon", "DeskHub simgesi"),
+        ["AudioLowBattery"] = ("Headset low-battery warning", "Kulaklık düşük pil uyarısı"),
+        ["OpenEventLog"] = ("DPI event log", "DPI olay günlüğü"),
+        ["OpenDeviceLog"] = ("Open device log", "Cihaz günlüğünü aç"),
+        ["NoDeviceLogYet"] = ("No device log has been written yet.", "Henüz cihaz günlüğü oluşturulmadı."),
+        ["On"] = ("On", "Açık"),
+        ["Off"] = ("Off", "Kapalı"),
+        ["LowBatteryNotification"] = ("Low-battery notifications", "Düşük pil bildirimleri"),
+        ["StartWithWindows"] = ("Start with Windows", "Windows ile başlat"),
+
+        // Audio controls (CMF Headphone Pro & Galaxy Buds 2)
+        ["NoiseControl"] = ("Noise control", "Gürültü kontrolü"),
+        ["NoiseMode"] = ("Mode", "Mod"),
+        ["AncOff"] = ("Off", "Kapalı"),
+        ["AncTransparency"] = ("Transparency", "Şeffaflık"),
+        ["AncAmbient"] = ("Ambient sound", "Ortam sesi"),
+        ["AncOn"] = ("Noise cancelling", "Gürültü engelleme"),
+        ["AncHigh"] = ("ANC — High", "ANC — Yüksek"),
+        ["AncMid"] = ("ANC — Mid", "ANC — Orta"),
+        ["AncLow"] = ("ANC — Low", "ANC — Düşük"),
+        ["AncAdaptive"] = ("ANC — Adaptive", "ANC — Uyarlanabilir"),
+        ["AmbientVolume"] = ("Ambient sound volume", "Ortam sesi düzeyi"),
+        ["LevelLow"] = ("Low", "Düşük"),
+        ["LevelMedium"] = ("Medium", "Orta"),
+        ["LevelHigh"] = ("High", "Yüksek"),
+        ["Sound"] = ("Sound", "Ses"),
+        ["Equalizer"] = ("Equalizer", "Ekolayzer"),
+        ["EqBass"] = ("Bass", "Bas"),
+        ["EqMid"] = ("Mid", "Orta"),
+        ["EqTreble"] = ("Treble", "Tiz"),
+        ["SpatialAudio"] = ("Spatial audio", "Uzamsal ses"),
+        ["SpatialConcert"] = ("Concert", "Konser"),
+        ["SpatialCinema"] = ("Cinema", "Sinema"),
+        ["LowLatency"] = ("Low latency mode", "Düşük gecikme modu"),
+        ["LowLatencyHint"] = ("Reduces wireless audio delay for games and video", "Oyun ve videolarda kablosuz ses gecikmesini azaltır"),
+        ["GamingMode"] = ("Gaming mode", "Oyun modu"),
+        ["GamingModeHint"] = ("Minimizes audio latency on Galaxy Buds 2", "Galaxy Buds 2'de ses gecikmesini en aza indirir"),
+        ["PersonalSound"] = ("Personal sound", "Kişisel ses"),
+        ["PersonalSoundHint"] = ("Uses the hearing profile saved in Nothing X", "Nothing X'te kaydedilen işitme profilini kullanır"),
+        ["ControlsAndExtras"] = ("Controls & extras", "Kontroller ve ekler"),
+        ["TouchpadLock"] = ("Block touches", "Dokunmaları engelle"),
+        ["TouchpadLockHint"] = ("Prevents accidental taps while adjusting the earbuds", "Kulaklıkları düzeltirken yanlışlıkla dokunmayı önler"),
+        ["SeamlessConnection"] = ("Seamless earbud connection", "Kesintisiz bağlantı"),
+        ["SeamlessConnectionHint"] = ("Switch quickly between paired devices without disconnecting", "Bağlantıyı kesmeden eşleşmiş cihazlar arasında hızlı geçin"),
+        ["FindMyEarbuds"] = ("Find my earbuds", "Kulaklıklarımı bul"),
+        ["FindMyEarbudsHint"] = ("Plays a loud chirp on both earbuds so you can locate them", "Kulaklıkları bulmak için yüksek bir bip sesi çalar"),
+        ["StartBeep"] = ("Ring", "Çaldır"),
+        ["StopBeep"] = ("Stop", "Durdur"),
+        ["LeftBud"] = ("Left", "Sol"),
+        ["RightBud"] = ("Right", "Sağ"),
+        ["CaseBattery"] = ("Case", "Kutu"),
+        ["Wearing"] = ("In ear", "Takılı"),
+        ["Idle"] = ("Out of ear", "Çıkarılmış"),
+        ["InCase"] = ("In case", "Kutuda"),
+        ["BluetoothOfflineHint"] = ("Connect this device in Windows Bluetooth settings to adjust its controls.",
+                                    "Kontrollerini ayarlamak için cihazı Windows Bluetooth ayarlarından bağlayın."),
+        ["CommandFailed"] = ("Couldn't send setting to the device.", "Ayar cihaza gönderilemedi."),
+
+        // EQ Preset names
+        ["EqDirac"] = ("Dirac Opteo", "Dirac Opteo"),
+        ["EqRock"] = ("Rock", "Rock"),
+        ["EqElectronic"] = ("Electronic", "Elektronik"),
+        ["EqPop"] = ("Pop", "Pop"),
+        ["EqVocals"] = ("Enhance vocals", "Vokal güçlendirme"),
+        ["EqClassical"] = ("Classical", "Klasik"),
+        ["EqCustom"] = ("Custom", "Özel"),
+        ["EqNormal"] = ("Normal", "Normal"),
+        ["EqBassBoost"] = ("Bass boost", "Bas güçlendirme"),
+        ["EqSoft"] = ("Soft", "Yumuşak"),
+        ["EqDynamic"] = ("Dynamic", "Dinamik"),
+        ["EqClear"] = ("Clear", "Net"),
+        ["EqTrebleBoost"] = ("Treble boost", "Tiz güçlendirme"),
+
+        // Choices
+        ["Alkaline"] = ("Alkaline", "Alkalin"),
+        ["Rechargeable"] = ("Rechargeable (NiMH)", "Şarj edilebilir (NiMH)"),
+        ["Lithium"] = ("Lithium", "Lityum"),
+        ["UseSystemSetting"] = ("Use system setting", "Sistem ayarını kullan"),
+        ["Light"] = ("Light", "Açık"),
+        ["Dark"] = ("Dark", "Koyu"),
+        ["OneMinute"] = ("1 minute", "1 dakika"),
+        ["Minutes"] = ("{0} minutes", "{0} dakika"),
+        ["Percent"] = ("{0}%", "%{0}"),
+        ["Stage"] = ("Stage {0}", "Kademe {0}"),
+
+        // Messages
+        ["StageInvalid"] = ("Stage {0}: enter a number such as 800, or two such as 800 x 1600.",
+                            "Kademe {0}: 800 gibi bir sayı ya da 800 x 1600 gibi iki sayı girin."),
+        ["KeepOneStage"] = ("Keep at least one stage.", "En az bir kademe bırakın."),
+        ["StagesSaved"] = ("DPI stages saved to the mouse.", "DPI kademeleri fareye kaydedildi."),
+        ["PollingSet"] = ("Polling rate set to {0}.", "Yoklama hızı {0} olarak ayarlandı."),
+        ["SleepSet"] = ("The mouse now sleeps after {0}.", "Fare artık {0} sonra uykuya geçecek."),
+        ["LowBatterySet"] = ("Low-battery warning set to {0}.", "Düşük pil uyarısı {0} olarak ayarlandı."),
+        ["BatteryTypeSet"] = ("Battery type set to {0}.", "Pil türü {0} olarak ayarlandı."),
+        ["SomeUnreadable"] = ("Some settings couldn't be read. Press refresh to try again.",
+                              "Bazı ayarlar okunamadı. Yeniden denemek için yenileyin."),
+        ["NoEventsYet"] = ("No events logged yet. The log is created when the app starts with the receiver plugged in.",
+                           "Henüz olay kaydedilmedi. Günlük, uygulama alıcı takılıyken başladığında oluşturulur."),
+        ["StartupFailed"] = ("Couldn't change the startup setting: {0}", "Başlangıç ayarı değiştirilemedi: {0}"),
+
+        // Status and errors
+        ["StatusAsleep"] = ("Mouse asleep or out of range", "Fare uykuda ya da menzil dışında"),
+        ["StatusNoReceiver"] = ("Receiver not plugged in", "Alıcı takılı değil"),
+        ["StatusBusy"] = ("Receiver busy: close Razer Synapse", "Alıcı meşgul: Razer Synapse'i kapatın"),
+        ["StatusError"] = ("Couldn't read the mouse", "Fare okunamadı"),
+        ["ErrNotResponding"] = ("The mouse isn't answering. It may be asleep (move it to wake it), switched off, or its battery is flat.",
+                                "Fare yanıt vermiyor. Uykuda olabilir (uyandırmak için hareket ettirin), kapalı olabilir ya da pili bitmiş olabilir."),
+        ["ErrNoReceiver"] = ("No Viper V3 HyperSpeed receiver found. Plug in the USB receiver.",
+                             "Viper V3 HyperSpeed alıcısı bulunamadı. USB alıcıyı takın."),
+        ["ErrIo"] = ("Couldn't talk to the receiver. Close Razer Synapse and other mouse tools, then try again.",
+                     "Alıcıyla iletişim kurulamadı. Razer Synapse'i ve diğer fare araçlarını kapatıp yeniden deneyin."),
+        ["ErrRejected"] = ("The mouse rejected this setting.", "Fare bu ayarı reddetti."),
+        ["ErrNotSupported"] = ("The mouse doesn't support this setting.", "Fare bu ayarı desteklemiyor."),
+        ["ErrInvalidReply"] = ("The mouse sent an unexpected reply. Close Razer Synapse and other mouse tools, then try again.",
+                               "Fare beklenmeyen bir yanıt verdi. Razer Synapse'i ve diğer fare araçlarını kapatıp yeniden deneyin."),
+        ["ErrReadback"] = ("The mouse didn't keep the new value, so the previous one was put back.",
+                           "Fare yeni değeri kaydetmedi; önceki değer geri yüklendi."),
+
+        // Install, update, uninstall
+        ["InstallTitle"] = ("Install on this PC", "Bu bilgisayara yükle"),
+        ["UpdateTitle"] = ("Update the installed app", "Yüklü uygulamayı güncelle"),
+        ["InstallHint"] = ("Adds DeskHub to the Start menu and to Settings → Apps.",
+                           "DeskHub'ı Başlat menüsüne ve Ayarlar → Uygulamalar'a ekler."),
+        ["InstallButton"] = ("Install", "Yükle"),
+        ["UpdateButton"] = ("Update", "Güncelle"),
+        ["InstallFailed"] = ("Couldn't install: {0}", "Yüklenemedi: {0}"),
+        ["UpdatePrompt"] = ("DeskHub is already installed and running. Update it to this version?",
+                            "DeskHub zaten yüklü ve çalışıyor. Bu sürüme güncellensin mi?"),
+        ["UninstallPrompt"] = ("Remove DeskHub and its settings from this PC?",
+                               "DeskHub ve ayarları bu bilgisayardan kaldırılsın mı?"),
+        ["CloseRunningFailed"] = ("DeskHub is still running. Exit it from the tray icon and try again.",
+                                  "DeskHub hâlâ çalışıyor. Bildirim alanındaki simgeden çıkıp yeniden deneyin."),
+
+        // Tray and notifications
+        ["TrayBattery"] = ("Battery {0}%", "Pil %{0}"),
+        ["TrayLastSeen"] = (" (last seen {0}%)", " (son okunan %{0})"),
+        ["TrayOpen"] = ("Open DeskHub", "DeskHub'ı aç"),
+        ["TrayCheck"] = ("Refresh all devices", "Tüm cihazları yenile"),
+        ["TrayExit"] = ("Exit", "Çıkış"),
+        ["LowBatteryTitle"] = ("Mouse battery low", "Fare pili azaldı"),
+        ["LowBatteryText"] = ("Your Viper V3 HyperSpeed is at {0}%. Time for a fresh AA battery.",
+                              "Viper V3 HyperSpeed pili %{0}. Yeni bir AA pil takma zamanı."),
+        ["HeadphoneLowBatteryTitle"] = ("CMF Headphone Pro battery low", "CMF Headphone Pro pili azaldı"),
+        ["HeadphoneLowBatteryText"] = ("Your CMF Headphone Pro is at {0}%.",
+                                       "CMF Headphone Pro pil düzeyi %{0}."),
+        ["BudsLowBatteryTitle"] = ("Galaxy Buds 2 battery low", "Galaxy Buds 2 pili azaldı"),
+        ["BudsLowBatteryText"] = ("Your Galaxy Buds 2 ({0}) is at {1}%.",
+                                  "Galaxy Buds 2 ({0}) pil düzeyi %{1}."),
+    };
+
+    private static readonly ResourceDictionary Resources = new();
+    private static bool _attached;
+
+    public static bool IsTurkish { get; private set; }
+
+    /// <summary>Raised after the language changes, for text built in code.</summary>
+    public static event EventHandler? Changed;
+
+    public static void Apply(AppLanguage choice)
+    {
+        IsTurkish = choice switch
+        {
+            AppLanguage.Turkish => true,
+            AppLanguage.English => false,
+            _ => CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "tr",
+        };
+
+        foreach (var (key, value) in Strings)
+        {
+            Resources["S." + key] = IsTurkish ? value.Tr : value.En;
+        }
+        if (!_attached && Application.Current is { } app)
+        {
+            app.Resources.MergedDictionaries.Add(Resources);
+            _attached = true;
+        }
+        Changed?.Invoke(null, EventArgs.Empty);
+    }
+
+    public static string T(string key) =>
+        Strings.TryGetValue(key, out var value) ? (IsTurkish ? value.Tr : value.En) : key;
+
+    public static string F(string key, params object[] args) =>
+        string.Format(IsTurkish ? new CultureInfo("tr-TR") : CultureInfo.InvariantCulture, T(key), args);
+
+    public static string Percent(int value) => F("Percent", value);
+
+    public static string Minutes(int minutes) => minutes == 1 ? T("OneMinute") : F("Minutes", minutes);
+
+    public static string NothingAncName(NothingAncMode mode) => mode switch
+    {
+        NothingAncMode.Off => T("AncOff"),
+        NothingAncMode.Transparency => T("AncTransparency"),
+        NothingAncMode.High => T("AncHigh"),
+        NothingAncMode.Mid => T("AncMid"),
+        NothingAncMode.Low => T("AncLow"),
+        NothingAncMode.Adaptive => T("AncAdaptive"),
+        _ => T("AncOff"),
+    };
+
+    public static string NothingEqName(NothingEqPreset preset) => preset switch
+    {
+        NothingEqPreset.DiracOpteo => T("EqDirac"),
+        NothingEqPreset.Rock => T("EqRock"),
+        NothingEqPreset.Electronic => T("EqElectronic"),
+        NothingEqPreset.Pop => T("EqPop"),
+        NothingEqPreset.Vocals => T("EqVocals"),
+        NothingEqPreset.Classical => T("EqClassical"),
+        NothingEqPreset.Custom => T("EqCustom"),
+        _ => T("EqPop"),
+    };
+
+    public static string NothingSpatialName(NothingSpatialMode mode) => mode switch
+    {
+        NothingSpatialMode.Concert => T("SpatialConcert"),
+        NothingSpatialMode.Cinema => T("SpatialCinema"),
+        _ => T("Off"),
+    };
+
+    public static string BudsNoiseName(BudsNoiseMode mode) => mode switch
+    {
+        BudsNoiseMode.Anc => T("AncOn"),
+        BudsNoiseMode.Ambient => T("AncAmbient"),
+        _ => T("AncOff"),
+    };
+
+    public static string BudsEqName(BudsEqPreset preset) => preset switch
+    {
+        BudsEqPreset.BassBoost => T("EqBassBoost"),
+        BudsEqPreset.Soft => T("EqSoft"),
+        BudsEqPreset.Dynamic => T("EqDynamic"),
+        BudsEqPreset.Clear => T("EqClear"),
+        BudsEqPreset.TrebleBoost => T("EqTrebleBoost"),
+        _ => T("EqNormal"),
+    };
+
+    public static string BudsPlacementName(BudsPlacement placement) => placement switch
+    {
+        BudsPlacement.Wearing => T("Wearing"),
+        BudsPlacement.Idle => T("Idle"),
+        BudsPlacement.InOpenCase or BudsPlacement.InClosedCase => T("InCase"),
+        BudsPlacement.Charging => T("Charging"),
+        _ => T("Disconnected"),
+    };
+
+    /// <summary>A plain-language explanation for a mouse error, in the current language.</summary>
+    public static string Error(ViperException error, bool receiverPresent) => error.Kind switch
+    {
+        ViperErrorKind.NotResponding => T("ErrNotResponding"),
+        ViperErrorKind.Io when !receiverPresent => T("ErrNoReceiver"),
+        ViperErrorKind.Io => T("ErrIo"),
+        ViperErrorKind.Rejected => T("ErrRejected"),
+        ViperErrorKind.NotSupported => T("ErrNotSupported"),
+        ViperErrorKind.ReadbackMismatch => T("ErrReadback"),
+        _ => T("ErrInvalidReply"),
+    };
+}

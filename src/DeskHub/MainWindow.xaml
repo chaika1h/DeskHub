@@ -1,0 +1,964 @@
+<Window x:Class="DeskHub.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="DeskHub"
+        Width="640" Height="760" MinWidth="540" MinHeight="520"
+        WindowStartupLocation="CenterScreen"
+        Icon="pack://application:,,,/Assets/app.ico">
+    <Window.Resources>
+        <Style x:Key="RowGrid" TargetType="Grid">
+            <Setter Property="MinHeight" Value="36" />
+        </Style>
+    </Window.Resources>
+
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="56" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+
+        <!-- Slim Windows 11 Fluent navigation rail -->
+        <Border Grid.Column="0"
+                Background="{DynamicResource LayerFillColorDefaultBrush}"
+                BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                BorderThickness="0,0,1,0">
+            <Grid Margin="0,10,0,10">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <StackPanel Grid.Row="0">
+                    <!-- Home -->
+                    <Grid>
+                        <Border x:Name="NavHomeIndicator" Width="3" Height="18" CornerRadius="2"
+                                HorizontalAlignment="Left" VerticalAlignment="Center" Margin="2,0,0,0"
+                                Background="{DynamicResource AccentFillColorDefaultBrush}" />
+                        <Button x:Name="NavHomeButton" Style="{StaticResource NavRailButton}"
+                                Click="NavHome_Click" ToolTip="{DynamicResource S.NavHome}">
+                            <TextBlock Text="&#xE80F;" FontFamily="{StaticResource IconFont}" FontSize="17" />
+                        </Button>
+                    </Grid>
+
+                    <Separator Margin="12,6" Opacity="0.4" />
+
+                    <!-- Viper V3 HyperSpeed -->
+                    <Grid>
+                        <Border x:Name="NavViperIndicator" Width="3" Height="18" CornerRadius="2"
+                                HorizontalAlignment="Left" VerticalAlignment="Center" Margin="2,0,0,0"
+                                Background="{DynamicResource AccentFillColorDefaultBrush}" Visibility="Collapsed" />
+                        <Button x:Name="NavViperButton" Style="{StaticResource NavRailButton}"
+                                Click="NavViper_Click" ToolTip="{DynamicResource S.NavViper}">
+                            <Grid Width="26" Height="26">
+                                <TextBlock Text="&#xE962;" FontFamily="{StaticResource IconFont}" FontSize="17"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                <Ellipse x:Name="NavViperDot" Width="7" Height="7"
+                                         HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                                         Fill="{DynamicResource TextFillColorDisabledBrush}" />
+                            </Grid>
+                        </Button>
+                    </Grid>
+
+                    <!-- CMF Headphone Pro -->
+                    <Grid>
+                        <Border x:Name="NavCmfIndicator" Width="3" Height="18" CornerRadius="2"
+                                HorizontalAlignment="Left" VerticalAlignment="Center" Margin="2,0,0,0"
+                                Background="{DynamicResource AccentFillColorDefaultBrush}" Visibility="Collapsed" />
+                        <Button x:Name="NavCmfButton" Style="{StaticResource NavRailButton}"
+                                Click="NavCmf_Click" ToolTip="{DynamicResource S.NavCmf}">
+                            <Grid Width="26" Height="26">
+                                <TextBlock Text="&#xE7F6;" FontFamily="{StaticResource IconFont}" FontSize="17"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                <Ellipse x:Name="NavCmfDot" Width="7" Height="7"
+                                         HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                                         Fill="{DynamicResource TextFillColorDisabledBrush}" />
+                            </Grid>
+                        </Button>
+                    </Grid>
+
+                    <!-- Galaxy Buds 2 -->
+                    <Grid>
+                        <Border x:Name="NavBudsIndicator" Width="3" Height="18" CornerRadius="2"
+                                HorizontalAlignment="Left" VerticalAlignment="Center" Margin="2,0,0,0"
+                                Background="{DynamicResource AccentFillColorDefaultBrush}" Visibility="Collapsed" />
+                        <Button x:Name="NavBudsButton" Style="{StaticResource NavRailButton}"
+                                Click="NavBuds_Click" ToolTip="{DynamicResource S.NavBuds}">
+                            <Grid Width="26" Height="26">
+                                <TextBlock Text="&#xE95B;" FontFamily="{StaticResource IconFont}" FontSize="17"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                <Ellipse x:Name="NavBudsDot" Width="7" Height="7"
+                                         HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                                         Fill="{DynamicResource TextFillColorDisabledBrush}" />
+                            </Grid>
+                        </Button>
+                    </Grid>
+                </StackPanel>
+
+                <!-- Settings pinned to bottom -->
+                <Grid Grid.Row="1">
+                    <Border x:Name="NavSettingsIndicator" Width="3" Height="18" CornerRadius="2"
+                            HorizontalAlignment="Left" VerticalAlignment="Center" Margin="2,0,0,0"
+                            Background="{DynamicResource AccentFillColorDefaultBrush}" Visibility="Collapsed" />
+                    <Button x:Name="NavSettingsButton" Style="{StaticResource NavRailButton}"
+                            Click="NavSettings_Click" ToolTip="{DynamicResource S.NavSettings}">
+                        <TextBlock Text="&#xE713;" FontFamily="{StaticResource IconFont}" FontSize="17" />
+                    </Button>
+                </Grid>
+            </Grid>
+        </Border>
+
+        <!-- Main content scroll area -->
+        <ScrollViewer x:Name="PageScroll" Grid.Column="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Margin="24,20,24,24">
+
+                <!-- Shared message bar -->
+                <Border x:Name="MessageBar" CornerRadius="6" Padding="14,10" Margin="0,0,0,14" BorderThickness="1"
+                        BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" Visibility="Collapsed">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock x:Name="MessageIcon" FontFamily="{StaticResource IconFont}" FontSize="16"
+                                   Margin="0,1,12,0" VerticalAlignment="Top" />
+                        <TextBlock x:Name="MessageText" Grid.Column="1" TextWrapping="Wrap" VerticalAlignment="Center" />
+                        <Button Grid.Column="2" Margin="8,0,0,0" Width="28" Height="28" Padding="0"
+                                VerticalAlignment="Top" Click="DismissMessage_Click" ToolTip="{DynamicResource S.Dismiss}"
+                                Background="Transparent" BorderThickness="0">
+                            <TextBlock Text="&#xE711;" FontFamily="{StaticResource IconFont}" FontSize="10" />
+                        </Button>
+                    </Grid>
+                </Border>
+
+                <!-- ======================== HOME PAGE ======================== -->
+                <StackPanel x:Name="HomePage">
+                    <Grid Margin="0,0,0,18">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel>
+                            <TextBlock Text="{DynamicResource S.HomeTitle}" FontSize="24" FontWeight="SemiBold" />
+                            <TextBlock Text="{DynamicResource S.HomeSubtitle}" Style="{StaticResource RowDescription}" />
+                        </StackPanel>
+                        <Button Grid.Column="1" VerticalAlignment="Center" Width="36" Height="32" Padding="0"
+                                Click="RefreshAll_Click" ToolTip="{DynamicResource S.Refresh}">
+                            <TextBlock Text="&#xE72C;" FontFamily="{StaticResource IconFont}" FontSize="14" />
+                        </Button>
+                    </Grid>
+
+                    <!-- Viper V3 HyperSpeed Card -->
+                    <Button x:Name="HomeViperCard" Style="{StaticResource DeviceCardButton}" Click="NavViper_Click">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="72" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+
+                            <!-- Fluent Vector Illustration: Razer Viper V3 HyperSpeed -->
+                            <Border Width="60" Height="60" CornerRadius="10"
+                                    Background="{DynamicResource SubtleFillColorSecondaryBrush}"
+                                    HorizontalAlignment="Left" VerticalAlignment="Center">
+                                <Viewbox Width="40" Height="40">
+                                    <Canvas Width="64" Height="64">
+                                        <Path Data="M22,8 C22,5 42,5 42,8 C47,15 48,30 46,45 C44,55 39,59 32,59 C25,59 20,55 18,45 C16,30 17,15 22,8 Z"
+                                              Stroke="{DynamicResource TextFillColorPrimaryBrush}" StrokeThickness="2.6"
+                                              Fill="{DynamicResource CardBackgroundFillColorSecondaryBrush}" />
+                                        <Line X1="32" Y1="6" X2="32" Y2="27" Stroke="{DynamicResource TextFillColorSecondaryBrush}" StrokeThickness="2" />
+                                        <Path Data="M18.5,27 Q32,30 45.5,27" Stroke="{DynamicResource TextFillColorSecondaryBrush}" StrokeThickness="1.8" />
+                                        <Rectangle Canvas.Left="29.5" Canvas.Top="12" Width="5" Height="11" RadiusX="2.5" RadiusY="2.5"
+                                                   Fill="{DynamicResource TextFillColorPrimaryBrush}" />
+                                        <Ellipse Canvas.Left="29.5" Canvas.Top="33" Width="5" Height="5" Fill="#22C55E" />
+                                    </Canvas>
+                                </Viewbox>
+                            </Border>
+
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="6,0,12,0">
+                                <TextBlock Text="Viper V3 HyperSpeed" FontSize="15" FontWeight="SemiBold" />
+                                <StackPanel Orientation="Horizontal" Margin="0,3,0,6">
+                                    <Ellipse x:Name="HomeViperDot" Width="7" Height="7" VerticalAlignment="Center" Margin="0,0,6,0"
+                                             Fill="{DynamicResource TextFillColorDisabledBrush}" />
+                                    <TextBlock x:Name="HomeViperStatus" Style="{StaticResource RowDescription}" Margin="0"
+                                               Text="{DynamicResource S.LookingForMouse}" />
+                                </StackPanel>
+                                <ProgressBar x:Name="HomeViperBar" Height="4" Minimum="0" Maximum="100" Value="0" />
+                            </StackPanel>
+
+                            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock x:Name="HomeViperBattery" Text="—" FontSize="20" FontWeight="SemiBold"
+                                           VerticalAlignment="Center" Margin="0,0,10,0" />
+                                <TextBlock Text="&#xE76C;" FontFamily="{StaticResource IconFont}" FontSize="12"
+                                           VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                            </StackPanel>
+                        </Grid>
+                    </Button>
+
+                    <!-- CMF Headphone Pro Card -->
+                    <Button x:Name="HomeCmfCard" Style="{StaticResource DeviceCardButton}" Click="NavCmf_Click">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="72" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+
+                            <!-- Fluent Vector Illustration: CMF Headphone Pro -->
+                            <Border Width="60" Height="60" CornerRadius="10"
+                                    Background="{DynamicResource SubtleFillColorSecondaryBrush}"
+                                    HorizontalAlignment="Left" VerticalAlignment="Center">
+                                <Viewbox Width="42" Height="42">
+                                    <Canvas Width="64" Height="64">
+                                        <Path Data="M12,34 A20,21 0 0 1 52,34"
+                                              Stroke="{DynamicResource TextFillColorPrimaryBrush}" StrokeThickness="4.2"
+                                              StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                                        <Path Data="M16,32 A16,17 0 0 1 48,32"
+                                              Stroke="{DynamicResource TextFillColorSecondaryBrush}" StrokeThickness="1.5" />
+                                        <!-- Left & right rounded over-ear cups -->
+                                        <Rectangle Canvas.Left="7" Canvas.Top="31" Width="13" Height="22" RadiusX="6.5" RadiusY="6.5"
+                                                   Stroke="{DynamicResource TextFillColorPrimaryBrush}" StrokeThickness="2.5"
+                                                   Fill="{DynamicResource CardBackgroundFillColorSecondaryBrush}" />
+                                        <Rectangle Canvas.Left="44" Canvas.Top="31" Width="13" Height="22" RadiusX="6.5" RadiusY="6.5"
+                                                   Stroke="{DynamicResource TextFillColorPrimaryBrush}" StrokeThickness="2.5"
+                                                   Fill="{DynamicResource CardBackgroundFillColorSecondaryBrush}" />
+                                        <!-- Signature CMF orange accent dot / roller -->
+                                        <Ellipse Canvas.Left="48" Canvas.Top="39" Width="5" Height="5" Fill="#FF5722" />
+                                    </Canvas>
+                                </Viewbox>
+                            </Border>
+
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="6,0,12,0">
+                                <TextBlock x:Name="HomeCmfName" Text="CMF Headphone Pro" FontSize="15" FontWeight="SemiBold" />
+                                <StackPanel Orientation="Horizontal" Margin="0,3,0,6">
+                                    <Ellipse x:Name="HomeCmfDot" Width="7" Height="7" VerticalAlignment="Center" Margin="0,0,6,0"
+                                             Fill="{DynamicResource TextFillColorDisabledBrush}" />
+                                    <TextBlock x:Name="HomeCmfStatus" Style="{StaticResource RowDescription}" Margin="0"
+                                               Text="{DynamicResource S.Disconnected}" />
+                                </StackPanel>
+                                <ProgressBar x:Name="HomeCmfBar" Height="4" Minimum="0" Maximum="100" Value="0" />
+                            </StackPanel>
+
+                            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock x:Name="HomeCmfBattery" Text="—" FontSize="20" FontWeight="SemiBold"
+                                           VerticalAlignment="Center" Margin="0,0,10,0" />
+                                <TextBlock Text="&#xE76C;" FontFamily="{StaticResource IconFont}" FontSize="12"
+                                           VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                            </StackPanel>
+                        </Grid>
+                    </Button>
+
+                    <!-- Samsung Galaxy Buds 2 Card -->
+                    <Button x:Name="HomeBudsCard" Style="{StaticResource DeviceCardButton}" Click="NavBuds_Click">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="72" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+
+                            <!-- Fluent Vector Illustration: Samsung Galaxy Buds 2 & Rounded Case -->
+                            <Border Width="60" Height="60" CornerRadius="10"
+                                    Background="{DynamicResource SubtleFillColorSecondaryBrush}"
+                                    HorizontalAlignment="Left" VerticalAlignment="Center">
+                                <Viewbox Width="42" Height="42">
+                                    <Canvas Width="64" Height="64">
+                                        <!-- Rounded square Galaxy Buds 2 case in back -->
+                                        <Rectangle Canvas.Left="10" Canvas.Top="12" Width="44" Height="40" RadiusX="11" RadiusY="11"
+                                                   Stroke="{DynamicResource TextFillColorPrimaryBrush}" StrokeThickness="2.6"
+                                                   Fill="{DynamicResource CardBackgroundFillColorSecondaryBrush}" />
+                                        <Line X1="10" Y1="31" X2="54" Y2="31"
+                                              Stroke="{DynamicResource TextFillColorSecondaryBrush}" StrokeThickness="1.8" />
+                                        <!-- Case LED dot -->
+                                        <Ellipse Canvas.Left="30" Canvas.Top="36" Width="4" Height="4" Fill="#3B82F6" />
+                                        <!-- Left & right pebble earbuds -->
+                                        <Ellipse Canvas.Left="18" Canvas.Top="17" Width="10" Height="10"
+                                                 Fill="{DynamicResource TextFillColorPrimaryBrush}" />
+                                        <Ellipse Canvas.Left="36" Canvas.Top="17" Width="10" Height="10"
+                                                 Fill="{DynamicResource TextFillColorPrimaryBrush}" />
+                                    </Canvas>
+                                </Viewbox>
+                            </Border>
+
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="6,0,12,0">
+                                <TextBlock x:Name="HomeBudsName" Text="Galaxy Buds 2" FontSize="15" FontWeight="SemiBold" />
+                                <StackPanel Orientation="Horizontal" Margin="0,3,0,6">
+                                    <Ellipse x:Name="HomeBudsDot" Width="7" Height="7" VerticalAlignment="Center" Margin="0,0,6,0"
+                                             Fill="{DynamicResource TextFillColorDisabledBrush}" />
+                                    <TextBlock x:Name="HomeBudsStatus" Style="{StaticResource RowDescription}" Margin="0"
+                                               Text="{DynamicResource S.Disconnected}" />
+                                </StackPanel>
+                                <ProgressBar x:Name="HomeBudsBar" Height="4" Minimum="0" Maximum="100" Value="0" />
+                            </StackPanel>
+
+                            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock x:Name="HomeBudsBattery" Text="—" FontSize="15" FontWeight="SemiBold"
+                                           VerticalAlignment="Center" Margin="0,0,10,0" />
+                                <TextBlock Text="&#xE76C;" FontFamily="{StaticResource IconFont}" FontSize="12"
+                                           VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                            </StackPanel>
+                        </Grid>
+                    </Button>
+                </StackPanel>
+
+                <!-- ======================== VIPER V3 PAGE ======================== -->
+                <StackPanel x:Name="ViperPage" Visibility="Collapsed">
+                    <Grid Margin="0,0,0,16">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <Border Width="48" Height="48" CornerRadius="10"
+                                Background="{DynamicResource AccentFillColorDefaultBrush}" VerticalAlignment="Center">
+                            <TextBlock Text="&#xE962;" FontFamily="{StaticResource IconFont}" FontSize="24"
+                                       Foreground="{DynamicResource TextOnAccentFillColorPrimaryBrush}"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <StackPanel Grid.Column="1" Margin="14,0,8,0" VerticalAlignment="Center">
+                            <TextBlock Text="Viper V3 HyperSpeed" FontSize="20" FontWeight="SemiBold" />
+                            <TextBlock x:Name="StatusText" Style="{StaticResource RowDescription}" Text="{DynamicResource S.LookingForMouse}" />
+                        </StackPanel>
+                        <Button x:Name="RefreshButton" Grid.Column="2" VerticalAlignment="Center"
+                                Width="36" Height="32" Padding="0" Click="RefreshViper_Click" ToolTip="{DynamicResource S.Refresh}">
+                            <TextBlock Text="&#xE72C;" FontFamily="{StaticResource IconFont}" FontSize="14" />
+                        </Button>
+                    </Grid>
+
+                    <!-- Battery -->
+                    <Border Style="{StaticResource Card}" Padding="20,16">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel>
+                                <TextBlock Text="{DynamicResource S.Battery}" Style="{StaticResource RowDescription}" Margin="0" />
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock x:Name="BatteryPrefix" Text="%" FontSize="20" Margin="0,0,2,8"
+                                               VerticalAlignment="Bottom" Visibility="Collapsed"
+                                               Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                    <TextBlock x:Name="BatteryText" Text="—" FontSize="40" FontWeight="SemiBold" />
+                                    <TextBlock x:Name="BatteryUnit" Text="%" FontSize="20" Margin="2,0,0,8"
+                                               VerticalAlignment="Bottom" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                </StackPanel>
+                                <ProgressBar x:Name="BatteryBar" Height="4" Minimum="0" Maximum="100" Value="0" Margin="0,6,0,4" />
+                            </StackPanel>
+                            <TextBlock x:Name="BatteryGlyph" Grid.Column="1" Text="&#xE850;" FontFamily="{StaticResource IconFont}"
+                                       FontSize="44" Margin="20,0,0,0" VerticalAlignment="Center"
+                                       Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                        </Grid>
+                    </Border>
+
+                    <StackPanel x:Name="ViperSettingsPanel" IsEnabled="False">
+                        <TextBlock Text="{DynamicResource S.Sensitivity}" Style="{StaticResource SectionHeader}" />
+                        <Border Style="{StaticResource Card}">
+                            <StackPanel>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="{DynamicResource S.DpiStages}" Style="{StaticResource RowTitle}" />
+                                    <TextBlock x:Name="CurrentDpiText" Grid.Column="1" Margin="12,0,0,0"
+                                               Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                </Grid>
+
+                                <ItemsControl x:Name="StagesList" Margin="0,8,0,0">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Grid Margin="0,4">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="130" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <RadioButton GroupName="ActiveStage" Content="{Binding Label}"
+                                                             IsChecked="{Binding IsActive, Mode=TwoWay}" VerticalAlignment="Center"
+                                                             ToolTip="{DynamicResource S.ActiveStage}" />
+                                                <Ellipse Grid.Column="1" Width="12" Height="12" Margin="0,0,14,0"
+                                                         VerticalAlignment="Center" Fill="{Binding Brush}"
+                                                         ToolTip="{DynamicResource S.StageColour}" />
+                                                <TextBox Grid.Column="2" Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}"
+                                                         VerticalContentAlignment="Center" ToolTip="{DynamicResource S.DpiHint}" />
+                                                <Button Grid.Column="3" Margin="8,0,0,0" Width="32" Height="32" Padding="0"
+                                                        IsEnabled="{Binding CanRemove}" Click="RemoveStage_Click"
+                                                        ToolTip="{DynamicResource S.RemoveStage}">
+                                                    <TextBlock Text="&#xE74D;" FontFamily="{StaticResource IconFont}" FontSize="13" />
+                                                </Button>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+
+                                <Grid Margin="0,12,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <Button x:Name="AddStageButton" Content="{DynamicResource S.AddStage}" Click="AddStage_Click" Padding="12,5" />
+                                    <Button x:Name="RevertStagesButton" Grid.Column="2" Content="{DynamicResource S.Undo}" Click="RevertStages_Click"
+                                            IsEnabled="False" Padding="12,5" Margin="0,0,8,0" />
+                                    <Button x:Name="ApplyStagesButton" Grid.Column="3" Content="{DynamicResource S.Save}" Click="ApplyStages_Click"
+                                            IsEnabled="False" Padding="16,5" />
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource Card}">
+                            <Grid Style="{StaticResource RowGrid}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="{DynamicResource S.PollingRate}" Style="{StaticResource RowTitle}" VerticalAlignment="Center" />
+                                <ComboBox x:Name="PollingCombo" Grid.Column="1" Width="150" VerticalAlignment="Center"
+                                          DisplayMemberPath="Label" SelectionChanged="PollingCombo_SelectionChanged" />
+                            </Grid>
+                        </Border>
+
+                        <TextBlock Text="{DynamicResource S.Power}" Style="{StaticResource SectionHeader}" />
+                        <Border Style="{StaticResource Card}">
+                            <Grid Style="{StaticResource RowGrid}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="{DynamicResource S.BatteryType}" Style="{StaticResource RowTitle}" />
+                                    <TextBlock Text="{DynamicResource S.BatteryTypeHint}" Style="{StaticResource RowDescription}" />
+                                </StackPanel>
+                                <ComboBox x:Name="ChemistryCombo" Grid.Column="1" Width="180" VerticalAlignment="Center"
+                                          DisplayMemberPath="Label" SelectionChanged="ChemistryCombo_SelectionChanged" />
+                            </Grid>
+                        </Border>
+
+                        <Border Style="{StaticResource Card}">
+                            <Grid Style="{StaticResource RowGrid}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="{DynamicResource S.SleepAfter}" Style="{StaticResource RowTitle}" VerticalAlignment="Center" />
+                                <ComboBox x:Name="SleepCombo" Grid.Column="1" Width="150" VerticalAlignment="Center"
+                                          DisplayMemberPath="Label" SelectionChanged="SleepCombo_SelectionChanged" />
+                            </Grid>
+                        </Border>
+
+                        <Border Style="{StaticResource Card}">
+                            <Grid Style="{StaticResource RowGrid}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="{DynamicResource S.LowBatteryWarning}" Style="{StaticResource RowTitle}" VerticalAlignment="Center" />
+                                <ComboBox x:Name="LowBatteryCombo" Grid.Column="1" Width="150" VerticalAlignment="Center"
+                                          DisplayMemberPath="Label" SelectionChanged="LowBatteryCombo_SelectionChanged" />
+                            </Grid>
+                        </Border>
+                    </StackPanel>
+                </StackPanel>
+
+                <!-- ======================== CMF HEADPHONE PRO PAGE ======================== -->
+                <StackPanel x:Name="CmfPage" Visibility="Collapsed">
+                    <Grid Margin="0,0,0,16">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <Border Width="48" Height="48" CornerRadius="10"
+                                Background="{DynamicResource AccentFillColorDefaultBrush}" VerticalAlignment="Center">
+                            <TextBlock Text="&#xE7F6;" FontFamily="{StaticResource IconFont}" FontSize="24"
+                                       Foreground="{DynamicResource TextOnAccentFillColorPrimaryBrush}"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <StackPanel Grid.Column="1" Margin="14,0,8,0" VerticalAlignment="Center">
+                            <TextBlock x:Name="CmfHeaderName" Text="CMF Headphone Pro" FontSize="20" FontWeight="SemiBold" />
+                            <TextBlock x:Name="CmfStatusText" Style="{StaticResource RowDescription}" Text="{DynamicResource S.Disconnected}" />
+                        </StackPanel>
+                        <Button x:Name="CmfDisconnectButton" Grid.Column="2" VerticalAlignment="Center" Margin="0,0,8,0"
+                                Padding="12,5" Content="{DynamicResource S.Disconnect}" Click="CmfDisconnect_Click" Visibility="Collapsed" />
+                        <Button Grid.Column="3" VerticalAlignment="Center" Width="36" Height="32" Padding="0"
+                                Click="RefreshCmf_Click" ToolTip="{DynamicResource S.Refresh}">
+                            <TextBlock Text="&#xE72C;" FontFamily="{StaticResource IconFont}" FontSize="14" />
+                        </Button>
+                    </Grid>
+
+                    <!-- Battery -->
+                    <Border Style="{StaticResource Card}" Padding="20,16">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel>
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="{DynamicResource S.Battery}" Style="{StaticResource RowDescription}" Margin="0" />
+                                    <TextBlock x:Name="CmfChargingBadge" Text="{DynamicResource S.Charging}" Style="{StaticResource RowDescription}"
+                                               Margin="10,0,0,0" Foreground="{DynamicResource SystemFillColorSuccessBrush}" Visibility="Collapsed" />
+                                </StackPanel>
+                                <TextBlock x:Name="CmfBatteryText" Text="—" FontSize="38" FontWeight="SemiBold" />
+                                <ProgressBar x:Name="CmfBatteryBar" Height="4" Minimum="0" Maximum="100" Value="0" Margin="0,6,0,4" />
+                            </StackPanel>
+                            <TextBlock x:Name="CmfBatteryGlyph" Grid.Column="1" Text="&#xE850;" FontFamily="{StaticResource IconFont}"
+                                       FontSize="44" Margin="20,0,0,0" VerticalAlignment="Center"
+                                       Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                        </Grid>
+                    </Border>
+
+                    <TextBlock x:Name="CmfOfflineHint" Text="{DynamicResource S.BluetoothOfflineHint}"
+                               Style="{StaticResource RowDescription}" Margin="4,4,4,8" />
+
+                    <StackPanel x:Name="CmfControlsPanel" IsEnabled="False">
+                        <TextBlock Text="{DynamicResource S.NoiseControl}" Style="{StaticResource SectionHeader}" />
+                        <Border Style="{StaticResource Card}">
+                            <Grid Style="{StaticResource RowGrid}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="{DynamicResource S.NoiseMode}" Style="{StaticResource RowTitle}" VerticalAlignment="Center" />
+                                <ComboBox x:Name="CmfAncCombo" Grid.Column="1" Width="190" VerticalAlignment="Center"
+                                          DisplayMemberPath="Label" SelectionChanged="CmfAncCombo_SelectionChanged" />
+                            </Grid>
+                        </Border>
+
+                        <TextBlock Text="{DynamicResource S.Sound}" Style="{StaticResource SectionHeader}" />
+                        <Border Style="{StaticResource Card}">
+                            <StackPanel>
+                                <Grid Style="{StaticResource RowGrid}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="{DynamicResource S.Equalizer}" Style="{StaticResource RowTitle}" VerticalAlignment="Center" />
+                                    <ComboBox x:Name="CmfEqCombo" Grid.Column="1" Width="190" VerticalAlignment="Center"
+                                              DisplayMemberPath="Label" SelectionChanged="CmfEqCombo_SelectionChanged" />
+                                </Grid>
+
+                                <!-- 3-band Custom EQ (visible when Custom preset is selected) -->
+                                <StackPanel x:Name="CmfCustomEqPanel" Margin="0,12,0,0" Visibility="Collapsed">
+                                    <Grid Margin="0,4">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="70" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="42" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="{DynamicResource S.EqBass}" VerticalAlignment="Center" />
+                                        <Slider x:Name="CmfBassSlider" Grid.Column="1" Minimum="-6" Maximum="6" IsSnapToTickEnabled="True" TickFrequency="1"
+                                                ValueChanged="CmfCustomEq_ValueChanged" />
+                                        <TextBlock x:Name="CmfBassValue" Grid.Column="2" Text="0" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                    </Grid>
+                                    <Grid Margin="0,4">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="70" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="42" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="{DynamicResource S.EqMid}" VerticalAlignment="Center" />
+                                        <Slider x:Name="CmfMidSlider" Grid.Column="1" Minimum="-6" Maximum="6" IsSnapToTickEnabled="True" TickFrequency="1"
+                                                ValueChanged="CmfCustomEq_ValueChanged" />
+                                        <TextBlock x:Name="CmfMidValue" Grid.Column="2" Text="0" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                    </Grid>
+                                    <Grid Margin="0,4">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="70" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="42" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="{DynamicResource S.EqTreble}" VerticalAlignment="Center" />
+                                        <Slider x:Name="CmfTrebleSlider" Grid.Column="1" Minimum="-6" Maximum="6" IsSnapToTickEnabled="True" TickFrequency="1"
+                                                ValueChanged="CmfCustomEq_ValueChanged" />
+                                        <TextBlock x:Name="CmfTrebleValue" Grid.Column="2" Text="0" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                    </Grid>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource Card}">
+                            <Grid Style="{StaticResource RowGrid}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="{DynamicResource S.SpatialAudio}" Style="{StaticResource RowTitle}" VerticalAlignment="Center" />
+                                <ComboBox x:Name="CmfSpatialCombo" Grid.Column="1" Width="190" VerticalAlignment="Center"
+                                          DisplayMemberPath="Label" SelectionChanged="CmfSpatialCombo_SelectionChanged" />
+                            </Grid>
+                        </Border>
+
+                        <Border Style="{StaticResource Card}">
+                            <Grid Style="{StaticResource RowGrid}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                                    <TextBlock Text="{DynamicResource S.PersonalSound}" Style="{StaticResource RowTitle}" />
+                                    <TextBlock Text="{DynamicResource S.PersonalSoundHint}" Style="{StaticResource RowDescription}" />
+                                </StackPanel>
+                                <CheckBox x:Name="CmfPersonalSoundCheck" Grid.Column="1" Content="{DynamicResource S.On}"
+                                          VerticalAlignment="Center" Click="CmfPersonalSound_Click" />
+                            </Grid>
+                        </Border>
+
+                        <Border Style="{StaticResource Card}">
+                            <Grid Style="{StaticResource RowGrid}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                                    <TextBlock Text="{DynamicResource S.LowLatency}" Style="{StaticResource RowTitle}" />
+                                    <TextBlock Text="{DynamicResource S.LowLatencyHint}" Style="{StaticResource RowDescription}" />
+                                </StackPanel>
+                                <CheckBox x:Name="CmfLatencyCheck" Grid.Column="1" Content="{DynamicResource S.On}"
+                                          VerticalAlignment="Center" Click="CmfLatency_Click" />
+                            </Grid>
+                        </Border>
+                    </StackPanel>
+                </StackPanel>
+
+                <!-- ======================== GALAXY BUDS 2 PAGE ======================== -->
+                <StackPanel x:Name="BudsPage" Visibility="Collapsed">
+                    <Grid Margin="0,0,0,16">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <Border Width="48" Height="48" CornerRadius="10"
+                                Background="{DynamicResource AccentFillColorDefaultBrush}" VerticalAlignment="Center">
+                            <TextBlock Text="&#xE95B;" FontFamily="{StaticResource IconFont}" FontSize="24"
+                                       Foreground="{DynamicResource TextOnAccentFillColorPrimaryBrush}"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <StackPanel Grid.Column="1" Margin="14,0,8,0" VerticalAlignment="Center">
+                            <TextBlock x:Name="BudsHeaderName" Text="Galaxy Buds 2" FontSize="20" FontWeight="SemiBold" />
+                            <TextBlock x:Name="BudsStatusText" Style="{StaticResource RowDescription}" Text="{DynamicResource S.Disconnected}" />
+                        </StackPanel>
+                        <Button x:Name="BudsDisconnectButton" Grid.Column="2" VerticalAlignment="Center" Margin="0,0,8,0"
+                                Padding="12,5" Content="{DynamicResource S.Disconnect}" Click="BudsDisconnect_Click" Visibility="Collapsed" />
+                        <Button Grid.Column="3" VerticalAlignment="Center" Width="36" Height="32" Padding="0"
+                                Click="RefreshBuds_Click" ToolTip="{DynamicResource S.Refresh}">
+                            <TextBlock Text="&#xE72C;" FontFamily="{StaticResource IconFont}" FontSize="14" />
+                        </Button>
+                    </Grid>
+
+                    <!-- Left / Right / Case Battery Card -->
+                    <Border Style="{StaticResource Card}" Padding="18,16">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="14" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="14" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="{DynamicResource S.LeftBud}" Style="{StaticResource RowDescription}" Margin="0" />
+                                <TextBlock x:Name="BudsLeftBattery" Text="—" FontSize="28" FontWeight="SemiBold" Margin="0,2,0,0" />
+                                <TextBlock x:Name="BudsLeftPlacement" Text="—" Style="{StaticResource RowDescription}" Margin="0,0,0,6" />
+                                <ProgressBar x:Name="BudsLeftBar" Height="4" Minimum="0" Maximum="100" Value="0" />
+                            </StackPanel>
+
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="{DynamicResource S.RightBud}" Style="{StaticResource RowDescription}" Margin="0" />
+                                <TextBlock x:Name="BudsRightBattery" Text="—" FontSize="28" FontWeight="SemiBold" Margin="0,2,0,0" />
+                                <TextBlock x:Name="BudsRightPlacement" Text="—" Style="{StaticResource RowDescription}" Margin="0,0,0,6" />
+                                <ProgressBar x:Name="BudsRightBar" Height="4" Minimum="0" Maximum="100" Value="0" />
+                            </StackPanel>
+
+                            <StackPanel Grid.Column="4">
+                                <TextBlock Text="{DynamicResource S.CaseBattery}" Style="{StaticResource RowDescription}" Margin="0" />
+                                <TextBlock x:Name="BudsCaseBattery" Text="—" FontSize="28" FontWeight="SemiBold" Margin="0,2,0,0" />
+                                <TextBlock x:Name="BudsCaseStatus" Text=" " Style="{StaticResource RowDescription}" Margin="0,0,0,6" />
+                                <ProgressBar x:Name="BudsCaseBar" Height="4" Minimum="0" Maximum="100" Value="0" />
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+
+                    <TextBlock x:Name="BudsOfflineHint" Text="{DynamicResource S.BluetoothOfflineHint}"
+                               Style="{StaticResource RowDescription}" Margin="4,4,4,8" />
+
+                    <StackPanel x:Name="BudsControlsPanel" IsEnabled="False">
+                        <TextBlock Text="{DynamicResource S.NoiseControl}" Style="{StaticResource SectionHeader}" />
+                        <Border Style="{StaticResource Card}">
+                            <Grid Style="{StaticResource RowGrid}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="{DynamicResource S.NoiseMode}" Style="{StaticResource RowTitle}" VerticalAlignment="Center" />
+                                <ComboBox x:Name="BudsNoiseCombo" Grid.Column="1" Width="190" VerticalAlignment="Center"
+                                          DisplayMemberPath="Label" SelectionChanged="BudsNoiseCombo_SelectionChanged" />
+                            </Grid>
+                        </Border>
+
+                        <Border Style="{StaticResource Card}">
+                            <Grid Style="{StaticResource RowGrid}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="{DynamicResource S.AmbientVolume}" Style="{StaticResource RowTitle}" VerticalAlignment="Center" />
+                                <ComboBox x:Name="BudsAmbientVolCombo" Grid.Column="1" Width="190" VerticalAlignment="Center"
+                                          DisplayMemberPath="Label" SelectionChanged="BudsAmbientVolCombo_SelectionChanged" />
+                            </Grid>
+                        </Border>
+
+                        <TextBlock Text="{DynamicResource S.Sound}" Style="{StaticResource SectionHeader}" />
+                        <Border Style="{StaticResource Card}">
+                            <Grid Style="{StaticResource RowGrid}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="{DynamicResource S.Equalizer}" Style="{StaticResource RowTitle}" VerticalAlignment="Center" />
+                                <ComboBox x:Name="BudsEqCombo" Grid.Column="1" Width="190" VerticalAlignment="Center"
+                                          DisplayMemberPath="Label" SelectionChanged="BudsEqCombo_SelectionChanged" />
+                            </Grid>
+                        </Border>
+
+                        <Border Style="{StaticResource Card}">
+                            <Grid Style="{StaticResource RowGrid}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                                    <TextBlock Text="{DynamicResource S.GamingMode}" Style="{StaticResource RowTitle}" />
+                                    <TextBlock Text="{DynamicResource S.GamingModeHint}" Style="{StaticResource RowDescription}" />
+                                </StackPanel>
+                                <CheckBox x:Name="BudsGamingCheck" Grid.Column="1" Content="{DynamicResource S.On}"
+                                          VerticalAlignment="Center" Click="BudsGaming_Click" />
+                            </Grid>
+                        </Border>
+
+                        <TextBlock Text="{DynamicResource S.ControlsAndExtras}" Style="{StaticResource SectionHeader}" />
+                        <Border Style="{StaticResource Card}">
+                            <Grid Style="{StaticResource RowGrid}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                                    <TextBlock Text="{DynamicResource S.TouchpadLock}" Style="{StaticResource RowTitle}" />
+                                    <TextBlock Text="{DynamicResource S.TouchpadLockHint}" Style="{StaticResource RowDescription}" />
+                                </StackPanel>
+                                <CheckBox x:Name="BudsTouchLockCheck" Grid.Column="1" Content="{DynamicResource S.On}"
+                                          VerticalAlignment="Center" Click="BudsTouchLock_Click" />
+                            </Grid>
+                        </Border>
+
+                        <Border Style="{StaticResource Card}">
+                            <Grid Style="{StaticResource RowGrid}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                                    <TextBlock Text="{DynamicResource S.SeamlessConnection}" Style="{StaticResource RowTitle}" />
+                                    <TextBlock Text="{DynamicResource S.SeamlessConnectionHint}" Style="{StaticResource RowDescription}" />
+                                </StackPanel>
+                                <CheckBox x:Name="BudsSeamlessCheck" Grid.Column="1" Content="{DynamicResource S.On}"
+                                          VerticalAlignment="Center" Click="BudsSeamless_Click" />
+                            </Grid>
+                        </Border>
+
+                        <Border Style="{StaticResource Card}">
+                            <Grid Style="{StaticResource RowGrid}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                                    <TextBlock Text="{DynamicResource S.FindMyEarbuds}" Style="{StaticResource RowTitle}" />
+                                    <TextBlock Text="{DynamicResource S.FindMyEarbudsHint}" Style="{StaticResource RowDescription}" />
+                                </StackPanel>
+                                <Button x:Name="BudsFindButton" Grid.Column="1" Content="{DynamicResource S.StartBeep}"
+                                        Click="BudsFind_Click" Padding="14,5" VerticalAlignment="Center" />
+                            </Grid>
+                        </Border>
+                    </StackPanel>
+                </StackPanel>
+
+                <!-- ======================== SETTINGS PAGE ======================== -->
+                <StackPanel x:Name="SettingsPage" Visibility="Collapsed">
+                    <TextBlock Text="{DynamicResource S.NavSettings}" FontSize="24" FontWeight="SemiBold" Margin="0,0,0,14" />
+
+                    <Border x:Name="InstallCard" Style="{StaticResource Card}">
+                        <Grid Style="{StaticResource RowGrid}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                                <TextBlock x:Name="InstallTitle" Text="{DynamicResource S.InstallTitle}" Style="{StaticResource RowTitle}" />
+                                <TextBlock Text="{DynamicResource S.InstallHint}" Style="{StaticResource RowDescription}" />
+                            </StackPanel>
+                            <Button x:Name="InstallButton" Grid.Column="1" Content="{DynamicResource S.InstallButton}"
+                                    Click="Install_Click" Padding="16,5" VerticalAlignment="Center" />
+                        </Grid>
+                    </Border>
+
+                    <TextBlock Text="{DynamicResource S.App}" Style="{StaticResource SectionHeader}" />
+                    <Border Style="{StaticResource Card}">
+                        <Grid Style="{StaticResource RowGrid}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="{DynamicResource S.Theme}" Style="{StaticResource RowTitle}" VerticalAlignment="Center" />
+                            <ComboBox x:Name="ThemeCombo" Grid.Column="1" Width="190" VerticalAlignment="Center"
+                                      DisplayMemberPath="Label" SelectionChanged="ThemeCombo_SelectionChanged" />
+                        </Grid>
+                    </Border>
+
+                    <Border Style="{StaticResource Card}">
+                        <Grid Style="{StaticResource RowGrid}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="{DynamicResource S.Language}" Style="{StaticResource RowTitle}" VerticalAlignment="Center" />
+                            <ComboBox x:Name="LanguageCombo" Grid.Column="1" Width="190" VerticalAlignment="Center"
+                                      DisplayMemberPath="Label" SelectionChanged="LanguageCombo_SelectionChanged" />
+                        </Grid>
+                    </Border>
+
+                    <Border Style="{StaticResource Card}">
+                        <Grid Style="{StaticResource RowGrid}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                                <TextBlock Text="{DynamicResource S.TrayIconDisplay}" Style="{StaticResource RowTitle}" />
+                                <TextBlock Text="{DynamicResource S.TrayIconDisplayHint}" Style="{StaticResource RowDescription}" />
+                            </StackPanel>
+                            <ComboBox x:Name="TrayPinCombo" Grid.Column="1" Width="190" VerticalAlignment="Center"
+                                      DisplayMemberPath="Label" SelectionChanged="TrayPinCombo_SelectionChanged" />
+                        </Grid>
+                    </Border>
+
+                    <Border Style="{StaticResource Card}">
+                        <Grid Style="{StaticResource RowGrid}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="{DynamicResource S.LowBatteryNotification}" Style="{StaticResource RowTitle}" VerticalAlignment="Center" />
+                            <CheckBox x:Name="NotifyCheck" Grid.Column="1" Content="{DynamicResource S.On}"
+                                      VerticalAlignment="Center" Click="NotifyCheck_Click" />
+                        </Grid>
+                    </Border>
+
+                    <Border Style="{StaticResource Card}">
+                        <Grid Style="{StaticResource RowGrid}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="{DynamicResource S.AudioLowBattery}" Style="{StaticResource RowTitle}" VerticalAlignment="Center" />
+                            <ComboBox x:Name="AudioLowBatteryCombo" Grid.Column="1" Width="150" VerticalAlignment="Center"
+                                      DisplayMemberPath="Label" SelectionChanged="AudioLowBatteryCombo_SelectionChanged" />
+                        </Grid>
+                    </Border>
+
+                    <Border Style="{StaticResource Card}">
+                        <Grid Style="{StaticResource RowGrid}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock Text="{DynamicResource S.ShowDpiOnScreen}" Style="{StaticResource RowTitle}" />
+                                <Button Content="{DynamicResource S.OpenEventLog}" Click="OpenEventLog_Click"
+                                        HorizontalAlignment="Left" Padding="0" Margin="0,2,0,0"
+                                        Background="Transparent" BorderThickness="0" Cursor="Hand"
+                                        FontSize="12" Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" />
+                            </StackPanel>
+                            <CheckBox x:Name="OsdCheck" Grid.Column="1" Content="{DynamicResource S.On}"
+                                      VerticalAlignment="Center" Click="OsdCheck_Click" />
+                        </Grid>
+                    </Border>
+
+                    <Border Style="{StaticResource Card}">
+                        <Grid Style="{StaticResource RowGrid}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                                <TextBlock Text="{DynamicResource S.ShowAncOnScreen}" Style="{StaticResource RowTitle}" />
+                                <TextBlock Text="{DynamicResource S.ShowAncOnScreenHint}" Style="{StaticResource RowDescription}" />
+                            </StackPanel>
+                            <CheckBox x:Name="AncOsdCheck" Grid.Column="1" Content="{DynamicResource S.On}"
+                                      VerticalAlignment="Center" Click="AncOsdCheck_Click" />
+                        </Grid>
+                    </Border>
+
+                    <Border Style="{StaticResource Card}">
+                        <Grid Style="{StaticResource RowGrid}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="{DynamicResource S.ShowConnectOnScreen}" Style="{StaticResource RowTitle}" VerticalAlignment="Center" />
+                            <CheckBox x:Name="ConnectOsdCheck" Grid.Column="1" Content="{DynamicResource S.On}"
+                                      VerticalAlignment="Center" Click="ConnectOsdCheck_Click" />
+                        </Grid>
+                    </Border>
+
+                    <Border Style="{StaticResource Card}">
+                        <Grid Style="{StaticResource RowGrid}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                                <TextBlock Text="{DynamicResource S.AncHotkey}" Style="{StaticResource RowTitle}" />
+                                <TextBlock Text="{DynamicResource S.AncHotkeyHint}" Style="{StaticResource RowDescription}" />
+                            </StackPanel>
+                            <CheckBox x:Name="AncHotkeyCheck" Grid.Column="1" Content="{DynamicResource S.On}"
+                                      VerticalAlignment="Center" Click="AncHotkeyCheck_Click" />
+                        </Grid>
+                    </Border>
+
+                    <Border Style="{StaticResource Card}">
+                        <Grid Style="{StaticResource RowGrid}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="{DynamicResource S.StartWithWindows}" Style="{StaticResource RowTitle}" VerticalAlignment="Center" />
+                            <CheckBox x:Name="StartupCheck" Grid.Column="1" Content="{DynamicResource S.On}"
+                                      VerticalAlignment="Center" Click="StartupCheck_Click" />
+                        </Grid>
+                    </Border>
+
+                    <Border Style="{StaticResource Card}">
+                        <Grid Style="{StaticResource RowGrid}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="{DynamicResource S.OpenDeviceLog}" Style="{StaticResource RowTitle}" VerticalAlignment="Center" />
+                            <Button Grid.Column="1" Content="{DynamicResource S.OpenDeviceLog}" Click="OpenDeviceLog_Click"
+                                    Padding="12,5" VerticalAlignment="Center" />
+                        </Grid>
+                    </Border>
+                </StackPanel>
+
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</Window>

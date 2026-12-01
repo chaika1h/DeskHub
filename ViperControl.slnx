@@ -1,9 +1,0 @@
-<Solution>
-  <Folder Name="/src/">
-    <Project Path="src/ViperControl.Core/ViperControl.Core.csproj" />
-    <Project Path="src/ViperControl/ViperControl.csproj" />
-  </Folder>
-  <Folder Name="/tests/">
-    <Project Path="tests/ViperControl.Tests/ViperControl.Tests.csproj" />
-  </Folder>
-</Solution>

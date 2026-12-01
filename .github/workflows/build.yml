@@ -1,0 +1,36 @@
+name: Build & Test DeskHub
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Run protocol tests
+        run: dotnet test tests/DeskHub.Tests -c Release
+
+      - name: Publish DeskHub (framework-dependent)
+        run: dotnet publish src/DeskHub -c Release -p:SelfContained=false -o dist/small
+
+      - name: Publish DeskHub (standalone)
+        run: dotnet publish src/DeskHub -c Release --self-contained true -p:EnableCompressionInSingleFile=true -o dist/standalone
+
+      - name: Upload DeskHub.exe artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: DeskHub-win-x64
+          path: |
+            dist/small/DeskHub.exe
+            dist/standalone/DeskHub.exe
