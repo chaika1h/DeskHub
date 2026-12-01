@@ -325,7 +325,7 @@ public partial class MainWindow
         if (profile.MouseDpi is { } dpi and > 0) summaryParts.Add($"{dpi} DPI");
         if (profile.MousePollingHz is { } hz and > 0) summaryParts.Add($"{hz} Hz");
         if (profile.GamingLowLatency != ProfileTriState.Unchanged)
-            summaryParts.Add($"{Loc.T("LowLatency")}: {(profile.GamingLowLatency == ProfileTriState.On ? "On" : "Off")}");
+            summaryParts.Add($"{Loc.T("LowLatency")}: {(profile.GamingLowLatency == ProfileTriState.On ? Loc.T("On") : Loc.T("Off"))}");
         if (profile.NoiseControl != ProfileNoiseAction.Unchanged)
         {
             summaryParts.Add(profile.NoiseControl switch
@@ -444,7 +444,7 @@ public partial class MainWindow
             var gamingChoices = new List<Choice<ProfileTriState>>
             {
                 new(ProfileTriState.Unchanged, Loc.T("ProfileUnchanged")),
-                new(ProfileTriState.On, Loc.T("AncOn")),
+                new(ProfileTriState.On, Loc.T("On")),
                 new(ProfileTriState.Off, Loc.T("Off")),
             };
             ProfGamingCombo.ItemsSource = gamingChoices;
