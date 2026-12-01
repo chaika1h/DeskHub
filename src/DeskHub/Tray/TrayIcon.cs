@@ -116,6 +116,7 @@ internal sealed class TrayIcon : IDisposable
     public event EventHandler? AncHotkeyPressed;
 
     public event EventHandler? OpenHomeRequested;
+    public event EventHandler<(int X, int Y)>? ContextMenuRequested;
     public event EventHandler? AddDeviceRequested;
     public event EventHandler<string>? OpenDeviceRequested;
     public event EventHandler? RefreshRequested;
@@ -216,7 +217,15 @@ internal sealed class TrayIcon : IDisposable
                     OpenHomeRequested?.Invoke(this, EventArgs.Empty);
                     break;
                 case WM_RBUTTONUP:
-                    ShowMenu();
+                    if (ContextMenuRequested is not null)
+                    {
+                        NativeMethods.GetCursorPos(out var pt);
+                        ContextMenuRequested.Invoke(this, (pt.X, pt.Y));
+                    }
+                    else
+                    {
+                        ShowMenu();
+                    }
                     break;
             }
             handled = true;

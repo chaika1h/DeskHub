@@ -33,6 +33,8 @@ public partial class App : Application
     private DeviceManager? _devices;
     private TrayIcon? _tray;
     private MainWindow? _window;
+    private TrayFlyoutWindow? _flyout;
+    private DateTime _lastFlyoutClosedUtc = DateTime.MinValue;
     private OsdWindow? _osd;
     private UpdateRelease? _availableUpdate;
 
@@ -134,6 +136,7 @@ public partial class App : Application
         themeCheck.Start();
 
         _tray.OpenHomeRequested += (_, _) => ShowMainWindow();
+        _tray.ContextMenuRequested += (_, pt) => ToggleTrayFlyout(pt.X, pt.Y);
         _tray.AddDeviceRequested += (_, _) => ShowAddDevice();
         _tray.OpenDeviceRequested += (_, id) => ShowMainWindow(id);
         _tray.RefreshRequested += async (_, _) => await RefreshAllDevicesAsync();
@@ -436,6 +439,62 @@ public partial class App : Application
         timer.Start();
     }
 
+    private void ToggleTrayFlyout(int x, int y)
+    {
+        if (_devices is null || _settings is null)
+        {
+            return;
+        }
+
+        if (_flyout is not null)
+        {
+            _flyout.Dismiss();
+            return;
+        }
+
+        if ((DateTime.UtcNow - _lastFlyoutClosedUtc) < TimeSpan.FromMilliseconds(220))
+        {
+            return;
+        }
+
+        var flyout = new TrayFlyoutWindow(_devices)
+        {
+            ThemeMode = ThemeManager.Current,
+        };
+        flyout.OpenHomeRequested += (_, _) => ShowMainWindow();
+        flyout.AddDeviceRequested += (_, _) => ShowAddDevice();
+        flyout.OpenDeviceRequested += (_, id) => ShowMainWindow(id);
+        flyout.RefreshRequested += async (_, _) => await RefreshAllDevicesAsync();
+        flyout.ExitRequested += (_, _) => ExitApp();
+        flyout.NothingAncChanged += (_, args) =>
+        {
+            if (_settings.ShowAncOsd)
+                ShowNothingAncOsd(args.Device.DisplayName, args.Mode);
+        };
+        flyout.BudsNoiseChanged += (_, args) =>
+        {
+            if (_settings.ShowAncOsd)
+                ShowBudsNoiseOsd(args.Device.DisplayName, args.Mode);
+        };
+        flyout.SoundcoreAmbientChanged += (_, args) =>
+        {
+            if (_settings.ShowAncOsd)
+                ShowSoundcoreAmbientOsd(args.Device.DisplayName, args.Device.SoundcoreSpec?.IsEarbuds == true, args.Mode);
+        };
+        flyout.Closed += (_, _) =>
+        {
+            if (ReferenceEquals(_flyout, flyout))
+            {
+                _flyout = null;
+                _lastFlyoutClosedUtc = DateTime.UtcNow;
+                ScheduleTrim(TimeSpan.FromSeconds(3), "tray flyout closed");
+            }
+        };
+
+        _flyout = flyout;
+        flyout.ShowAt(x, y);
+    }
+
     internal void ShowMainWindow(string? deviceId = null)
     {
         if (_devices is null || _settings is null)
@@ -645,6 +704,7 @@ public partial class App : Application
 
     private void ExitApp()
     {
+        _flyout?.Dismiss();
         _window?.Close();
         _osd?.Close();
         _tray?.Dispose();

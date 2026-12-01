@@ -1,0 +1,148 @@
+<Window x:Class="DeskHub.TrayFlyoutWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="DeskHub Quick Flyout"
+        Width="346" SizeToContent="Height" MaxHeight="560"
+        WindowStyle="None" ResizeMode="NoResize" ShowInTaskbar="False" Topmost="True"
+        ShowActivated="True" WindowStartupLocation="Manual"
+        Background="Transparent"
+        Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+        TextOptions.TextFormattingMode="Ideal" TextOptions.TextRenderingMode="ClearType"
+        PreviewKeyDown="Window_PreviewKeyDown">
+    <WindowChrome.WindowChrome>
+        <WindowChrome CaptionHeight="0" CornerRadius="10" GlassFrameThickness="-1"
+                      ResizeBorderThickness="0" UseAeroCaptionButtons="False" />
+    </WindowChrome.WindowChrome>
+
+    <Window.Resources>
+        <!-- Compact icon utility button in flyout header -->
+        <Style x:Key="FlyoutIconButton" TargetType="Button">
+            <Setter Property="Width" Value="30" />
+            <Setter Property="Height" Value="28" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bg" CornerRadius="6" Background="{TemplateBinding Background}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bg" Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bg" Property="Background" Value="{DynamicResource SubtleFillColorTertiaryBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Subtle footer action button -->
+        <Style x:Key="FlyoutFooterButton" TargetType="Button">
+            <Setter Property="Padding" Value="10,6" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="FontSize" Value="12.5" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bg" CornerRadius="6" Padding="{TemplateBinding Padding}"
+                                Background="{TemplateBinding Background}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bg" Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bg" Property="Background" Value="{DynamicResource SubtleFillColorTertiaryBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <Grid>
+        <!-- Solid fallback where DWM Acrylic/Mica is unavailable -->
+        <Border x:Name="FallbackBg" Visibility="Collapsed" CornerRadius="10" BorderThickness="1"
+                Background="{DynamicResource SolidBackgroundFillColorBaseBrush}"
+                BorderBrush="{DynamicResource SurfaceStrokeColorDefaultBrush}" />
+
+        <StackPanel>
+            <!-- Header Bar -->
+            <Grid Margin="14,12,10,8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <!-- DeskHub 3-node emblem -->
+                    <Canvas Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center">
+                        <Line X1="8" Y1="3.4" X2="3.4" Y2="12.2" Stroke="{DynamicResource AccentFillColorDefaultBrush}" StrokeThickness="1.4" />
+                        <Line X1="8" Y1="3.4" X2="12.6" Y2="12.2" Stroke="{DynamicResource AccentFillColorDefaultBrush}" StrokeThickness="1.4" />
+                        <Line X1="3.4" Y1="12.2" X2="12.6" Y2="12.2" Stroke="{DynamicResource AccentFillColorDefaultBrush}" StrokeThickness="1.4" Opacity="0.45" />
+                        <Ellipse Canvas.Left="5.6" Canvas.Top="1.0" Width="4.8" Height="4.8" Fill="{DynamicResource AccentFillColorDefaultBrush}" />
+                        <Ellipse Canvas.Left="1.2" Canvas.Top="9.8" Width="4.4" Height="4.4" Fill="{DynamicResource TextFillColorPrimaryBrush}" />
+                        <Ellipse Canvas.Left="10.4" Canvas.Top="9.8" Width="4.4" Height="4.4" Fill="{DynamicResource TextFillColorPrimaryBrush}" />
+                    </Canvas>
+                    <TextBlock Text="DeskHub" FontSize="13.5" FontWeight="SemiBold" VerticalAlignment="Center" />
+                </StackPanel>
+
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Style="{StaticResource FlyoutIconButton}" Click="AddDevice_Click"
+                            ToolTip="{DynamicResource S.AddDevice}">
+                        <TextBlock Text="&#xE710;" FontFamily="{StaticResource IconFont}" FontSize="12.5" />
+                    </Button>
+                    <Button Style="{StaticResource FlyoutIconButton}" Click="Refresh_Click"
+                            ToolTip="{DynamicResource S.TrayCheck}" Margin="2,0,0,0">
+                        <TextBlock Text="&#xE72C;" FontFamily="{StaticResource IconFont}" FontSize="12.5" />
+                    </Button>
+                    <Button Style="{StaticResource FlyoutIconButton}" Click="OpenHome_Click"
+                            ToolTip="{DynamicResource S.TrayOpen}" Margin="2,0,0,0">
+                        <TextBlock Text="&#xE8A7;" FontFamily="{StaticResource IconFont}" FontSize="12.5" />
+                    </Button>
+                </StackPanel>
+            </Grid>
+
+            <!-- Scrollable Live Device Cards -->
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                          MaxHeight="410" Padding="10,2,10,4">
+                <StackPanel x:Name="DevicesPanel" />
+            </ScrollViewer>
+
+            <!-- Footer Bar (always cleanly above the taskbar) -->
+            <Border Height="1" Background="{DynamicResource DividerStrokeColorDefaultBrush}" Margin="0,6,0,0" />
+            <Grid Margin="6,5,6,6">
+                <Button HorizontalAlignment="Left" Style="{StaticResource FlyoutFooterButton}" Click="OpenHome_Click">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xE80F;" FontFamily="{StaticResource IconFont}" FontSize="13"
+                                   Margin="0,0,8,0" VerticalAlignment="Center"
+                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                        <TextBlock Text="{DynamicResource S.TrayOpen}" VerticalAlignment="Center" FontWeight="Medium" />
+                    </StackPanel>
+                </Button>
+
+                <Button HorizontalAlignment="Right" Style="{StaticResource FlyoutFooterButton}" Click="Exit_Click">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xE7E8;" FontFamily="{StaticResource IconFont}" FontSize="12.5"
+                                   Margin="0,0,7,0" VerticalAlignment="Center"
+                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                        <TextBlock Text="{DynamicResource S.TrayExit}" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+            </Grid>
+        </StackPanel>
+    </Grid>
+</Window>
