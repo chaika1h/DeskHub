@@ -98,6 +98,23 @@ public class NothingProtocolTests
     }
 
     [Fact]
+    public void Decoder_emits_crc_less_frames_and_handles_6003_anc_push()
+    {
+        // Build a 0x6003 push frame and strip its trailing 2-byte CRC (as some firmware pushes do).
+        var full = NothingFrame.Build(NothingCommandIds.PushAncAlt, 4, [0x01, (byte)NothingAncMode.Transparency]);
+        var withoutCrc = full[..^2];
+
+        var decoder = new NothingFrameDecoder();
+        var frames = decoder.Feed(withoutCrc);
+        var frame = Assert.Single(frames);
+        Assert.Equal(NothingCommandIds.PushAncAlt, frame.CommandId);
+
+        var result = NothingProtocol.ApplyFrame(new NothingState { AncMode = NothingAncMode.Off }, frame);
+        Assert.Equal(NothingAncMode.Transparency, result.State.AncMode);
+        Assert.True(result.AncChangedByDevice);
+    }
+
+    [Fact]
     public void Custom_eq_and_firmware_decode_cleanly()
     {
         var setFrame = NothingProtocol.BuildSetCustomEq(1, new NothingCustomEq(Bass: 4, Mid: -2, Treble: 5));

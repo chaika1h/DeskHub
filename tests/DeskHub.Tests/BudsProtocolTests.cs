@@ -110,4 +110,77 @@ public class BudsProtocolTests
         Assert.Equal(313, id);
         Assert.Contains(id!.Value, BudsConstants.Buds2DeviceIds);
     }
+
+    [Fact]
+    public void Decoder_handles_real_buds2_capture_and_nonzero_upper_header_bits()
+    {
+        // Real Samsung Buds2 rev10 ExtendedStatusUpdated capture (header 0x1028).
+        var realBuds2 = Convert.FromHexString(
+            "fd2810610a0364640101113300033f2201003c013c0102000366000100100000000011020101000000bea3dd");
+
+        // Synthetic frame with Samsung upper header bits set (0x0C00, seen in real firmware like 0x0C29).
+        var frameWithUpperBits = BudsProtocol.BuildSetEqualizer(BudsEqPreset.BassBoost);
+        frameWithUpperBits[2] |= 0x0C; // header = 0x0C04, CRC covers body only so frame remains valid.
+
+        var decoder = new BudsFrameDecoder();
+        // Feed in small fragmented chunks to verify incremental framing.
+        var msgs = new List<BudsMessage>();
+        var combined = realBuds2.Concat(frameWithUpperBits).ToArray();
+        for (var i = 0; i < combined.Length; i += 7)
+        {
+            var count = Math.Min(7, combined.Length - i);
+            msgs.AddRange(decoder.Feed(combined.AsSpan(i, count)));
+        }
+
+        Assert.Equal(2, msgs.Count);
+        Assert.Equal(BudsMsgIds.ExtendedStatusUpdated, msgs[0].MsgId);
+        var state = BudsProtocol.ApplyMessage(new BudsState(), msgs[0]).State;
+        Assert.Equal(100, state.BatteryLeft);
+        Assert.Equal(100, state.BatteryRight);
+        Assert.Equal(51, state.BatteryCase);
+        Assert.Equal(BudsEqPreset.Dynamic, state.EqPreset);
+        Assert.Equal(BudsNoiseMode.Anc, state.NoiseMode);
+        Assert.True(state.SeamlessConnection);
+
+        Assert.Equal(BudsMsgIds.Equalizer, msgs[1].MsgId);
+        Assert.Equal([(byte)BudsEqPreset.BassBoost], msgs[1].Payload);
+    }
+
+    [Fact]
+    public void Ack_messages_sync_actual_device_state_and_reconcile_rejections()
+    {
+        var state = new BudsState
+        {
+            NoiseMode = BudsNoiseMode.Anc,
+            EqPreset = BudsEqPreset.Normal,
+            AmbientVolume = 1,
+            GamingMode = false,
+            SeamlessConnection = false,
+        };
+
+        // Firmware rejects ANC (e.g., only one bud worn) and reports actual mode = Off.
+        state = BudsProtocol.ApplyMessage(state, new BudsMessage(BudsMsgIds.Ack, [BudsMsgIds.NoiseControls, (byte)BudsNoiseMode.Off])).State;
+        Assert.Equal(BudsNoiseMode.Off, state.NoiseMode);
+
+        state = BudsProtocol.ApplyMessage(state, new BudsMessage(BudsMsgIds.Ack, [BudsMsgIds.Equalizer, (byte)BudsEqPreset.Clear])).State;
+        Assert.Equal(BudsEqPreset.Clear, state.EqPreset);
+
+        state = BudsProtocol.ApplyMessage(state, new BudsMessage(BudsMsgIds.Ack, [BudsMsgIds.AmbientVolume, 2])).State;
+        Assert.Equal(2, state.AmbientVolume);
+
+        state = BudsProtocol.ApplyMessage(state, new BudsMessage(BudsMsgIds.Ack, [BudsMsgIds.AdjustSoundSync, 1])).State;
+        Assert.True(state.GamingMode);
+
+        // Inverted polarity: 0 = enabled.
+        state = BudsProtocol.ApplyMessage(state, new BudsMessage(BudsMsgIds.Ack, [BudsMsgIds.SetSeamlessConnection, 0])).State;
+        Assert.True(state.SeamlessConnection);
+    }
+
+    [Fact]
+    public void Manager_info_frame_encodes_samsung_wearable_handshake()
+    {
+        var msg = new BudsFrameDecoder().Feed(BudsProtocol.BuildManagerInfo()).Single();
+        Assert.Equal(BudsMsgIds.ManagerInfo, msg.MsgId);
+        Assert.Equal([1, 1, 34], msg.Payload);
+    }
 }

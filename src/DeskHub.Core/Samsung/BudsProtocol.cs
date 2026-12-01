@@ -64,6 +64,13 @@ public static class BudsProtocol
     public static byte[] BuildFindMyEarbuds(bool start) =>
         BudsFrame.Encode(start ? BudsMsgIds.FindMyEarbudsStart : BudsMsgIds.FindMyEarbudsStop);
 
+    /// <summary>
+    /// Samsung Wearable manager handshake (ClientType = 1, Samsung device = 1, Android SDK = 34),
+    /// sent after connecting / receiving ExtendedStatusUpdated just like GalaxyBudsClient.
+    /// </summary>
+    public static byte[] BuildManagerInfo() =>
+        BudsFrame.Encode(BudsMsgIds.ManagerInfo, [1, 1, 34]);
+
     // ---- incoming state updates ----------------------------------------------
 
     public static BudsMessageResult ApplyMessage(BudsState current, BudsMessage msg)
@@ -72,7 +79,11 @@ public static class BudsProtocol
         switch (msg.MsgId)
         {
             case BudsMsgIds.ExtendedStatusUpdated:
-                return new(ParseExtendedStatus(current, p), false);
+            {
+                var next = ParseExtendedStatus(current, p);
+                var noiseChanged = current.NoiseMode is not null && next.NoiseMode is not null && current.NoiseMode != next.NoiseMode;
+                return new(next, noiseChanged);
+            }
 
             case BudsMsgIds.StatusUpdated:
                 return new(ParseStatus(current, p), false);
@@ -100,8 +111,51 @@ public static class BudsProtocol
                 }
                 break;
 
+            case BudsMsgIds.Ack:
+                return ApplyAck(current, p);
+
             case BudsMsgIds.FindMyEarbudsStop:
                 return new(current with { FindMyEarbudsActive = false }, false);
+        }
+
+        return new(current, false);
+    }
+
+    private static BudsMessageResult ApplyAck(BudsState current, byte[] p)
+    {
+        if (p.Length < 2)
+        {
+            return new(current, false);
+        }
+
+        var ackedMsgId = p[0];
+        var val = p[1];
+        switch (ackedMsgId)
+        {
+            case BudsMsgIds.NoiseControls:
+                if (Enum.IsDefined(typeof(BudsNoiseMode), val))
+                {
+                    var mode = (BudsNoiseMode)val;
+                    return new(current with { NoiseMode = mode }, false);
+                }
+                break;
+
+            case BudsMsgIds.Equalizer:
+                if (Enum.IsDefined(typeof(BudsEqPreset), val))
+                {
+                    return new(current with { EqPreset = (BudsEqPreset)val }, false);
+                }
+                break;
+
+            case BudsMsgIds.AmbientVolume:
+                return new(current with { AmbientVolume = Math.Clamp((int)val, BudsConstants.MinAmbientVolume, BudsConstants.MaxAmbientVolume) }, false);
+
+            case BudsMsgIds.AdjustSoundSync:
+                return new(current with { GamingMode = val == 1 }, false);
+
+            case BudsMsgIds.SetSeamlessConnection:
+                // Inverted polarity: 0 = enabled, 1 = disabled.
+                return new(current with { SeamlessConnection = val == 0 }, false);
         }
 
         return new(current, false);

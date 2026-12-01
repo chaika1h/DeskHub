@@ -28,10 +28,13 @@ internal sealed class GalaxyBudsService : IDisposable
     private bool _connected;
     private bool _connecting;
     private bool _connectNotified;
+    private bool _receivedExtendedStatus;
+    private bool _managerInfoSent;
     private bool _lowLeftNotified;
     private bool _lowRightNotified;
     private bool _disposed;
     private DateTime _lastLocalAncWriteUtc = DateTime.MinValue;
+    private DateTime _lastQuickSyncUtc = DateTime.MinValue;
     private BudsState _state = new();
 
     public GalaxyBudsService(AppSettings settings)
@@ -75,13 +78,37 @@ internal sealed class GalaxyBudsService : IDisposable
         ProbeAsync();
     }
 
+    /// <summary>
+    /// Refreshes Galaxy Buds 2 state. When already connected, cycles only the SPP RFCOMM socket
+    /// (leaving Bluetooth audio untouched) so the earbuds push a fresh ExtendedStatusUpdated snapshot.
+    /// </summary>
     public Task RefreshAsync()
     {
-        if (!_connected)
+        if (_connected)
         {
-            ProbeAsync();
+            DeviceLog.Write("Galaxy Buds 2: manual refresh — cycling RFCOMM session for fresh status snapshot");
+            CloseConnection(keepState: true);
         }
+        ProbeAsync();
         return Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// Nudges the earbuds with ManagerInfo if connected without a status snapshot yet.
+    /// </summary>
+    public void RequestQuickSync()
+    {
+        if (_disposed || !_connected || _receivedExtendedStatus)
+        {
+            return;
+        }
+        var now = DateTime.UtcNow;
+        if (now - _lastQuickSyncUtc < TimeSpan.FromSeconds(2))
+        {
+            return;
+        }
+        _lastQuickSyncUtc = now;
+        SendManagerInfoAsync();
     }
 
     private void ProbeAsync()
@@ -187,6 +214,8 @@ internal sealed class GalaxyBudsService : IDisposable
                 _connected = true;
                 _connecting = false;
                 _connectNotified = false;
+                _receivedExtendedStatus = false;
+                _managerInfoSent = false;
             }
 
             DeviceLog.Write("Galaxy Buds 2: RFCOMM connected");
@@ -199,6 +228,23 @@ internal sealed class GalaxyBudsService : IDisposable
                 Name = "DeskHub.BudsReader",
             };
             reader.Start();
+
+            // If the buds did not immediately push ExtendedStatusUpdated on connect, send ManagerInfo
+            // proactively after a brief settle window.
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    await Task.Delay(1200, token);
+                    if (!token.IsCancellationRequested && !_receivedExtendedStatus && !_managerInfoSent)
+                    {
+                        SendManagerInfoAsync();
+                    }
+                }
+                catch (OperationCanceledException)
+                {
+                }
+            });
         }
         catch (Exception ex)
         {
@@ -214,9 +260,26 @@ internal sealed class GalaxyBudsService : IDisposable
         }
     }
 
+    private void SendManagerInfoAsync()
+    {
+        _managerInfoSent = true;
+        _ = Task.Run(() =>
+        {
+            try
+            {
+                SendFrame(BudsProtocol.BuildManagerInfo());
+            }
+            catch (Exception ex)
+            {
+                DeviceLog.Write($"Galaxy Buds 2: ManagerInfo send failed ({ex.Message})");
+            }
+        });
+    }
+
     private void ReadLoop(RfcommConnection conn, CancellationToken token)
     {
         var buffer = new byte[1024];
+        var rawMismatchLogs = 0;
         try
         {
             while (!token.IsCancellationRequested && conn.IsOpen)
@@ -228,6 +291,11 @@ internal sealed class GalaxyBudsService : IDisposable
                 }
 
                 var messages = _decoder.Feed(buffer.AsSpan(0, n));
+                if (messages.Count == 0 && rawMismatchLogs < 4)
+                {
+                    rawMismatchLogs++;
+                    DeviceLog.Write($"Galaxy Buds 2: rx {n}B (buffering/unmatched): {Convert.ToHexString(buffer, 0, Math.Min(n, 32))}");
+                }
                 foreach (var msg in messages)
                 {
                     HandleIncomingMessage(msg);
@@ -249,6 +317,23 @@ internal sealed class GalaxyBudsService : IDisposable
 
     private void HandleIncomingMessage(BudsMessage msg)
     {
+        if (msg.MsgId == BudsMsgIds.ExtendedStatusUpdated)
+        {
+            _receivedExtendedStatus = true;
+            if (!_managerInfoSent)
+            {
+                SendManagerInfoAsync();
+            }
+        }
+
+        if (msg.MsgId is BudsMsgIds.ExtendedStatusUpdated or BudsMsgIds.NoiseControlsUpdate or BudsMsgIds.Ack)
+        {
+            var preview = msg.Payload.Length > 0
+                ? Convert.ToHexString(msg.Payload, 0, Math.Min(msg.Payload.Length, 16))
+                : string.Empty;
+            DeviceLog.Write($"Galaxy Buds 2: msg {msg.MsgId} ({msg.Payload.Length}B) {preview}");
+        }
+
         _dispatcher.BeginInvoke(() =>
         {
             var result = BudsProtocol.ApplyMessage(_state, msg);
@@ -508,7 +593,7 @@ internal sealed class GalaxyBudsService : IDisposable
         return ok;
     }
 
-    private void CloseConnection()
+    private void CloseConnection(bool keepState = false)
     {
         RfcommConnection? conn;
         CancellationTokenSource? cts;
@@ -521,13 +606,18 @@ internal sealed class GalaxyBudsService : IDisposable
             _connected = false;
             _connecting = false;
             _connectNotified = false;
+            _receivedExtendedStatus = false;
+            _managerInfoSent = false;
         }
         try { cts?.Cancel(); } catch (ObjectDisposedException) { }
         cts?.Dispose();
         conn?.Dispose();
         _dispatcher.BeginInvoke(() =>
         {
-            _state = new BudsState();
+            if (!keepState)
+            {
+                _state = new BudsState();
+            }
             Changed?.Invoke(this, EventArgs.Empty);
         });
     }

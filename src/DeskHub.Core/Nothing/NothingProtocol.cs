@@ -167,10 +167,12 @@ public static class NothingProtocol
 
             case NothingCommandIds.ReplyAnc:
             case NothingCommandIds.PushAnc:
+            case NothingCommandIds.PushAncAlt:
                 if (p.Length >= 2 && Enum.IsDefined(typeof(NothingAncMode), p[1]))
                 {
                     var mode = (NothingAncMode)p[1];
-                    var pushed = frame.CommandId == NothingCommandIds.PushAnc && current.AncMode != mode;
+                    var pushed = (frame.CommandId == NothingCommandIds.PushAnc || frame.CommandId == NothingCommandIds.PushAncAlt)
+                                 && current.AncMode != mode;
                     return new(current with { AncMode = mode }, pushed, false);
                 }
                 break;

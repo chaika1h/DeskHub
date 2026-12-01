@@ -6,24 +6,24 @@
     <Application.Resources>
         <FontFamily x:Key="IconFont">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
 
-        <!-- A Windows 11 settings-style card. -->
+        <!-- Wintoys / Windows 11 Settings grouped card. -->
         <Style x:Key="Card" TargetType="Border">
             <Setter Property="Background" Value="{DynamicResource CardBackgroundFillColorDefaultBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="CornerRadius" Value="8" />
-            <Setter Property="Padding" Value="16,14" />
-            <Setter Property="Margin" Value="0,0,0,6" />
+            <Setter Property="Padding" Value="18,15" />
+            <Setter Property="Margin" Value="0,0,0,12" />
         </Style>
 
-        <!-- Hairline divider inside a settings card. -->
+        <!-- Hairline divider inside a grouped Wintoys card. -->
         <Style x:Key="CardDivider" TargetType="Border">
             <Setter Property="Height" Value="1" />
             <Setter Property="Margin" Value="0,12,0,12" />
             <Setter Property="Background" Value="{DynamicResource DividerStrokeColorDefaultBrush}" />
         </Style>
 
-        <!-- Small pill badge (used for dB readouts, status chips). -->
+        <!-- Small pill badge (dB readouts, status chips, sidebar battery pills). -->
         <Style x:Key="ValuePill" TargetType="Border">
             <Setter Property="Background" Value="{DynamicResource ControlFillColorSecondaryBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource ControlStrokeColorDefaultBrush}" />
@@ -33,15 +33,27 @@
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
 
-        <!-- WinUI 3 titlebar Back button. -->
-        <Style x:Key="TitleBackButton" TargetType="Button">
-            <Setter Property="Width" Value="36" />
-            <Setter Property="Height" Value="28" />
-            <Setter Property="Margin" Value="6,0,2,0" />
+        <!-- Leading icon glyph inside a Wintoys settings row. -->
+        <Style x:Key="RowIcon" TargetType="TextBlock">
+            <Setter Property="FontFamily" Value="{StaticResource IconFont}" />
+            <Setter Property="FontSize" Value="16" />
+            <Setter Property="Width" Value="22" />
+            <Setter Property="Margin" Value="0,0,12,0" />
+            <Setter Property="TextAlignment" Value="Center" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+        </Style>
+
+        <!-- WinUI 3 titlebar utility button (Hamburger / Back). -->
+        <Style x:Key="TitleChromeButton" TargetType="Button">
+            <Setter Property="Width" Value="38" />
+            <Setter Property="Height" Value="30" />
+            <Setter Property="Margin" Value="4,0,0,0" />
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="Focusable" Value="False" />
+            <Setter Property="Cursor" Value="Hand" />
             <Setter Property="WindowChrome.IsHitTestVisibleInChrome" Value="True" />
             <Setter Property="Template">
                 <Setter.Value>
@@ -73,7 +85,7 @@
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                             <TextBlock x:Name="StateLabel"
                                        Text="{DynamicResource S.Off}"
-                                       FontSize="13"
+                                       FontSize="12.5"
                                        Margin="0,0,10,0"
                                        VerticalAlignment="Center"
                                        Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
@@ -158,7 +170,7 @@
             </Setter>
         </Style>
 
-        <!-- Tactile Windows 11 segmented pill button (RadioButton inside a rounded pill container). -->
+        <!-- Tactile Windows 11 segmented pill button. -->
         <Style x:Key="SegmentPill" TargetType="RadioButton">
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Height" Value="34" />
@@ -195,16 +207,15 @@
             </Setter>
         </Style>
 
-        <!-- Clickable Fluent overview card on the Home page with subtle chevron hover nudge. -->
+        <!-- Clickable Wintoys Bento device tile on the Home page. -->
         <Style x:Key="DeviceCardButton" TargetType="Button">
             <Setter Property="Background" Value="{DynamicResource CardBackgroundFillColorDefaultBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}" />
             <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="Padding" Value="18,16" />
-            <Setter Property="Margin" Value="0,0,0,10" />
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Stretch" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Template">
                 <Setter.Value>
@@ -232,20 +243,23 @@
             </Setter>
         </Style>
 
-        <!-- Slim left navigation rail button (WinUI 3 NavigationView compact item). -->
-        <Style x:Key="NavRailButton" TargetType="Button">
-            <Setter Property="Width" Value="44" />
-            <Setter Property="Height" Value="40" />
+        <!-- WinUI 3 / Wintoys NavigationView sidebar item (works both expanded and compact). -->
+        <Style x:Key="NavSidebarButton" TargetType="Button">
+            <Setter Property="Height" Value="38" />
             <Setter Property="Margin" Value="6,2" />
+            <Setter Property="Padding" Value="11,0,10,0" />
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
             <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bg" Background="{TemplateBinding Background}" CornerRadius="6">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        <Border x:Name="Bg" Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="Tag" Value="Active">
@@ -264,13 +278,15 @@
         </Style>
 
         <Style x:Key="SectionHeader" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="14" />
+            <Setter Property="FontSize" Value="13" />
             <Setter Property="FontWeight" Value="SemiBold" />
-            <Setter Property="Margin" Value="2,18,0,8" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+            <Setter Property="Margin" Value="2,2,0,8" />
         </Style>
 
         <Style x:Key="RowTitle" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="14" />
+            <Setter Property="FontSize" Value="13.5" />
+            <Setter Property="FontWeight" Value="Medium" />
             <Setter Property="TextWrapping" Value="Wrap" />
         </Style>
 

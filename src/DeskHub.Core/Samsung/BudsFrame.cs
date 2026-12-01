@@ -71,6 +71,7 @@ public static class BudsFrame
 /// </summary>
 public sealed class BudsFrameDecoder
 {
+    private const int MaxFrameLength = 3 + 0x3FF + 1;
     private readonly List<byte> _buffer = [];
 
     public void Reset() => _buffer.Clear();
@@ -95,14 +96,16 @@ public sealed class BudsFrameDecoder
             {
                 _buffer.RemoveRange(0, start);
             }
-            if (_buffer.Count < 6)
+            if (_buffer.Count < 7)
             {
                 break;
             }
 
+            // Samsung firmware sometimes sets upper bits (e.g. 0x0C00) in the 16-bit header;
+            // match GalaxyBudsClient's SppMessage.Decode by masking size = header & 0x3FF only.
             var header = (ushort)(_buffer[1] | (_buffer[2] << 8));
             var size = header & 0x3FF;
-            if ((header & 0xCC00) != 0 || size < 3)
+            if (size < 3)
             {
                 _buffer.RemoveAt(0);
                 continue;
@@ -111,32 +114,89 @@ public sealed class BudsFrameDecoder
             var total = 3 + size + 1;
             if (_buffer.Count < total)
             {
+                // If a stray 0xFD byte produced a large bogus size, check whether a valid
+                // EOM+CRC-verified frame already exists later in the buffer and resync to it.
+                var resync = FindValidFrameOffset(1);
+                if (resync > 0)
+                {
+                    _buffer.RemoveRange(0, resync);
+                    continue;
+                }
+                if (_buffer.Count > MaxFrameLength)
+                {
+                    _buffer.RemoveAt(0);
+                    continue;
+                }
                 break;
             }
 
-            if (_buffer[total - 1] != BudsFrame.Eom)
+            if (TryDecodeAt(0, out var msg, out var consumed))
             {
-                _buffer.RemoveAt(0);
+                messages.Add(msg!);
+                _buffer.RemoveRange(0, consumed);
                 continue;
             }
 
-            var bodyLength = size - 2;
-            var body = _buffer.GetRange(3, bodyLength).ToArray();
-            var expectedCrc = BudsFrame.ComputeCrc16Ccitt(body);
-            var actualCrc = (ushort)(_buffer[total - 3] | (_buffer[total - 2] << 8));
-            if (actualCrc != expectedCrc)
-            {
-                _buffer.RemoveAt(0);
-                continue;
-            }
-
-            var msgId = body[0];
-            var payload = new byte[bodyLength - 1];
-            Buffer.BlockCopy(body, 1, payload, 0, payload.Length);
-            messages.Add(new BudsMessage(msgId, payload));
-            _buffer.RemoveRange(0, total);
+            _buffer.RemoveAt(0);
         }
 
         return messages;
+    }
+
+    private int FindValidFrameOffset(int fromIndex)
+    {
+        for (var i = fromIndex; i <= _buffer.Count - 7; i++)
+        {
+            if (_buffer[i] == BudsFrame.Som && TryDecodeAt(i, out _, out _))
+            {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    private bool TryDecodeAt(int offset, out BudsMessage? message, out int totalLength)
+    {
+        message = null;
+        totalLength = 0;
+
+        if (_buffer.Count - offset < 7 || _buffer[offset] != BudsFrame.Som)
+        {
+            return false;
+        }
+
+        var header = (ushort)(_buffer[offset + 1] | (_buffer[offset + 2] << 8));
+        var size = header & 0x3FF;
+        if (size < 3)
+        {
+            return false;
+        }
+
+        var total = 3 + size + 1;
+        if (_buffer.Count - offset < total)
+        {
+            return false;
+        }
+
+        if (_buffer[offset + total - 1] != BudsFrame.Eom)
+        {
+            return false;
+        }
+
+        var bodyLength = size - 2;
+        var body = _buffer.GetRange(offset + 3, bodyLength).ToArray();
+        var expectedCrc = BudsFrame.ComputeCrc16Ccitt(body);
+        var actualCrc = (ushort)(_buffer[offset + total - 3] | (_buffer[offset + total - 2] << 8));
+        if (actualCrc != expectedCrc)
+        {
+            return false;
+        }
+
+        var msgId = body[0];
+        var payload = new byte[bodyLength - 1];
+        Buffer.BlockCopy(body, 1, payload, 0, payload.Length);
+        message = new BudsMessage(msgId, payload);
+        totalLength = total;
+        return true;
     }
 }

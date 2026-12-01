@@ -108,6 +108,7 @@ public static class BudsMsgIds
     public const byte AmbientVolume = 132;
     public const byte AdjustSoundSync = 133; // Gaming / Low Latency mode
     public const byte Equalizer = 134;
+    public const byte ManagerInfo = 136;
     public const byte LockTouchpad = 144;
     public const byte TouchUpdated = 145;
     public const byte FindMyEarbudsStart = 160;

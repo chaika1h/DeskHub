@@ -88,6 +88,7 @@ public static class NothingCommandIds
     public const ushort ReadAnc = 0xC01E;
     public const ushort ReplyAnc = 0x401E;
     public const ushort PushAnc = 0xE003;
+    public const ushort PushAncAlt = 0x6003;
 
     public const ushort ReadLowLatency = 0xC041;
     public const ushort ReplyLowLatency = 0x4041;

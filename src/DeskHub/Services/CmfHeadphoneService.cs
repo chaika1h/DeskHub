@@ -76,6 +76,8 @@ internal sealed class CmfHeadphoneService : IDisposable
         ProbeAsync();
     }
 
+    private DateTime _lastQuickSyncUtc = DateTime.MinValue;
+
     public Task RefreshAsync()
     {
         if (!_connected)
@@ -84,6 +86,38 @@ internal sealed class CmfHeadphoneService : IDisposable
             return Task.CompletedTask;
         }
         return Task.Run(RunConnectSequence);
+    }
+
+    /// <summary>
+    /// Fast lightweight sync (ANC + EQ + Spatial + Latency + Battery) called when the window
+    /// regains focus, keeping DeskHub in sync with changes made from a phone's Nothing X app.
+    /// </summary>
+    public void RequestQuickSync()
+    {
+        if (!_connected || (DateTime.UtcNow - _lastQuickSyncUtc) < TimeSpan.FromSeconds(2))
+        {
+            return;
+        }
+        _lastQuickSyncUtc = DateTime.UtcNow;
+        _ = Task.Run(() =>
+        {
+            try
+            {
+                SendFrame(NothingProtocol.BuildReadAnc(_ops.Next()));
+                Thread.Sleep(40);
+                SendFrame(NothingProtocol.BuildReadBattery(_ops.Next()));
+                Thread.Sleep(40);
+                SendFrame(NothingProtocol.BuildReadEqPreset(_ops.Next()));
+                Thread.Sleep(40);
+                SendFrame(NothingProtocol.BuildReadSpatial(_ops.Next()));
+                Thread.Sleep(40);
+                SendFrame(NothingProtocol.BuildReadLowLatency(_ops.Next()));
+            }
+            catch (Exception ex)
+            {
+                DeviceLog.Write($"CMF quick sync error: {ex.Message}");
+            }
+        });
     }
 
     private void ProbeAsync()
@@ -274,8 +308,15 @@ internal sealed class CmfHeadphoneService : IDisposable
     {
         _dispatcher.BeginInvoke(() =>
         {
+            var previousAnc = _state.AncMode;
             var result = NothingProtocol.ApplyFrame(_state, frame);
             _state = result.State;
+
+            // Log push frames (0xE0xx / 0x60xx) so on-device / multipoint sync is traceable in device.log.
+            if ((frame.CommandId & 0xF000) is 0xE000 or 0x6000)
+            {
+                DeviceLog.Write($"CMF push 0x{frame.CommandId:X4} payload={Convert.ToHexString(frame.Payload)}");
+            }
 
             if (result.NeedsCustomEqRead)
             {
@@ -305,7 +346,8 @@ internal sealed class CmfHeadphoneService : IDisposable
             CheckLowBattery(_state);
 
             var suppressAncOsd = (DateTime.UtcNow - _lastLocalAncWriteUtc) < TimeSpan.FromMilliseconds(1500);
-            if (result.AncChangedByDevice && !suppressAncOsd && _state.AncMode is { } newMode)
+            if ((result.AncChangedByDevice || (frame.CommandId == NothingCommandIds.ReplyAnc && previousAnc is not null && previousAnc != _state.AncMode))
+                && !suppressAncOsd && _state.AncMode is { } newMode)
             {
                 AncChangedByDevice?.Invoke(this, newMode);
             }

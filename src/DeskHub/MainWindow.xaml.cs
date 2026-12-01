@@ -43,6 +43,7 @@ public partial class MainWindow : Window
     private DpiStages? _deviceStages;
     private NothingAncMode _lastCmfAncStrength = NothingAncMode.Adaptive;
     private TrayPageTarget _currentPage = TrayPageTarget.Home;
+    private bool _sidebarExpanded = true;
     private bool _updating;
     private bool _busy;
     private MessageKind _lastKind;
@@ -61,7 +62,13 @@ public partial class MainWindow : Window
 
         SourceInitialized += (_, _) => ApplyBackdrop();
         StateChanged += (_, _) => UpdateWindowChromeState();
-        Activated += (_, _) => TitleCaption.SetResourceReference(TextBlock.ForegroundProperty, "TextFillColorPrimaryBrush");
+        Activated += (_, _) =>
+        {
+            TitleCaption.SetResourceReference(TextBlock.ForegroundProperty, "TextFillColorPrimaryBrush");
+            // Sync audio headsets when returning to DeskHub.
+            _cmfService.RequestQuickSync();
+            _budsService.RequestQuickSync();
+        };
         Deactivated += (_, _) => TitleCaption.SetResourceReference(TextBlock.ForegroundProperty, "TextFillColorDisabledBrush");
 
         StagesList.ItemsSource = _stages;
@@ -123,7 +130,7 @@ public partial class MainWindow : Window
         Loaded += async (_, _) => await RefreshViperAsync();
     }
 
-    // ---- WinUI 3 backdrop & caption controls ---------------------------------
+    // ---- WinUI 3 backdrop & sidebar collapse ---------------------------------
 
     internal void ApplyBackdrop()
     {
@@ -155,8 +162,22 @@ public partial class MainWindow : Window
     private void UpdateWindowChromeState()
     {
         var maximized = WindowState == WindowState.Maximized;
-        // Under WindowChrome, maximized windows slightly overhang the monitor edge by ~7px.
         RootGrid.Margin = maximized ? new Thickness(7) : new Thickness(0);
+    }
+
+    private void ToggleSidebar_Click(object sender, RoutedEventArgs e)
+    {
+        _sidebarExpanded = !_sidebarExpanded;
+        SidebarColumn.Width = new GridLength(_sidebarExpanded ? 212 : 56);
+        var labelVis = _sidebarExpanded ? Visibility.Visible : Visibility.Collapsed;
+        NavHomeLabel.Visibility = labelVis;
+        NavViperLabel.Visibility = labelVis;
+        NavViperBat.Visibility = labelVis;
+        NavCmfLabel.Visibility = labelVis;
+        NavCmfBat.Visibility = labelVis;
+        NavBudsLabel.Visibility = labelVis;
+        NavBudsBat.Visibility = labelVis;
+        NavSettingsLabel.Visibility = labelVis;
     }
 
     // ---- navigation & Fluent motion ------------------------------------------
@@ -193,6 +214,14 @@ public partial class MainWindow : Window
         if (changed)
         {
             AnimatePageEntrance(targetPanel);
+            if (target == TrayPageTarget.CmfHeadphonePro)
+            {
+                _cmfService.RequestQuickSync();
+            }
+            else if (target == TrayPageTarget.GalaxyBuds2)
+            {
+                _budsService.RequestQuickSync();
+            }
         }
     }
 
@@ -214,7 +243,7 @@ public partial class MainWindow : Window
         if (page.RenderTransform is TranslateTransform transform)
         {
             transform.BeginAnimation(TranslateTransform.YProperty,
-                new DoubleAnimation(14, 0, PageDuration) { EasingFunction = EaseOut() });
+                new DoubleAnimation(12, 0, PageDuration) { EasingFunction = EaseOut() });
         }
     }
 
@@ -395,40 +424,50 @@ public partial class MainWindow : Window
 
     private void UpdateHomeAndNav()
     {
+        // Sidebar dots & compact battery readouts
         SetStatusDot(NavViperDot, _mouseService.Connected);
         SetStatusDot(NavCmfDot, _cmfService.Connected);
         SetStatusDot(NavBudsDot, _budsService.Connected);
 
-        // Home — Viper V3 card
-        SetStatusDot(HomeViperDot, _mouseService.Connected);
         var mousePct = _mouseService.Battery;
+        NavViperBat.Text = mousePct is { } mnb ? Loc.Percent(mnb) : "";
+        var cmfPct = _cmfService.Connected ? _cmfService.State.BatteryPercent : null;
+        NavCmfBat.Text = cmfPct is { } cnb ? Loc.Percent(cnb) : "";
+        var budsMin = _budsService.Connected ? _budsService.State.LowestBudBattery : null;
+        NavBudsBat.Text = budsMin is { } bnb ? Loc.Percent(bnb) : "";
+
+        // Home — Viper V3 Bento card
+        SetStatusDot(HomeViperDot, _mouseService.Connected);
         HomeViperCard.Opacity = _mouseService.Connected ? 1.0 : 0.72;
+        HomeViperBadge.Text = _mouseService.Connected ? Loc.T("Connected") : _mouseService.Status;
+        HomeViperMeta.Text = _mouseService.Connected && _mouseService.Snapshot?.CurrentDpi is { } dpi
+            ? $"{StageRow.Format(dpi)} DPI"
+            : " ";
         HomeViperBattery.Text = mousePct is { } mp ? Loc.Percent(mp) : "—";
         AnimateBar(HomeViperBar, mousePct ?? 0);
-        var dpiSuffix = _mouseService.Connected && _mouseService.Snapshot?.CurrentDpi is { } dpi
-            ? $" · {StageRow.Format(dpi)} DPI"
-            : string.Empty;
-        HomeViperStatus.Text = (_mouseService.Connected ? Loc.T("Connected") : _mouseService.Status) + dpiSuffix;
         SetBarBrush(HomeViperBar, mousePct, _mouseService.Snapshot?.LowBatteryPercent ?? 10, _mouseService.Connected);
 
-        // Home — CMF Headphone Pro card
+        // Home — CMF Headphone Pro Bento card
         SetStatusDot(HomeCmfDot, _cmfService.Connected);
-        var cmfPct = _cmfService.Connected ? _cmfService.State.BatteryPercent : null;
         HomeCmfName.Text = _cmfService.DeviceName;
         HomeCmfCard.Opacity = _cmfService.Connected ? 1.0 : 0.65;
+        HomeCmfBadge.Text = _cmfService.StatusText;
+        HomeCmfMeta.Text = _cmfService.Connected && _cmfService.State.AncMode is { } anc
+            ? Loc.NothingAncName(anc)
+            : " ";
         HomeCmfBattery.Text = cmfPct is { } cp ? Loc.Percent(cp) : "—";
         AnimateBar(HomeCmfBar, cmfPct ?? 0);
-        var cmfAncSuffix = _cmfService.Connected && _cmfService.State.AncMode is { } anc
-            ? $" · {Loc.NothingAncName(anc)}"
-            : string.Empty;
-        HomeCmfStatus.Text = _cmfService.StatusText + cmfAncSuffix;
         SetBarBrush(HomeCmfBar, cmfPct, _settings.AudioLowBatteryPercent, _cmfService.Connected);
 
-        // Home — Galaxy Buds 2 card
+        // Home — Galaxy Buds 2 Bento card
         SetStatusDot(HomeBudsDot, _budsService.Connected);
         var bs = _budsService.State;
         HomeBudsName.Text = _budsService.DeviceName;
         HomeBudsCard.Opacity = _budsService.Connected ? 1.0 : 0.65;
+        HomeBudsBadge.Text = _budsService.StatusText;
+        HomeBudsMeta.Text = _budsService.Connected && bs.NoiseMode is { } nm
+            ? Loc.BudsNoiseName(nm)
+            : " ";
         if (_budsService.Connected && (bs.BatteryLeft is not null || bs.BatteryRight is not null))
         {
             var parts = new List<string>();
@@ -440,13 +479,66 @@ public partial class MainWindow : Window
         {
             HomeBudsBattery.Text = "—";
         }
-        var budsMin = _budsService.Connected ? bs.LowestBudBattery : null;
         AnimateBar(HomeBudsBar, budsMin ?? 0);
-        var budsModeSuffix = _budsService.Connected && bs.NoiseMode is { } nm
-            ? $" · {Loc.BudsNoiseName(nm)}"
-            : string.Empty;
-        HomeBudsStatus.Text = _budsService.StatusText + budsModeSuffix;
         SetBarBrush(HomeBudsBar, budsMin, _settings.AudioLowBatteryPercent, _budsService.Connected);
+
+        // Home Quick Audio Control Strip
+        _updating = true;
+        try
+        {
+            if (_cmfService.Connected)
+            {
+                HomeQuickTitle.Text = _cmfService.DeviceName;
+                HomeQuickSubtitle.Text = _cmfService.State.AncMode is { } m ? Loc.NothingAncName(m) : Loc.T("NoiseControl");
+                HomeQuickAmbient.Content = Loc.T("AncTransparency");
+                HomeQuickPills.Visibility = Visibility.Visible;
+                var isAnc = _cmfService.State.AncMode is { } a && NothingProtocol.IsNoiseCancelling(a);
+                HomeQuickAnc.IsChecked = isAnc;
+                HomeQuickOff.IsChecked = _cmfService.State.AncMode == NothingAncMode.Off;
+                HomeQuickAmbient.IsChecked = _cmfService.State.AncMode == NothingAncMode.Transparency;
+            }
+            else if (_budsService.Connected)
+            {
+                HomeQuickTitle.Text = _budsService.DeviceName;
+                HomeQuickSubtitle.Text = bs.NoiseMode is { } m ? Loc.BudsNoiseName(m) : Loc.T("NoiseControl");
+                HomeQuickAmbient.Content = Loc.T("AncAmbientShort");
+                HomeQuickPills.Visibility = Visibility.Visible;
+                HomeQuickAnc.IsChecked = bs.NoiseMode == BudsNoiseMode.Anc;
+                HomeQuickOff.IsChecked = bs.NoiseMode == BudsNoiseMode.Off;
+                HomeQuickAmbient.IsChecked = bs.NoiseMode == BudsNoiseMode.Ambient;
+            }
+            else
+            {
+                HomeQuickTitle.Text = Loc.T("QuickControls");
+                HomeQuickSubtitle.Text = Loc.T("NoAudioConnected");
+                HomeQuickPills.Visibility = Visibility.Collapsed;
+            }
+        }
+        finally
+        {
+            _updating = false;
+        }
+    }
+
+    private async void HomeQuickPill_Click(object sender, RoutedEventArgs e)
+    {
+        if (_updating) return;
+        if (_cmfService.Connected)
+        {
+            var mode = ReferenceEquals(sender, HomeQuickAnc) ? _lastCmfAncStrength
+                : ReferenceEquals(sender, HomeQuickAmbient) ? NothingAncMode.Transparency
+                : NothingAncMode.Off;
+            if (!await _cmfService.SetAncModeAsync(mode))
+                ShowMessage(Loc.T("CommandFailed"), MessageKind.Error);
+        }
+        else if (_budsService.Connected)
+        {
+            var mode = ReferenceEquals(sender, HomeQuickAnc) ? BudsNoiseMode.Anc
+                : ReferenceEquals(sender, HomeQuickAmbient) ? BudsNoiseMode.Ambient
+                : BudsNoiseMode.Off;
+            if (!await _budsService.SetNoiseModeAsync(mode))
+                ShowMessage(Loc.T("CommandFailed"), MessageKind.Error);
+        }
     }
 
     private static void SetStatusDot(FrameworkElement dot, bool connected) =>
@@ -460,12 +552,6 @@ public partial class MainWindow : Window
             : p <= warnAt + 10 ? "SystemFillColorCautionBrush"
             : "AccentFillColorDefaultBrush";
         bar.SetResourceReference(RangeBase.ForegroundProperty, brush);
-    }
-
-    private static string BatteryGlyphFor(int? percent)
-    {
-        var level = (int)Math.Round(Math.Clamp(percent ?? 0, 0, 100) / 10.0, MidpointRounding.AwayFromZero);
-        return (level == 10 ? '\uE83F' : (char)(0xE850 + level)).ToString();
     }
 
     private async void RefreshAll_Click(object sender, RoutedEventArgs e)
@@ -492,10 +578,7 @@ public partial class MainWindow : Window
 
     private async Task RefreshViperAsync()
     {
-        if (_busy)
-        {
-            return;
-        }
+        if (_busy) return;
         SetBusy(true);
         StatusText.Text = Loc.T("Reading");
         var snapshot = await _mouseService.RefreshAllAsync();
@@ -504,20 +587,14 @@ public partial class MainWindow : Window
         if (snapshot is null)
         {
             if (_currentPage == TrayPageTarget.Viper)
-            {
                 ShowMessage(_mouseService.StatusDetail ?? _mouseService.Status, MessageKind.Warning, autoHide: false);
-            }
         }
         else
         {
             if (snapshot.Errors.Count > 0 && _currentPage == TrayPageTarget.Viper)
-            {
                 ShowMessage(Loc.T("SomeUnreadable"), MessageKind.Warning, autoHide: false);
-            }
             else if (MessageBar.Visibility == Visibility.Visible && _lastKind == MessageKind.Warning)
-            {
                 MessageBar.Visibility = Visibility.Collapsed;
-            }
             ShowMouseSnapshot(snapshot, replaceStages: !StagesDirty());
         }
         UpdateViperView();
@@ -536,15 +613,7 @@ public partial class MainWindow : Window
         BatteryPrefix.Visibility = battery is not null && Loc.IsTurkish ? Visibility.Visible : Visibility.Collapsed;
         AnimateBar(BatteryBar, battery ?? 0);
         BatteryText.Opacity = live ? 1.0 : 0.5;
-        BatteryGlyph.Text = BatteryGlyphFor(battery);
-
-        var warnAt = _mouseService.Snapshot?.LowBatteryPercent ?? 10;
-        var glyphBrush = battery is not { } pct || !live ? "TextFillColorSecondaryBrush"
-            : pct <= warnAt ? "SystemFillColorCriticalBrush"
-            : pct <= warnAt + 10 ? "SystemFillColorCautionBrush"
-            : "TextFillColorSecondaryBrush";
-        BatteryGlyph.SetResourceReference(TextBlock.ForegroundProperty, glyphBrush);
-        SetBarBrush(BatteryBar, battery, warnAt, live);
+        SetBarBrush(BatteryBar, battery, _mouseService.Snapshot?.LowBatteryPercent ?? 10, live);
     }
 
     private void ShowMouseSnapshot(MouseSnapshot? snapshot, bool replaceStages)
@@ -567,7 +636,7 @@ public partial class MainWindow : Window
                 ChemistryCombo.SelectedItem = null;
             }
 
-            CurrentDpiText.Text = snapshot.CurrentDpi is { } dpi ? $"{StageRow.Format(dpi)} DPI" : string.Empty;
+            CurrentDpiText.Text = snapshot.CurrentDpi is { } dpi ? $"{StageRow.Format(dpi)} DPI" : "—";
 
             if (replaceStages && snapshot.DpiStages is { } stages && !stages.SameAs(_deviceStages))
             {
@@ -793,7 +862,6 @@ public partial class MainWindow : Window
         CmfBatteryText.Text = bat is { } p ? Loc.Percent(p) : "—";
         CmfBatteryText.Opacity = bat is not null ? 1.0 : 0.5;
         AnimateBar(CmfBatteryBar, bat ?? 0);
-        CmfBatteryGlyph.Text = BatteryGlyphFor(bat);
         CmfChargingBadge.Visibility = connected && s.IsCharging ? Visibility.Visible : Visibility.Collapsed;
         SetBarBrush(CmfBatteryBar, bat, _settings.AudioLowBatteryPercent, connected);
 
@@ -1089,7 +1157,7 @@ public partial class MainWindow : Window
             ShowMessage(Loc.T("CommandFailed"), MessageKind.Error);
     }
 
-    // ======================== APP SETTINGS ====================================
+    // ======================== APP SETTINGS & UPDATES ==========================
 
     private void Install_Click(object sender, RoutedEventArgs e)
     {
@@ -1160,13 +1228,9 @@ public partial class MainWindow : Window
             var release = await app.CheckForUpdatesInteractiveAsync();
             UpdateUpdateView();
             if (release is null)
-            {
                 ShowMessage(Loc.T("UpToDate"), MessageKind.Success);
-            }
             else
-            {
                 ShowMessage(Loc.F("UpdateAvailable", release.TagName), MessageKind.Info);
-            }
         }
         catch (Exception ex)
         {

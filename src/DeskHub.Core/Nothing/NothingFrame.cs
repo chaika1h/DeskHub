@@ -8,7 +8,7 @@ public sealed record NothingIncomingFrame(ushort CommandId, byte OpId, byte[] Pa
 /// <summary>
 /// Framing and CRC-16/MODBUS for the Nothing NT Link Bluetooth RFCOMM protocol.
 /// Wire layout: [0] 0x55, [1] 0x60, [2] 0x01, [3..4] cmdId LE, [5] length, [6] 0x00,
-/// [7] opId, [8..8+len-1] payload, [8+len..9+len] CRC-16/MODBUS LE.
+/// [7] opId, [8..8+len-1] payload, optional [8+len..9+len] CRC-16/MODBUS LE.
 /// </summary>
 public static class NothingFrame
 {
@@ -61,13 +61,21 @@ public static class NothingFrame
 
 /// <summary>
 /// Incrementally extracts Nothing NT Link frames from an arbitrary RFCOMM byte stream.
-/// Handles split chunks and back-to-back frames in a single read.
+/// Emits each frame as soon as its header + payload arrive (without blocking on a trailing CRC
+/// that some firmware pushes omit), then opportunistically strips the 2-byte CRC if it follows.
 /// </summary>
 public sealed class NothingFrameDecoder
 {
-    private readonly List<byte> _buffer = [];
+    private const int MaxBuffer = 2048;
 
-    public void Reset() => _buffer.Clear();
+    private readonly List<byte> _buffer = [];
+    private readonly List<byte> _expectedCrc = [];
+
+    public void Reset()
+    {
+        _buffer.Clear();
+        _expectedCrc.Clear();
+    }
 
     public IReadOnlyList<NothingIncomingFrame> Feed(ReadOnlySpan<byte> chunk)
     {
@@ -77,8 +85,14 @@ public sealed class NothingFrameDecoder
         }
 
         var frames = new List<NothingIncomingFrame>();
-        while (_buffer.Count > 0)
+        while (true)
         {
+            StripExpectedCrc();
+            if (_buffer.Count == 0)
+            {
+                break;
+            }
+
             var start = _buffer.IndexOf(NothingFrame.StartByte);
             if (start < 0)
             {
@@ -95,27 +109,24 @@ public sealed class NothingFrameDecoder
             }
 
             var payloadLength = _buffer[5];
-            var totalWithCrc = NothingFrame.HeaderLength + payloadLength + NothingFrame.CrcLength;
-            if (_buffer.Count < totalWithCrc)
+            var bodyLength = NothingFrame.HeaderLength + payloadLength;
+            if (_buffer.Count < bodyLength)
             {
-                // Wait for the remainder of the frame (including trailing 2-byte CRC).
+                if (_buffer.Count > MaxBuffer)
+                {
+                    _buffer.RemoveAt(0);
+                    continue;
+                }
                 break;
             }
 
-            var raw = _buffer.GetRange(0, totalWithCrc).ToArray();
-            var expectedCrc = NothingFrame.ComputeCrc16Modbus(raw.AsSpan(0, NothingFrame.HeaderLength + payloadLength));
-            var actualCrc = BinaryPrimitives.ReadUInt16LittleEndian(raw.AsSpan(NothingFrame.HeaderLength + payloadLength, 2));
+            var raw = _buffer.GetRange(0, bodyLength).ToArray();
+            _buffer.RemoveRange(0, bodyLength);
 
-            // If CRC doesn't match and there's another 0x55 start byte inside, resync to avoid stalling.
-            if (actualCrc != expectedCrc)
-            {
-                var nextStart = _buffer.IndexOf(NothingFrame.StartByte, 1);
-                if (nextStart > 0 && nextStart < totalWithCrc)
-                {
-                    _buffer.RemoveRange(0, nextStart);
-                    continue;
-                }
-            }
+            var crc = NothingFrame.ComputeCrc16Modbus(raw);
+            _expectedCrc.Clear();
+            _expectedCrc.Add((byte)(crc & 0xFF));
+            _expectedCrc.Add((byte)(crc >> 8));
 
             var commandId = BinaryPrimitives.ReadUInt16LittleEndian(raw.AsSpan(3, 2));
             var opId = raw[7];
@@ -123,9 +134,27 @@ public sealed class NothingFrameDecoder
             Buffer.BlockCopy(raw, NothingFrame.HeaderLength, payload, 0, payloadLength);
 
             frames.Add(new NothingIncomingFrame(commandId, opId, payload));
-            _buffer.RemoveRange(0, totalWithCrc);
         }
 
         return frames;
+    }
+
+    private void StripExpectedCrc()
+    {
+        if (_expectedCrc.Count == 0 || _buffer.Count == 0)
+        {
+            return;
+        }
+        var n = Math.Min(_expectedCrc.Count, _buffer.Count);
+        for (var i = 0; i < n; i++)
+        {
+            if (_buffer[i] != _expectedCrc[i])
+            {
+                _expectedCrc.Clear();
+                return;
+            }
+        }
+        _buffer.RemoveRange(0, n);
+        _expectedCrc.RemoveRange(0, n);
     }
 }
