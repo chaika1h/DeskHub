@@ -98,6 +98,21 @@
                         <Ellipse Canvas.Left="10.4" Canvas.Top="9.8" Width="4.4" Height="4.4" Fill="{DynamicResource TextFillColorPrimaryBrush}" />
                     </Canvas>
                     <TextBlock Text="DeskHub" FontSize="13.5" FontWeight="SemiBold" VerticalAlignment="Center" />
+
+                    <!-- Compact Update Available badge -->
+                    <Button x:Name="UpdateBadgeBtn" Visibility="Collapsed" Click="UpdateBadge_Click"
+                            Margin="8,0,0,0" Padding="7,2" Cursor="Hand" Focusable="False" BorderThickness="0"
+                            Background="{DynamicResource AccentFillColorDefaultBrush}"
+                            Foreground="{DynamicResource TextOnAccentFillColorPrimaryBrush}">
+                        <Button.Template>
+                            <ControlTemplate TargetType="Button">
+                                <Border CornerRadius="10" Padding="{TemplateBinding Padding}" Background="{TemplateBinding Background}">
+                                    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </Border>
+                            </ControlTemplate>
+                        </Button.Template>
+                        <TextBlock x:Name="UpdateBadgeText" FontSize="10.5" FontWeight="SemiBold" />
+                    </Button>
                 </StackPanel>
 
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
@@ -116,11 +131,52 @@
                 </StackPanel>
             </Grid>
 
+            <!-- Active Auto-Profile Banner (shown only when a profile is live) -->
+            <Border x:Name="ActiveProfileBanner" Visibility="Collapsed" Margin="10,0,10,6" Padding="9,5"
+                    CornerRadius="6" BorderThickness="1"
+                    Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                    BorderBrush="{DynamicResource AccentFillColorDefaultBrush}">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="&#xE7FC;" FontFamily="{StaticResource IconFont}" FontSize="12"
+                               Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}"
+                               VerticalAlignment="Center" Margin="0,0,7,0" />
+                    <TextBlock x:Name="ActiveProfileText" Grid.Column="1" FontSize="11.5" FontWeight="SemiBold"
+                               VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                    <Button Grid.Column="2" Click="RevertProfile_Click" Style="{StaticResource FlyoutFooterButton}"
+                            Padding="7,2" FontSize="11" Content="{DynamicResource S.RevertProfile}" />
+                </Grid>
+            </Border>
+
             <!-- Scrollable Live Device Cards -->
             <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
-                          MaxHeight="410" Padding="10,2,10,4">
+                          MaxHeight="370" Padding="10,2,10,4">
                 <StackPanel x:Name="DevicesPanel" />
             </ScrollViewer>
+
+            <!-- Compact Windows Audio Output Switcher -->
+            <Border x:Name="AudioOutputBar" Visibility="Collapsed" Margin="10,2,10,2" Padding="8,5"
+                    CornerRadius="6" BorderThickness="1"
+                    Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                    BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="&#xE767;" FontFamily="{StaticResource IconFont}" FontSize="13"
+                               Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                               VerticalAlignment="Center" Margin="2,0,8,0"
+                               ToolTip="{DynamicResource S.AudioOutput}" />
+                    <ComboBox x:Name="AudioOutputCombo" Grid.Column="1" FontSize="11.5"
+                              DisplayMemberPath="FriendlyName"
+                              SelectionChanged="AudioOutputCombo_SelectionChanged" />
+                </Grid>
+            </Border>
 
             <!-- Footer Bar (always cleanly above the taskbar) -->
             <Border Height="1" Background="{DynamicResource DividerStrokeColorDefaultBrush}" Margin="0,6,0,0" />

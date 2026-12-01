@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using System.Windows.Interop;
 using DeskHub.Core.Devices;
+using DeskHub.Core.Input;
 using DeskHub.Core.Nothing;
 using DeskHub.Core.Samsung;
 using DeskHub.Core.Soundcore;
@@ -36,8 +37,8 @@ internal sealed record TrayMenuState(
     IReadOnlyList<TrayDeviceEntry> Devices);
 
 /// <summary>
-/// A single combined notification-area icon for DeskHub with a dynamic native Windows 11
-/// right-click menu (live batteries + per-device quick audio toggles) and global ANC hotkey support.
+/// A single combined notification-area icon for DeskHub with configurable left/right click
+/// flyout triggers and customizable global hotkeys.
 /// </summary>
 internal sealed class TrayIcon : IDisposable
 {
@@ -53,8 +54,9 @@ internal sealed class TrayIcon : IDisposable
     private const int PBT_APMRESUMEAUTOMATIC = 0x0012;
     private const int PBT_POWERSETTINGCHANGE = 0x8013;
 
-    private const int AncHotkeyId = 0x4448; // 'DH'
-    private const uint VkA = 0x41;
+    private const int AncHotkeyId = 0x4448;    // 'DH'
+    private const int GamingHotkeyId = 0x4449; // 'DI'
+    private const int FlyoutHotkeyId = 0x444A; // 'DJ'
 
     private static readonly Guid ConsoleDisplayState = new("6FE69556-704A-47A0-8F24-C28D936FDA47");
 
@@ -91,7 +93,9 @@ internal sealed class TrayIcon : IDisposable
     private readonly IntPtr _powerNotification;
     private IntPtr _icon;
     private bool _added;
-    private bool _hotkeyRegistered;
+    private bool _ancHotkeyRegistered;
+    private bool _gamingHotkeyRegistered;
+    private bool _flyoutHotkeyRegistered;
     private int? _displayState;
     private TrayMenuState _state = new("DeskHub", false, null, false, false, []);
 
@@ -114,7 +118,11 @@ internal sealed class TrayIcon : IDisposable
     public event EventHandler? SettingsChanged;
     public event EventHandler? DevicesChanged;
     public event EventHandler? AncHotkeyPressed;
+    public event EventHandler? GamingHotkeyPressed;
+    public event EventHandler? FlyoutHotkeyPressed;
 
+    public event EventHandler<(int X, int Y)>? LeftClicked;
+    public event EventHandler? DoubleClicked;
     public event EventHandler? OpenHomeRequested;
     public event EventHandler<(int X, int Y)>? ContextMenuRequested;
     public event EventHandler? AddDeviceRequested;
@@ -131,20 +139,29 @@ internal sealed class TrayIcon : IDisposable
     public event EventHandler<(string DeviceId, bool Enabled)>? SoundcoreGamingToggled;
     public event EventHandler<string>? DeviceDisconnectRequested;
 
-    public void SetAncHotkeyEnabled(bool enabled)
+    public (bool AncOk, bool GamingOk, bool FlyoutOk) SetHotkeys(
+        HotkeyBinding anc, HotkeyBinding gaming, HotkeyBinding flyout)
     {
-        if (enabled && !_hotkeyRegistered)
+        var ancOk = RegisterSingle(AncHotkeyId, anc, ref _ancHotkeyRegistered);
+        var gamingOk = RegisterSingle(GamingHotkeyId, gaming, ref _gamingHotkeyRegistered);
+        var flyoutOk = RegisterSingle(FlyoutHotkeyId, flyout, ref _flyoutHotkeyRegistered);
+        return (ancOk, gamingOk, flyoutOk);
+    }
+
+    private bool RegisterSingle(int id, HotkeyBinding binding, ref bool currentlyRegistered)
+    {
+        if (currentlyRegistered)
         {
-            _hotkeyRegistered = NativeMethods.RegisterHotKey(
-                _window.Handle, AncHotkeyId,
-                NativeMethods.MOD_CONTROL | NativeMethods.MOD_ALT | NativeMethods.MOD_NOREPEAT,
-                VkA);
+            NativeMethods.UnregisterHotKey(_window.Handle, id);
+            currentlyRegistered = false;
         }
-        else if (!enabled && _hotkeyRegistered)
+        if (!binding.IsValid)
         {
-            NativeMethods.UnregisterHotKey(_window.Handle, AncHotkeyId);
-            _hotkeyRegistered = false;
+            return true;
         }
+        currentlyRegistered = NativeMethods.RegisterHotKey(
+            _window.Handle, id, binding.RegisterModifiers, binding.VirtualKey);
+        return currentlyRegistered;
     }
 
     public void Update(TrayMenuState state)
@@ -213,8 +230,25 @@ internal sealed class TrayIcon : IDisposable
             switch ((int)lParam & 0xFFFF)
             {
                 case WM_LBUTTONUP:
+                    if (LeftClicked is not null)
+                    {
+                        NativeMethods.GetCursorPos(out var pt);
+                        LeftClicked.Invoke(this, (pt.X, pt.Y));
+                    }
+                    else
+                    {
+                        OpenHomeRequested?.Invoke(this, EventArgs.Empty);
+                    }
+                    break;
                 case WM_LBUTTONDBLCLK:
-                    OpenHomeRequested?.Invoke(this, EventArgs.Empty);
+                    if (DoubleClicked is not null)
+                    {
+                        DoubleClicked.Invoke(this, EventArgs.Empty);
+                    }
+                    else
+                    {
+                        OpenHomeRequested?.Invoke(this, EventArgs.Empty);
+                    }
                     break;
                 case WM_RBUTTONUP:
                     if (ContextMenuRequested is not null)
@@ -230,10 +264,23 @@ internal sealed class TrayIcon : IDisposable
             }
             handled = true;
         }
-        else if (msg == NativeMethods.WM_HOTKEY && (int)wParam == AncHotkeyId)
+        else if (msg == NativeMethods.WM_HOTKEY)
         {
-            AncHotkeyPressed?.Invoke(this, EventArgs.Empty);
-            handled = true;
+            switch ((int)wParam)
+            {
+                case AncHotkeyId:
+                    AncHotkeyPressed?.Invoke(this, EventArgs.Empty);
+                    handled = true;
+                    break;
+                case GamingHotkeyId:
+                    GamingHotkeyPressed?.Invoke(this, EventArgs.Empty);
+                    handled = true;
+                    break;
+                case FlyoutHotkeyId:
+                    FlyoutHotkeyPressed?.Invoke(this, EventArgs.Empty);
+                    handled = true;
+                    break;
+            }
         }
         else if (msg == _taskbarCreated && _taskbarCreated != 0)
         {
@@ -439,10 +486,20 @@ internal sealed class TrayIcon : IDisposable
 
     public void Dispose()
     {
-        if (_hotkeyRegistered)
+        if (_ancHotkeyRegistered)
         {
             NativeMethods.UnregisterHotKey(_window.Handle, AncHotkeyId);
-            _hotkeyRegistered = false;
+            _ancHotkeyRegistered = false;
+        }
+        if (_gamingHotkeyRegistered)
+        {
+            NativeMethods.UnregisterHotKey(_window.Handle, GamingHotkeyId);
+            _gamingHotkeyRegistered = false;
+        }
+        if (_flyoutHotkeyRegistered)
+        {
+            NativeMethods.UnregisterHotKey(_window.Handle, FlyoutHotkeyId);
+            _flyoutHotkeyRegistered = false;
         }
         if (_powerNotification != IntPtr.Zero)
         {

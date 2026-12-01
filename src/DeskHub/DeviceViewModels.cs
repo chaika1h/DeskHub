@@ -20,7 +20,7 @@ internal sealed class DeviceTileVm : INotifyPropertyChanged
     public string Id => Device.Id;
     public DeviceKind Kind => Device.Kind;
 
-    public Visibility RazerIconVis => Kind == DeviceKind.RazerMouse ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility RazerIconVis => Kind is DeviceKind.RazerMouse or DeviceKind.LogitechMouse ? Visibility.Visible : Visibility.Collapsed;
     public Visibility NothingIconVis =>
         Kind == DeviceKind.NothingAudio || (Kind == DeviceKind.SoundcoreAudio && Device.SoundcoreSpec?.IsEarbuds != true)
             ? Visibility.Visible : Visibility.Collapsed;
@@ -101,7 +101,7 @@ internal sealed class DiscoveredDeviceVm
     public Visibility HasArtworkVis => Artwork is not null ? Visibility.Visible : Visibility.Collapsed;
     public Visibility NoArtworkVis => Artwork is null ? Visibility.Visible : Visibility.Collapsed;
 
-    public Visibility RazerIconVis => Source.Kind == DeviceKind.RazerMouse ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility RazerIconVis => Source.Kind is DeviceKind.RazerMouse or DeviceKind.LogitechMouse ? Visibility.Visible : Visibility.Collapsed;
     public Visibility NothingIconVis => Source.Kind == DeviceKind.NothingAudio ? Visibility.Visible : Visibility.Collapsed;
     public Visibility BudsIconVis => Source.Kind == DeviceKind.SamsungBuds ? Visibility.Visible : Visibility.Collapsed;
     public Visibility GenericIconVis => Source.Kind == DeviceKind.GenericBluetooth ? Visibility.Visible : Visibility.Collapsed;
@@ -109,6 +109,7 @@ internal sealed class DiscoveredDeviceVm
     public string DriverLabel => Source.Kind switch
     {
         DeviceKind.RazerMouse => Loc.T("DriverRazer"),
+        DeviceKind.LogitechMouse => Loc.T("DriverLogitech"),
         DeviceKind.NothingAudio => Loc.T("DriverNothing"),
         DeviceKind.SamsungBuds => Loc.T("DriverSamsung"),
         DeviceKind.SoundcoreAudio => Loc.T("DriverSoundcore"),

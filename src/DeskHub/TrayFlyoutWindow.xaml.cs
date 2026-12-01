@@ -28,25 +28,55 @@ public partial class TrayFlyoutWindow : Window
     private static readonly Duration OpenDuration = TimeSpan.FromMilliseconds(165);
 
     private readonly DeviceManager _devices;
+    private readonly AudioEndpointService _audio;
+    private readonly AutoProfileService _profiles;
+    private readonly UpdateRelease? _availableUpdate;
+    private List<AudioPlaybackDevice> _audioEndpoints = [];
+    private bool _updatingAudioCombo;
     private bool _closing;
 
-    internal TrayFlyoutWindow(DeviceManager devices)
+    internal TrayFlyoutWindow(
+        DeviceManager devices,
+        AudioEndpointService audio,
+        AutoProfileService profiles,
+        UpdateRelease? availableUpdate)
     {
         _devices = devices;
+        _audio = audio;
+        _profiles = profiles;
+        _availableUpdate = availableUpdate;
         InitializeComponent();
 
+        if (_availableUpdate is not null)
+        {
+            UpdateBadgeText.Text = Loc.F("UpdateAvailableBadge", _availableUpdate.TagName);
+            UpdateBadgeBtn.Visibility = Visibility.Visible;
+        }
+
         SourceInitialized += (_, _) => SetUpWindow();
-        Deactivated += (_, _) => Dismiss();
+        Deactivated += (_, _) =>
+        {
+            // Don't dismiss while the AudioOutputCombo popup dropdown is open.
+            if (!AudioOutputCombo.IsDropDownOpen)
+            {
+                Dismiss();
+            }
+        };
         _devices.DeviceUpdated += OnDevicesChanged;
         _devices.RosterChanged += OnRosterChanged;
+        _audio.AudioDevicesChanged += OnAudioDevicesChanged;
+        _profiles.ActiveProfileChanged += OnActiveProfileChanged;
         Closed += (_, _) =>
         {
             _devices.DeviceUpdated -= OnDevicesChanged;
             _devices.RosterChanged -= OnRosterChanged;
+            _audio.AudioDevicesChanged -= OnAudioDevicesChanged;
+            _profiles.ActiveProfileChanged -= OnActiveProfileChanged;
         };
     }
 
     public event EventHandler? OpenHomeRequested;
+    public event EventHandler? OpenSettingsRequested;
     public event EventHandler? AddDeviceRequested;
     public event EventHandler<string>? OpenDeviceRequested;
     public event EventHandler? RefreshRequested;
@@ -57,6 +87,8 @@ public partial class TrayFlyoutWindow : Window
 
     internal void ShowAt(int cursorScreenX, int cursorScreenY)
     {
+        RefreshAudioEndpoints();
+        RefreshActiveProfileBanner();
         RebuildCards();
 
         // Force layout measurement so ActualHeight is exact before positioning above the taskbar.
@@ -435,12 +467,26 @@ public partial class TrayFlyoutWindow : Window
             root.Children.Add(bar);
         }
 
-        // 3. Inline 1-click quick controls for connected Bluetooth devices
-        if (connected && dev.Kind != DeviceKind.RazerMouse)
+        // 3. Inline 1-click quick controls
+        if (connected && dev.IsMouse)
+        {
+            var (stages, activeStage, pollingHz) = dev.GetQuickDpiInfo();
+            if (stages.Count > 0)
+            {
+                var divider = new Border { Height = 1, Margin = new Thickness(2, 7, 2, 7) };
+                divider.SetResourceReference(Border.BackgroundProperty, "DividerStrokeColorDefaultBrush");
+                root.Children.Add(divider);
+
+                root.Children.Add(BuildMouseDpiRow(dev, stages, activeStage, pollingHz));
+            }
+        }
+        else if (connected && dev.IsBluetoothAudio)
         {
             var divider = new Border { Height = 1, Margin = new Thickness(2, 7, 2, 7) };
             divider.SetResourceReference(Border.BackgroundProperty, "DividerStrokeColorDefaultBrush");
             root.Children.Add(divider);
+
+            var toggles = new List<(string Label, bool Active, Func<Task> Action)>();
 
             // Noise Control 3-pill strip
             if (dev.Kind == DeviceKind.NothingAudio && dev.Nothing is { } cmf)
@@ -470,9 +516,7 @@ public partial class TrayFlyoutWindow : Window
                     }));
 
                 var lowLat = cmf.State.LowLatency == true;
-                root.Children.Add(BuildQuickActionRow(
-                    toggles: [(Loc.T("LowLatency"), lowLat, async () => await cmf.SetLowLatencyAsync(!lowLat))],
-                    onDisconnect: async () => await dev.DisconnectAsync()));
+                toggles.Add((Loc.T("LowLatency"), lowLat, async () => await cmf.SetLowLatencyAsync(!lowLat)));
             }
             else if (dev.Kind == DeviceKind.SamsungBuds && dev.Buds is { } buds)
             {
@@ -498,13 +542,8 @@ public partial class TrayFlyoutWindow : Window
                             BudsNoiseChanged?.Invoke(this, (dev, BudsNoiseMode.Off));
                     }));
 
-                root.Children.Add(BuildQuickActionRow(
-                    toggles:
-                    [
-                        (Loc.T("GamingMode"), buds.State.GamingMode, async () => await buds.SetGamingModeAsync(!buds.State.GamingMode)),
-                        (Loc.T("TouchpadLock"), buds.State.Touch.Locked, async () => await buds.SetTouchpadLockAsync(!buds.State.Touch.Locked)),
-                    ],
-                    onDisconnect: async () => await dev.DisconnectAsync()));
+                toggles.Add((Loc.T("GamingMode"), buds.State.GamingMode, async () => await buds.SetGamingModeAsync(!buds.State.GamingMode)));
+                toggles.Add((Loc.T("TouchpadLock"), buds.State.Touch.Locked, async () => await buds.SetTouchpadLockAsync(!buds.State.Touch.Locked)));
             }
             else if (dev.Kind == DeviceKind.SoundcoreAudio && dev.Soundcore is { } sc)
             {
@@ -533,22 +572,129 @@ public partial class TrayFlyoutWindow : Window
                         }));
                 }
 
-                var toggles = new List<(string Label, bool Active, Func<Task> Action)>();
                 if (dev.SoundcoreSpec?.SupportsGamingMode == true)
                 {
                     var gaming = sc.State.GamingMode == true;
                     toggles.Add((Loc.T("GamingMode"), gaming, async () => await sc.SetGamingModeAsync(!gaming)));
                 }
-                root.Children.Add(BuildQuickActionRow(toggles, async () => await dev.DisconnectAsync()));
             }
-            else
+
+            // Windows active audio output chip when a matching playback endpoint exists.
+            if (_audio.FindMatchingEndpoint(dev, _audioEndpoints) is { } matchedEndpoint)
             {
-                root.Children.Add(BuildQuickActionRow([], async () => await dev.DisconnectAsync()));
+                var epId = matchedEndpoint.Id;
+                toggles.Add((
+                    matchedEndpoint.IsDefault ? Loc.T("ActiveOutput") : Loc.T("SetAsOutput"),
+                    matchedEndpoint.IsDefault,
+                    () =>
+                    {
+                        _audio.SetDefaultPlaybackDevice(epId);
+                        RefreshAudioEndpoints();
+                        RebuildCards();
+                        return Task.CompletedTask;
+                    }));
             }
+
+            root.Children.Add(BuildQuickActionRow(toggles, async () => await dev.DisconnectAsync()));
+        }
+        else if (!connected && dev.SupportsDisconnect && dev.Config.BluetoothAddress != 0)
+        {
+            // 1-click Bluetooth Connect row on disconnected audio cards.
+            var divider = new Border { Height = 1, Margin = new Thickness(2, 6, 2, 6) };
+            divider.SetResourceReference(Border.BackgroundProperty, "DividerStrokeColorDefaultBrush");
+            root.Children.Add(divider);
+
+            var connectRow = new Grid { Margin = new Thickness(2, 0, 2, 0) };
+            var connectBtn = BuildConnectChip(dev);
+            connectBtn.HorizontalAlignment = HorizontalAlignment.Right;
+            connectRow.Children.Add(connectBtn);
+            root.Children.Add(connectRow);
         }
 
         card.Child = root;
         return card;
+    }
+
+    private UIElement BuildMouseDpiRow(DeskDevice dev, IReadOnlyList<int> stages, int activeStage, int? pollingHz)
+    {
+        var grid = new Grid { Margin = new Thickness(2, 0, 2, 0) };
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+        var pills = new UniformGrid { Columns = Math.Min(stages.Count, 5) };
+        for (var i = 0; i < Math.Min(stages.Count, 5); i++)
+        {
+            var stageIndex = i + 1;
+            var dpiVal = stages[i];
+            var isActive = stageIndex == activeStage;
+            pills.Children.Add(BuildPill(
+                dpiVal.ToString(),
+                isActive,
+                async () => await dev.SelectDpiStageAsync(stageIndex, showOsd: true),
+                new Thickness(i == 0 ? 0 : 2, 0, i == stages.Count - 1 ? 0 : 2, 0)));
+        }
+        Grid.SetColumn(pills, 0);
+        grid.Children.Add(pills);
+
+        if (pollingHz is { } hz and > 0)
+        {
+            var hzLabel = new TextBlock
+            {
+                Text = hz >= 1000 ? $"{hz / 1000}k Hz" : $"{hz} Hz",
+                FontSize = 10.5,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(8, 0, 0, 0),
+            };
+            hzLabel.SetResourceReference(TextBlock.ForegroundProperty, "TextFillColorSecondaryBrush");
+            Grid.SetColumn(hzLabel, 1);
+            grid.Children.Add(hzLabel);
+        }
+
+        return grid;
+    }
+
+    private FrameworkElement BuildConnectChip(DeskDevice dev)
+    {
+        var border = new Border
+        {
+            CornerRadius = new CornerRadius(5),
+            Padding = new Thickness(10, 3, 10, 3),
+            Cursor = Cursors.Hand,
+            BorderThickness = new Thickness(1),
+        };
+        border.SetResourceReference(Border.BackgroundProperty, "ControlFillColorDefaultBrush");
+        border.SetResourceReference(Border.BorderBrushProperty, "ControlStrokeColorDefaultBrush");
+
+        var text = new TextBlock
+        {
+            Text = Loc.T("Connect"),
+            FontSize = 11,
+            FontWeight = FontWeights.Medium,
+        };
+        text.SetResourceReference(TextBlock.ForegroundProperty, "TextFillColorPrimaryBrush");
+
+        border.MouseEnter += (_, _) => border.SetResourceReference(Border.BackgroundProperty, "ControlFillColorSecondaryBrush");
+        border.MouseLeave += (_, _) => border.SetResourceReference(Border.BackgroundProperty, "ControlFillColorDefaultBrush");
+
+        var busy = false;
+        border.MouseLeftButtonUp += async (_, e) =>
+        {
+            e.Handled = true;
+            if (busy) return;
+            busy = true;
+            text.Text = Loc.T("Connecting");
+            border.Opacity = 0.7;
+            await dev.ConnectAsync();
+            busy = false;
+            if (!_closing)
+            {
+                text.Text = Loc.T("Connect");
+                border.Opacity = 1.0;
+            }
+        };
+
+        border.Child = text;
+        return border;
     }
 
     private UIElement BuildNoiseStrip(
@@ -640,7 +786,7 @@ public partial class TrayFlyoutWindow : Window
         {
             CornerRadius = new CornerRadius(5),
             Padding = new Thickness(8, 3, 8, 3),
-            Margin = new Thickness(0, 0, 5, 0),
+            Margin = new Thickness(0, 0, 5, 3),
             Cursor = Cursors.Hand,
             BorderThickness = new Thickness(1),
         };
@@ -683,6 +829,72 @@ public partial class TrayFlyoutWindow : Window
         border.Child = text;
         return border;
     }
+
+    private void OnAudioDevicesChanged(object? sender, EventArgs e)
+    {
+        if (_closing) return;
+        Dispatcher.BeginInvoke(() =>
+        {
+            if (_closing) return;
+            RefreshAudioEndpoints();
+            RebuildCards();
+        });
+    }
+
+    private void OnActiveProfileChanged(object? sender, Core.Profiles.AutoProfile? profile)
+    {
+        if (_closing) return;
+        Dispatcher.BeginInvoke(RefreshActiveProfileBanner);
+    }
+
+    private void RefreshAudioEndpoints()
+    {
+        _audioEndpoints = _audio.GetPlaybackDevices();
+        _updatingAudioCombo = true;
+        try
+        {
+            AudioOutputCombo.ItemsSource = _audioEndpoints;
+            AudioOutputCombo.SelectedItem = _audioEndpoints.FirstOrDefault(e => e.IsDefault);
+            AudioOutputBar.Visibility = _audioEndpoints.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+        }
+        finally
+        {
+            _updatingAudioCombo = false;
+        }
+    }
+
+    private void RefreshActiveProfileBanner()
+    {
+        if (_profiles.ActiveProfile is { } active)
+        {
+            ActiveProfileText.Text = $"{Loc.T("ProfileActiveBadge")} · {active.Name}";
+            ActiveProfileBanner.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            ActiveProfileBanner.Visibility = Visibility.Collapsed;
+        }
+    }
+
+    private void AudioOutputCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_updatingAudioCombo || AudioOutputCombo.SelectedItem is not AudioPlaybackDevice chosen)
+        {
+            return;
+        }
+        _audio.SetDefaultPlaybackDevice(chosen.Id);
+        RefreshAudioEndpoints();
+        RebuildCards();
+    }
+
+    private void UpdateBadge_Click(object sender, RoutedEventArgs e)
+    {
+        Dismiss();
+        OpenSettingsRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    private async void RevertProfile_Click(object sender, RoutedEventArgs e) =>
+        await _profiles.ForceRevertAsync();
 
     private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
     {

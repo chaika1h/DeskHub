@@ -31,6 +31,8 @@ public partial class App : Application
 
     private AppSettings? _settings;
     private DeviceManager? _devices;
+    private AudioEndpointService? _audio;
+    private AutoProfileService? _profiles;
     private TrayIcon? _tray;
     private MainWindow? _window;
     private TrayFlyoutWindow? _flyout;
@@ -40,6 +42,8 @@ public partial class App : Application
 
     internal AppSettings Settings => _settings!;
     internal DeviceManager DeviceManager => _devices!;
+    internal AudioEndpointService Audio => _audio!;
+    internal AutoProfileService Profiles => _profiles!;
     internal UpdateRelease? AvailableUpdate => _availableUpdate;
 
     internal event EventHandler? AvailableUpdateChanged;
@@ -126,9 +130,18 @@ public partial class App : Application
         ThemeManager.Apply(_settings.Theme);
 
         _devices = new DeviceManager(_settings);
+        _audio = new AudioEndpointService();
+        _profiles = new AutoProfileService(_settings, _devices, _audio);
+        _profiles.ToastRequested += (_, toast) =>
+        {
+            if (_settings.ShowConnectOsd)
+            {
+                EnsureOsd().ShowToast(toast.Glyph, toast.Text, AncOnColor);
+            }
+        };
 
         _tray = new TrayIcon();
-        _tray.SetAncHotkeyEnabled(_settings.AncHotkeyEnabled);
+        _tray.SetHotkeys(_settings.EffectiveAncHotkey, _settings.EffectiveGamingHotkey, _settings.EffectiveFlyoutHotkey);
         _tray.SettingsChanged += (_, _) => ThemeManager.Refresh();
 
         var themeCheck = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMinutes(1) };
@@ -136,12 +149,30 @@ public partial class App : Application
         themeCheck.Start();
 
         _tray.OpenHomeRequested += (_, _) => ShowMainWindow();
+        _tray.LeftClicked += (_, pt) =>
+        {
+            if (_settings.LeftClickOpensFlyout)
+            {
+                ToggleTrayFlyout(pt.X, pt.Y);
+            }
+            else
+            {
+                ShowMainWindow();
+            }
+        };
+        _tray.DoubleClicked += (_, _) =>
+        {
+            _flyout?.Dismiss();
+            ShowMainWindow();
+        };
         _tray.ContextMenuRequested += (_, pt) => ToggleTrayFlyout(pt.X, pt.Y);
         _tray.AddDeviceRequested += (_, _) => ShowAddDevice();
         _tray.OpenDeviceRequested += (_, id) => ShowMainWindow(id);
         _tray.RefreshRequested += async (_, _) => await RefreshAllDevicesAsync();
         _tray.ExitRequested += (_, _) => ExitApp();
         _tray.AncHotkeyPressed += async (_, _) => await CycleActiveHeadsetAncAsync();
+        _tray.GamingHotkeyPressed += async (_, _) => await ToggleActiveGamingModeAsync();
+        _tray.FlyoutHotkeyPressed += (_, _) => ToggleTrayFlyoutAtHotkey();
 
         // Dynamic per-device tray quick-control actions
         _tray.NothingAncSelected += async (_, args) =>
@@ -270,6 +301,7 @@ public partial class App : Application
         }
 
         _devices.Initialize();
+        _profiles.Start();
         UpdateTray();
 
         if (trayOnly)
@@ -339,14 +371,19 @@ public partial class App : Application
         UpdateService.LaunchDownloadedUpdate(downloaded);
     }
 
-    internal void ApplySettingsChanged()
+    internal (bool AncOk, bool GamingOk, bool FlyoutOk) ApplySettingsChanged()
     {
         if (_settings is null || _tray is null)
         {
-            return;
+            return (true, true, true);
         }
-        _tray.SetAncHotkeyEnabled(_settings.AncHotkeyEnabled);
+        var result = _tray.SetHotkeys(
+            _settings.EffectiveAncHotkey,
+            _settings.EffectiveGamingHotkey,
+            _settings.EffectiveFlyoutHotkey);
+        _profiles?.OnProfilesChanged();
         UpdateTray();
+        return result;
     }
 
     internal async Task RefreshAllDevicesAsync()
@@ -382,6 +419,31 @@ public partial class App : Application
         {
             ShowSoundcoreAmbientOsd(result.Value.Device.DisplayName, result.Value.Device.SoundcoreSpec?.IsEarbuds == true, sm);
         }
+    }
+
+    private async Task ToggleActiveGamingModeAsync()
+    {
+        if (_devices is null || _settings is null)
+        {
+            return;
+        }
+        var result = await _devices.ToggleActiveGamingModeAsync();
+        if (result is null || !_settings.ShowAncOsd)
+        {
+            return;
+        }
+        var text = Loc.F(result.Value.Enabled ? "GamingModeOnToast" : "GamingModeOffToast", result.Value.Device.DisplayName);
+        EnsureOsd().ShowToast("\uE7FC", text, result.Value.Enabled ? AncOnColor : AncOffColor);
+    }
+
+    private void ToggleTrayFlyoutAtHotkey()
+    {
+        var area = SystemParameters.WorkArea;
+        var visual = (Visual?)_window ?? (Visual?)_osd ?? new System.Windows.Controls.Grid();
+        var dpi = VisualTreeHelper.GetDpi(visual);
+        var x = (int)Math.Round((area.Right - 40) * dpi.DpiScaleX);
+        var y = (int)Math.Round(area.Bottom * dpi.DpiScaleY);
+        ToggleTrayFlyout(x, y);
     }
 
     private void ShowNothingAncOsd(string name, NothingAncMode mode)
@@ -441,7 +503,7 @@ public partial class App : Application
 
     private void ToggleTrayFlyout(int x, int y)
     {
-        if (_devices is null || _settings is null)
+        if (_devices is null || _settings is null || _audio is null || _profiles is null)
         {
             return;
         }
@@ -457,11 +519,12 @@ public partial class App : Application
             return;
         }
 
-        var flyout = new TrayFlyoutWindow(_devices)
+        var flyout = new TrayFlyoutWindow(_devices, _audio, _profiles, _availableUpdate)
         {
             ThemeMode = ThemeManager.Current,
         };
         flyout.OpenHomeRequested += (_, _) => ShowMainWindow();
+        flyout.OpenSettingsRequested += (_, _) => ShowSettings();
         flyout.AddDeviceRequested += (_, _) => ShowAddDevice();
         flyout.OpenDeviceRequested += (_, id) => ShowMainWindow(id);
         flyout.RefreshRequested += async (_, _) => await RefreshAllDevicesAsync();
@@ -511,6 +574,17 @@ public partial class App : Application
         {
             _window!.NavigateToDevice(deviceId);
         }
+        ActivateMainWindow();
+    }
+
+    internal void ShowSettings()
+    {
+        if (_devices is null || _settings is null)
+        {
+            return;
+        }
+        EnsureMainWindow();
+        _window!.NavigateToSettings();
         ActivateMainWindow();
     }
 
@@ -605,7 +679,24 @@ public partial class App : Application
         int? pinnedPct = null;
         var pinnedLow = false;
         var pinnedStale = false;
-        if (_devices.FindById(_settings.TrayPinnedDeviceId) is { } pinned)
+        if (string.Equals(_settings.TrayPinnedDeviceId, AppSettings.LowestBatteryPinId, StringComparison.Ordinal))
+        {
+            var lowest = _devices.Devices
+                .Where(d => d.Connected && d.SummaryBatteryPercent is not null)
+                .OrderBy(d => d.SummaryBatteryPercent!.Value)
+                .FirstOrDefault()
+                ?? _devices.Devices
+                    .Where(d => d.SummaryBatteryPercent is not null)
+                    .OrderBy(d => d.SummaryBatteryPercent!.Value)
+                    .FirstOrDefault();
+            if (lowest is not null)
+            {
+                pinnedPct = lowest.SummaryBatteryPercent;
+                pinnedLow = lowest.IsLowBattery;
+                pinnedStale = lowest.IsBatteryStale;
+            }
+        }
+        else if (_devices.FindById(_settings.TrayPinnedDeviceId) is { } pinned)
         {
             pinnedPct = pinned.SummaryBatteryPercent;
             pinnedLow = pinned.IsLowBattery;
@@ -707,6 +798,10 @@ public partial class App : Application
         _flyout?.Dismiss();
         _window?.Close();
         _osd?.Close();
+        _profiles?.Dispose();
+        _profiles = null;
+        _audio?.Dispose();
+        _audio = null;
         _tray?.Dispose();
         _tray = null;
         _devices?.Dispose();
@@ -718,6 +813,8 @@ public partial class App : Application
         _showWait?.Unregister(null);
         _exitWait?.Unregister(null);
         _exitEvent?.Dispose();
+        _profiles?.Dispose();
+        _audio?.Dispose();
         _tray?.Dispose();
         _devices?.Dispose();
         _showEvent?.Dispose();

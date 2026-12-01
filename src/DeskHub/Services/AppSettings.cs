@@ -3,6 +3,8 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.Win32;
 using DeskHub.Core.Devices;
+using DeskHub.Core.Input;
+using DeskHub.Core.Profiles;
 using DeskHub.Core.Razer;
 
 namespace DeskHub.Services;
@@ -27,12 +29,16 @@ internal sealed class SavedDevice
     public string DisplayName { get; set; } = string.Empty;
     public ulong BluetoothAddress { get; set; }
     public ushort UsbPid { get; set; }
+    public byte HidppDeviceIndex { get; set; } = 0xFF;
+    public List<int>? CustomDpiStages { get; set; }
     public string? CustomArtFile { get; set; }
 }
 
 /// <summary>Small per-user settings file in %LOCALAPPDATA%\DeskHub (auto-migrates legacy ViperControl settings).</summary>
 internal sealed class AppSettings
 {
+    public const string LowestBatteryPinId = "__lowest__";
+
     private static readonly string Folder = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DeskHub");
     private static readonly string FilePath = Path.Combine(Folder, "settings.json");
@@ -55,6 +61,9 @@ internal sealed class AppSettings
     /// <summary>Low-battery warning percentage for Bluetooth headphones and earbuds.</summary>
     public int AudioLowBatteryPercent { get; set; } = 20;
 
+    /// <summary>Low-battery warning percentage for Logitech HID++ 2.0 mice.</summary>
+    public int LogitechLowBatteryPercent { get; set; } = 15;
+
     /// <summary>Show the new DPI on screen when a mouse's DPI button is pressed.</summary>
     public bool ShowDpiOsd { get; set; } = true;
 
@@ -64,13 +73,31 @@ internal sealed class AppSettings
     /// <summary>Show a brief OSD toast when Bluetooth headphones or earbuds connect.</summary>
     public bool ShowConnectOsd { get; set; } = true;
 
-    /// <summary>Enable global keyboard shortcut (Ctrl+Alt+A) to cycle ANC mode on the connected headset.</summary>
+    /// <summary>When true, single left-click on the tray icon opens the Quick Flyout (double-click opens DeskHub).</summary>
+    public bool LeftClickOpensFlyout { get; set; } = true;
+
+    /// <summary>Legacy toggle migrated into <see cref="AncCycleHotkey"/>.</summary>
     public bool AncHotkeyEnabled { get; set; } = true;
+
+    /// <summary>Custom global shortcut to cycle ANC mode on the active headset (null = migrate from AncHotkeyEnabled).</summary>
+    public HotkeyBinding? AncCycleHotkey { get; set; }
+
+    /// <summary>Custom global shortcut to toggle Gaming / Low-Latency mode on the active headset.</summary>
+    public HotkeyBinding? GamingModeHotkey { get; set; }
+
+    /// <summary>Custom global shortcut to open / toggle the DeskHub Quick Flyout from anywhere.</summary>
+    public HotkeyBinding? FlyoutToggleHotkey { get; set; }
+
+    /// <summary>Enable automatic Game / App profiles.</summary>
+    public bool ProfilesEnabled { get; set; } = true;
+
+    /// <summary>User-defined Game / App Auto-Profiles.</summary>
+    public List<AutoProfile> Profiles { get; set; } = [];
 
     /// <summary>Check GitHub Releases automatically for newer versions of DeskHub.</summary>
     public bool AutoCheckUpdates { get; set; } = true;
 
-    /// <summary>ID of the device whose battery % is drawn directly on the tray icon (null/empty = DeskHub emblem).</summary>
+    /// <summary>ID of the device whose battery % is drawn directly on the tray icon (null/empty = emblem, "__lowest__" = auto lowest).</summary>
     public string? TrayPinnedDeviceId { get; set; }
 
     /// <summary>Legacy v0.1–v0.3 tray pin setting, automatically migrated to <see cref="TrayPinnedDeviceId"/>.</summary>
@@ -84,6 +111,16 @@ internal sealed class AppSettings
     /// <summary>UI language: follow Windows, or always English / Turkish.</summary>
     [JsonConverter(typeof(JsonStringEnumConverter<AppLanguage>))]
     public AppLanguage Language { get; set; } = AppLanguage.System;
+
+    [JsonIgnore]
+    public HotkeyBinding EffectiveAncHotkey =>
+        AncCycleHotkey ?? (AncHotkeyEnabled ? HotkeyBinding.DefaultAncCycle : HotkeyBinding.Empty);
+
+    [JsonIgnore]
+    public HotkeyBinding EffectiveGamingHotkey => GamingModeHotkey ?? HotkeyBinding.Empty;
+
+    [JsonIgnore]
+    public HotkeyBinding EffectiveFlyoutHotkey => FlyoutToggleHotkey ?? HotkeyBinding.Empty;
 
     public static AppSettings Load()
     {

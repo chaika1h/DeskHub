@@ -1,7 +1,9 @@
 using System.Windows.Media;
 using System.Windows.Threading;
 using DeskHub.Core.Devices;
+using DeskHub.Core.Logitech;
 using DeskHub.Core.Nothing;
+using DeskHub.Core.Razer;
 using DeskHub.Core.Samsung;
 using DeskHub.Core.Soundcore;
 using DeskHub.Native;
@@ -42,6 +44,23 @@ internal sealed class DeskDevice : IDisposable
                     _hidEvents.Restart();
                 };
                 Mouse.Reconnected += (_, _) => _hidEvents.Restart();
+                break;
+            }
+
+            case DeviceKind.LogitechMouse:
+            {
+                LogitechSpec = DeviceCatalog.FindLogitechModel(config.ModelId);
+                Logitech = new LogitechMouseService(config, settings);
+                Logitech.Changed += (_, _) => Changed?.Invoke(this, EventArgs.Empty);
+                Logitech.DpiChanged += (_, dpi) => DpiChanged?.Invoke(this, dpi);
+                Logitech.LowBattery += (_, pct) => LowBatteryNotification?.Invoke(this, (
+                    Loc.T("LowBatteryTitle"),
+                    Loc.F("DeviceLowBatteryText", DisplayName, pct)));
+                Logitech.ModelDetected += (_, spec) =>
+                {
+                    LogitechSpec = spec;
+                    LogitechModelDetected?.Invoke(this, spec);
+                };
                 break;
             }
 
@@ -140,13 +159,17 @@ internal sealed class DeskDevice : IDisposable
     public string ModelId => Config.ModelId;
     public string DisplayName => string.IsNullOrWhiteSpace(Config.DisplayName) ? DefaultModelName : Config.DisplayName;
     public string? CustomArtFile => Config.CustomArtFile;
+    public bool IsMouse => Kind is DeviceKind.RazerMouse or DeviceKind.LogitechMouse;
+    public bool IsBluetoothAudio => Kind is DeviceKind.NothingAudio or DeviceKind.SamsungBuds or DeviceKind.SoundcoreAudio or DeviceKind.GenericBluetooth;
 
     public RazerMouseSpec? RazerSpec { get; }
+    public LogitechMouseSpec? LogitechSpec { get; private set; }
     public NothingAudioSpec? NothingSpec { get; }
     public SamsungBudsSpec? SamsungSpec { get; }
     public SoundcoreModelProfile? SoundcoreSpec { get; private set; }
 
     public MouseService? Mouse { get; }
+    public LogitechMouseService? Logitech { get; }
     public CmfHeadphoneService? Nothing { get; }
     public GalaxyBudsService? Buds { get; }
     public SoundcoreService? Soundcore { get; }
@@ -155,6 +178,7 @@ internal sealed class DeskDevice : IDisposable
     public string DefaultModelName => Kind switch
     {
         DeviceKind.RazerMouse => RazerSpec?.DefaultName ?? "Razer Mouse",
+        DeviceKind.LogitechMouse => LogitechSpec?.DefaultName ?? "Logitech Mouse",
         DeviceKind.NothingAudio => NothingSpec?.DefaultName ?? "Nothing Audio",
         DeviceKind.SamsungBuds => SamsungSpec?.DefaultName ?? "Galaxy Buds",
         DeviceKind.SoundcoreAudio => SoundcoreSpec?.DefaultName ?? "Soundcore Audio",
@@ -164,6 +188,7 @@ internal sealed class DeskDevice : IDisposable
     public string? BuiltInArtKey => Kind switch
     {
         DeviceKind.RazerMouse => RazerSpec?.BuiltInArtKey,
+        DeviceKind.LogitechMouse => LogitechSpec?.BuiltInArtKey,
         DeviceKind.NothingAudio => NothingSpec?.BuiltInArtKey,
         DeviceKind.SamsungBuds => SamsungSpec?.BuiltInArtKey,
         DeviceKind.SoundcoreAudio => SoundcoreSpec?.ArtKey,
@@ -173,6 +198,7 @@ internal sealed class DeskDevice : IDisposable
     public bool Connected => Kind switch
     {
         DeviceKind.RazerMouse => Mouse!.Connected,
+        DeviceKind.LogitechMouse => Logitech!.Connected,
         DeviceKind.NothingAudio => Nothing!.Connected,
         DeviceKind.SamsungBuds => Buds!.Connected,
         DeviceKind.SoundcoreAudio => Soundcore!.Connected,
@@ -182,6 +208,7 @@ internal sealed class DeskDevice : IDisposable
     public string StatusText => Kind switch
     {
         DeviceKind.RazerMouse => Mouse!.Connected ? Loc.T("Connected") : Mouse.Status,
+        DeviceKind.LogitechMouse => Logitech!.Connected ? Loc.T("Connected") : Logitech.Status,
         DeviceKind.NothingAudio => Nothing!.StatusText,
         DeviceKind.SamsungBuds => Buds!.StatusText,
         DeviceKind.SoundcoreAudio => Soundcore!.StatusText,
@@ -191,6 +218,7 @@ internal sealed class DeskDevice : IDisposable
     public string MetaText => Kind switch
     {
         DeviceKind.RazerMouse => Mouse!.Connected && Mouse.Snapshot?.CurrentDpi is { } dpi ? $"{StageRow.Format(dpi)} DPI" : " ",
+        DeviceKind.LogitechMouse => Logitech!.Connected && Logitech.Snapshot?.CurrentDpi is { } ldpi ? $"{ldpi} DPI" : " ",
         DeviceKind.NothingAudio => Nothing!.Connected && Nothing.State.AncMode is { } anc ? Loc.NothingAncName(anc) : " ",
         DeviceKind.SamsungBuds => Buds!.Connected && Buds.State.NoiseMode is { } nm ? Loc.BudsNoiseName(nm) : " ",
         DeviceKind.SoundcoreAudio => Soundcore!.Connected && Soundcore.State.AmbientMode is { } sm ? Loc.SoundcoreAmbientName(sm) : " ",
@@ -200,22 +228,32 @@ internal sealed class DeskDevice : IDisposable
     public int? SummaryBatteryPercent => Kind switch
     {
         DeviceKind.RazerMouse => Mouse!.Connected ? Mouse.Battery : (Mouse.ReceiverPresent ? Mouse.Battery : null),
+        DeviceKind.LogitechMouse => Logitech!.Connected ? Logitech.Battery : (Logitech.ReceiverPresent ? Logitech.Battery : null),
         DeviceKind.NothingAudio => Nothing!.Connected ? Nothing.State.BatteryPercent : null,
         DeviceKind.SamsungBuds => Buds!.Connected ? Buds.State.LowestBudBattery : null,
         DeviceKind.SoundcoreAudio => Soundcore!.Connected ? Soundcore.State.SummaryBatteryPercent : null,
         _ => GenericBt!.Connected ? GenericBt.BatteryPercent : null,
     };
 
-    public int LowBatteryThreshold => Kind == DeviceKind.RazerMouse
-        ? (Mouse!.Snapshot?.LowBatteryPercent ?? 10)
-        : _settings.AudioLowBatteryPercent;
+    public int LowBatteryThreshold => Kind switch
+    {
+        DeviceKind.RazerMouse => Mouse!.Snapshot?.LowBatteryPercent ?? 10,
+        DeviceKind.LogitechMouse => _settings.LogitechLowBatteryPercent,
+        _ => _settings.AudioLowBatteryPercent,
+    };
 
-    public bool IsBatteryStale => Kind == DeviceKind.RazerMouse && !Mouse!.Connected && SummaryBatteryPercent is not null;
+    public bool IsBatteryStale =>
+        (Kind == DeviceKind.RazerMouse && !Mouse!.Connected && SummaryBatteryPercent is not null) ||
+        (Kind == DeviceKind.LogitechMouse && !Logitech!.Connected && SummaryBatteryPercent is not null);
 
     public bool IsLowBattery
     {
         get
         {
+            if (Kind == DeviceKind.LogitechMouse && Logitech!.IsCharging)
+            {
+                return false;
+            }
             if (Kind == DeviceKind.SamsungBuds)
             {
                 if (!Buds!.Connected) return false;
@@ -293,6 +331,16 @@ internal sealed class DeskDevice : IDisposable
                         : shown is { } s
                             ? $"{DisplayName} · {Loc.Percent(s)} ({Loc.T("Disconnected")})"
                             : $"{DisplayName} · {Mouse.Status}";
+                }
+                case DeviceKind.LogitechMouse:
+                {
+                    var live = Logitech!.Connected ? Logitech.Battery : null;
+                    var shown = SummaryBatteryPercent;
+                    return live is { } l
+                        ? $"{DisplayName} · {Loc.Percent(l)}"
+                        : shown is { } s
+                            ? $"{DisplayName} · {Loc.Percent(s)} ({Loc.T("Disconnected")})"
+                            : $"{DisplayName} · {Logitech.Status}";
                 }
                 case DeviceKind.SamsungBuds:
                 {
@@ -374,6 +422,10 @@ internal sealed class DeskDevice : IDisposable
         Kind is DeviceKind.NothingAudio or DeviceKind.SamsungBuds ||
         (Kind == DeviceKind.SoundcoreAudio && SoundcoreSpec?.SupportsNoiseControl == true);
 
+    public bool SupportsGamingToggle =>
+        Kind is DeviceKind.NothingAudio or DeviceKind.SamsungBuds ||
+        (Kind == DeviceKind.SoundcoreAudio && SoundcoreSpec?.SupportsGamingMode == true);
+
     public bool SupportsDisconnect =>
         Kind is DeviceKind.NothingAudio or DeviceKind.SamsungBuds or DeviceKind.SoundcoreAudio or DeviceKind.GenericBluetooth;
 
@@ -399,12 +451,87 @@ internal sealed class DeskDevice : IDisposable
         Soundcore?.ApplyManualModel(model);
     }
 
+    /// <summary>Returns clickable DPI stage list, active 1-based stage, and polling rate for Razer or Logitech mice.</summary>
+    public (IReadOnlyList<int> Stages, int ActiveStage, int? PollingHz) GetQuickDpiInfo()
+    {
+        if (Kind == DeviceKind.RazerMouse && Mouse?.Snapshot is { } rSnap)
+        {
+            var stages = rSnap.DpiStages?.Stages.Select(s => s.X).ToList() ?? [];
+            return (stages, rSnap.DpiStages?.ActiveStage ?? 0, rSnap.PollingRateHz);
+        }
+        if (Kind == DeviceKind.LogitechMouse && Logitech is not null)
+        {
+            return (Logitech.DpiStages, Logitech.ActiveStageIndex, Logitech.Snapshot?.PollingRateHz);
+        }
+        return ([], 0, null);
+    }
+
+    public async Task<bool> SelectDpiStageAsync(int oneBasedStage, bool showOsd = true)
+    {
+        if (Kind == DeviceKind.RazerMouse && Mouse?.Snapshot?.DpiStages is { } rStages)
+        {
+            if (oneBasedStage < 1 || oneBasedStage > rStages.Stages.Count) return false;
+            var err = await Mouse.SetDpiStagesAsync(rStages with { ActiveStage = oneBasedStage });
+            if (err is null && showOsd)
+            {
+                DpiChanged?.Invoke(this, new DpiChange(rStages.Stages[oneBasedStage - 1], oneBasedStage, rStages.Stages.Count));
+            }
+            return err is null;
+        }
+        if (Kind == DeviceKind.LogitechMouse && Logitech is not null)
+        {
+            return await Logitech.SelectStageAsync(oneBasedStage, showOsd);
+        }
+        return false;
+    }
+
+    public async Task<bool> SetDpiDirectAsync(int dpi)
+    {
+        if (Kind == DeviceKind.RazerMouse && Mouse?.Snapshot?.DpiStages is { } rStages)
+        {
+            for (var i = 0; i < rStages.Stages.Count; i++)
+            {
+                if (rStages.Stages[i].X == dpi && rStages.Stages[i].Y == dpi)
+                {
+                    return await Mouse.SetDpiStagesAsync(rStages with { ActiveStage = i + 1 }) is null;
+                }
+            }
+            var list = rStages.Stages.ToList();
+            var activeIdx = Math.Clamp(rStages.ActiveStage - 1, 0, Math.Max(0, list.Count - 1));
+            if (list.Count > 0)
+            {
+                list[activeIdx] = new DpiStage(dpi, dpi);
+                return await Mouse.SetDpiStagesAsync(new DpiStages(activeIdx + 1, list)) is null;
+            }
+            return false;
+        }
+        if (Kind == DeviceKind.LogitechMouse && Logitech is not null)
+        {
+            return await Logitech.SetDpiAsync(dpi, showOsd: false);
+        }
+        return false;
+    }
+
+    public async Task<bool> SetPollingRateAsync(int hz)
+    {
+        if (Kind == DeviceKind.RazerMouse && Mouse is not null)
+        {
+            return await Mouse.SetPollingRateAsync(hz) is null;
+        }
+        if (Kind == DeviceKind.LogitechMouse && Logitech is not null)
+        {
+            return await Logitech.SetPollingRateAsync(hz);
+        }
+        return false;
+    }
+
     public event EventHandler? Changed;
     public event EventHandler<DpiChange>? DpiChanged;
     public event EventHandler<NothingAncMode>? NothingAncChanged;
     public event EventHandler<BudsNoiseMode>? BudsNoiseChanged;
     public event EventHandler<SoundcoreAmbientMode>? SoundcoreAmbientChanged;
     public event EventHandler<SoundcoreModelProfile>? SoundcoreModelDetected;
+    public event EventHandler<LogitechMouseSpec>? LogitechModelDetected;
     public event EventHandler<(string Glyph, string Text)>? ConnectedToastRequested;
     public event EventHandler<(string Title, string Body)>? LowBatteryNotification;
 
@@ -415,6 +542,7 @@ internal sealed class DeskDevice : IDisposable
             _ = RazerArtService.EnsureCachedAsync(RazerSpec.ProductId);
         }
         Mouse?.Start();
+        Logitech?.Start();
         _hidEvents?.Restart();
         Nothing?.Start();
         Buds?.Start();
@@ -425,6 +553,7 @@ internal sealed class DeskDevice : IDisposable
     public void OnDevicesChanged()
     {
         Mouse?.OnDevicesChanged();
+        Logitech?.OnDevicesChanged();
         if (_hidEventsRestart is not null)
         {
             _hidEventsRestart.Stop();
@@ -439,6 +568,7 @@ internal sealed class DeskDevice : IDisposable
     public void OnResumed()
     {
         Mouse?.OnResumed();
+        Logitech?.OnResumed();
         if (_hidEventsRestart is not null)
         {
             _hidEventsRestart.Stop();
@@ -450,7 +580,11 @@ internal sealed class DeskDevice : IDisposable
         GenericBt?.OnResumed();
     }
 
-    public void SetFastPolling(bool fast) => Mouse?.SetFastPolling(fast);
+    public void SetFastPolling(bool fast)
+    {
+        Mouse?.SetFastPolling(fast);
+        Logitech?.SetFastPolling(fast);
+    }
 
     public void RequestQuickSync()
     {
@@ -462,11 +596,29 @@ internal sealed class DeskDevice : IDisposable
     public Task RefreshAsync() => Kind switch
     {
         DeviceKind.RazerMouse => Mouse!.RefreshBatteryAsync(),
+        DeviceKind.LogitechMouse => Logitech!.RefreshBatteryAndDpiAsync(),
         DeviceKind.NothingAudio => Nothing!.RefreshAsync(),
         DeviceKind.SamsungBuds => Buds!.RefreshAsync(),
         DeviceKind.SoundcoreAudio => Soundcore!.RefreshAsync(),
         _ => GenericBt!.RefreshAsync(),
     };
+
+    public async Task<bool> ConnectAsync()
+    {
+        if (!SupportsDisconnect || Config.BluetoothAddress == 0)
+        {
+            return false;
+        }
+        var addr = Config.BluetoothAddress;
+        var ok = await Task.Run(() => BluetoothRfcomm.TryConnectDevice(addr));
+        if (ok)
+        {
+            OnDevicesChanged();
+            await Task.Delay(900);
+            await RefreshAsync();
+        }
+        return ok;
+    }
 
     public Task<bool> DisconnectAsync() => Kind switch
     {
@@ -484,6 +636,7 @@ internal sealed class DeskDevice : IDisposable
         _hidEventsRestart?.Stop();
         _hidEvents?.Dispose();
         Mouse?.Dispose();
+        Logitech?.Dispose();
         Nothing?.Dispose();
         Buds?.Dispose();
         Soundcore?.Dispose();

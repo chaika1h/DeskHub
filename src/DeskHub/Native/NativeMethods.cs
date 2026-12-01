@@ -537,4 +537,72 @@ internal static class NativeMethods
 
     [DllImport("uxtheme.dll", EntryPoint = "#136")]
     public static extern void FlushMenuThemes();
+
+    // ---- Bluetooth reconnect -----------------------------------------------------
+
+    public const uint BLUETOOTH_SERVICE_DISABLE = 0x00;
+    public const uint BLUETOOTH_SERVICE_ENABLE = 0x01;
+
+    [DllImport("BluetoothAPIs.dll", SetLastError = true)]
+    public static extern uint BluetoothSetServiceState(
+        IntPtr hRadio, ref BLUETOOTH_DEVICE_INFO pbtdi, ref Guid pGuidService, uint dwServiceFlags);
+
+    // ---- Foreground window tracking (Auto-Profiles) ------------------------------
+
+    public const uint EVENT_SYSTEM_FOREGROUND = 0x0003;
+    public const uint WINEVENT_OUTOFCONTEXT = 0x0000;
+    public const uint WINEVENT_SKIPOWNPROCESS = 0x0002;
+
+    public delegate void WinEventDelegate(
+        IntPtr hWinEventHook, uint eventType, IntPtr hwnd, int idObject, int idChild, uint dwEventThread, uint dwmsEventTime);
+
+    [DllImport("user32.dll")]
+    public static extern IntPtr SetWinEventHook(
+        uint eventMin, uint eventMax, IntPtr hmodWinEventProc, WinEventDelegate lpfnWinEventProc,
+        uint idProcess, uint idThread, uint dwFlags);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool UnhookWinEvent(IntPtr hWinEventHook);
+
+    [DllImport("user32.dll")]
+    public static extern IntPtr GetForegroundWindow();
+
+    [DllImport("user32.dll")]
+    public static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint processId);
+
+    // ---- Overlapped HID ReadFile / WriteFile (Logitech HID++ 2.0) ----------------
+
+    public const int ERROR_IO_PENDING = 997;
+    public const uint WAIT_OBJECT_0 = 0x00000000;
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool ReadFile(
+        SafeFileHandle hFile, byte[] lpBuffer, int nNumberOfBytesToRead,
+        out int lpNumberOfBytesRead, ref System.Threading.NativeOverlapped lpOverlapped);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool WriteFile(
+        SafeFileHandle hFile, byte[] lpBuffer, int nNumberOfBytesToWrite,
+        out int lpNumberOfBytesWritten, ref System.Threading.NativeOverlapped lpOverlapped);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool GetOverlappedResult(
+        SafeFileHandle hFile, ref System.Threading.NativeOverlapped lpOverlapped,
+        out int lpNumberOfBytesTransferred, [MarshalAs(UnmanagedType.Bool)] bool bWait);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool CancelIoEx(SafeFileHandle hFile, IntPtr lpOverlapped);
+
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    public static extern IntPtr CreateEvent(
+        IntPtr lpEventAttributes, [MarshalAs(UnmanagedType.Bool)] bool bManualReset,
+        [MarshalAs(UnmanagedType.Bool)] bool bInitialState, string? lpName);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    public static extern uint WaitForSingleObject(IntPtr hHandle, uint dwMilliseconds);
 }

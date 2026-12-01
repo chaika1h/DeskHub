@@ -1,4 +1,5 @@
 using DeskHub.Core.Devices;
+using DeskHub.Core.Logitech;
 using DeskHub.Core.Nothing;
 using DeskHub.Core.Razer;
 using DeskHub.Core.Samsung;
@@ -17,7 +18,8 @@ internal sealed record DiscoveredDevice(
     ushort UsbPid,
     bool Connected,
     string? BuiltInArtKey,
-    bool AlreadyAdded)
+    bool AlreadyAdded,
+    byte HidppDeviceIndex = HidppReport.DirectDeviceIndex)
 {
     public bool IsFullControl => Kind != DeviceKind.GenericBluetooth;
 }
@@ -135,7 +137,34 @@ internal sealed class DeviceManager : IDisposable
             DeviceLog.Write($"Initial Razer scan error: {ex.Message}");
         }
 
-        // 2. Paired supported Bluetooth audio gear (Nothing/CMF & Samsung Galaxy Buds).
+        // 1b. Connected Logitech HID++ 2.0 mice (Lightspeed, Unifying, Logi Bolt, wired).
+        try
+        {
+            foreach (var ep in LogitechHidDevice.EnumerateHidppEndpoints())
+            {
+                using var ch = LogitechHidDevice.OpenEndpoint(ep);
+                if (ch is null) continue;
+                foreach (var probed in LogitechMouse.ProbeChannel(ch, ep.IsReceiver))
+                {
+                    var spec = LogitechModels.MatchByNameOrPid(probed.Name, ep.ProductId);
+                    TryAdd(new SavedDevice
+                    {
+                        Id = DeviceCatalog.MakeLogitechId(ep.ProductId, probed.DeviceIndex),
+                        Kind = DeviceKind.LogitechMouse,
+                        ModelId = spec.ModelId,
+                        DisplayName = string.IsNullOrWhiteSpace(probed.Name) ? spec.DefaultName : probed.Name,
+                        UsbPid = ep.ProductId,
+                        HidppDeviceIndex = probed.DeviceIndex,
+                    });
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            DeviceLog.Write($"Initial Logitech scan error: {ex.Message}");
+        }
+
+        // 2. Paired supported Bluetooth audio gear (Nothing/CMF, Samsung Galaxy Buds, Soundcore).
         try
         {
             foreach (var bt in BluetoothRfcomm.EnumeratePairedDevices())
@@ -190,7 +219,7 @@ internal sealed class DeviceManager : IDisposable
         _settings.TrayPinnedDevice = TrayPinnedDevice.None;
     }
 
-    /// <summary>Scans currently connected Razer USB HID mice and all paired Windows Bluetooth devices.</summary>
+    /// <summary>Scans currently connected Razer + Logitech USB HID mice and all paired Windows Bluetooth devices.</summary>
     public Task<List<DiscoveredDevice>> ScanAvailableAsync()
     {
         var existingIds = _devices.Select(d => d.Id).ToHashSet(StringComparer.Ordinal);
@@ -225,7 +254,39 @@ internal sealed class DeviceManager : IDisposable
                 DeviceLog.Write($"Add-device Razer scan error: {ex.Message}");
             }
 
-            // 2. All paired Windows Bluetooth devices (auto-classified into Nothing/CMF, Samsung Buds, or Generic BT).
+            // 1b. Connected Logitech HID++ 2.0 mice (Lightspeed, Unifying, Logi Bolt, wired).
+            try
+            {
+                foreach (var ep in LogitechHidDevice.EnumerateHidppEndpoints())
+                {
+                    using var ch = LogitechHidDevice.OpenEndpoint(ep);
+                    if (ch is null) continue;
+                    foreach (var probed in LogitechMouse.ProbeChannel(ch, ep.IsReceiver))
+                    {
+                        var id = DeviceCatalog.MakeLogitechId(ep.ProductId, probed.DeviceIndex);
+                        if (!seen.Add(id)) continue;
+
+                        var spec = LogitechModels.MatchByNameOrPid(probed.Name, ep.ProductId);
+                        results.Add(new DiscoveredDevice(
+                            Id: id,
+                            Kind: DeviceKind.LogitechMouse,
+                            ModelId: spec.ModelId,
+                            Name: string.IsNullOrWhiteSpace(probed.Name) ? spec.DefaultName : probed.Name,
+                            BluetoothAddress: 0,
+                            UsbPid: ep.ProductId,
+                            Connected: true,
+                            BuiltInArtKey: spec.BuiltInArtKey,
+                            AlreadyAdded: existingIds.Contains(id),
+                            HidppDeviceIndex: probed.DeviceIndex));
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                DeviceLog.Write($"Add-device Logitech scan error: {ex.Message}");
+            }
+
+            // 2. All paired Windows Bluetooth devices (auto-classified into Nothing/CMF, Samsung Buds, Soundcore, or Generic BT).
             try
             {
                 foreach (var bt in BluetoothRfcomm.EnumeratePairedDevices())
@@ -277,6 +338,7 @@ internal sealed class DeviceManager : IDisposable
             DisplayName = discovered.Name,
             BluetoothAddress = discovered.BluetoothAddress,
             UsbPid = discovered.UsbPid,
+            HidppDeviceIndex = discovered.HidppDeviceIndex,
         };
 
         _settings.Devices ??= [];
@@ -447,6 +509,33 @@ internal sealed class DeviceManager : IDisposable
         return null;
     }
 
+    public async Task<(DeskDevice Device, bool Enabled)?> ToggleActiveGamingModeAsync()
+    {
+        foreach (var d in _devices)
+        {
+            if (!d.Connected || !d.SupportsGamingToggle)
+            {
+                continue;
+            }
+            if (d.Kind == DeviceKind.NothingAudio && d.Nothing is { } cmf)
+            {
+                var next = cmf.State.LowLatency != true;
+                return await cmf.SetLowLatencyAsync(next) ? (d, next) : null;
+            }
+            if (d.Kind == DeviceKind.SamsungBuds && d.Buds is { } buds)
+            {
+                var next = !buds.State.GamingMode;
+                return await buds.SetGamingModeAsync(next) ? (d, next) : null;
+            }
+            if (d.Kind == DeviceKind.SoundcoreAudio && d.Soundcore is { } sc && d.SoundcoreSpec?.SupportsGamingMode == true)
+            {
+                var next = sc.State.GamingMode != true;
+                return await sc.SetGamingModeAsync(next) ? (d, next) : null;
+            }
+        }
+        return null;
+    }
+
     private DeskDevice AttachAndStart(SavedDevice saved)
     {
         var device = new DeskDevice(saved, _settings);
@@ -460,6 +549,16 @@ internal sealed class DeviceManager : IDisposable
             if (!string.Equals(device.Config.ModelId, model.ModelId, StringComparison.Ordinal))
             {
                 device.Config.ModelId = model.ModelId;
+                _settings.Save();
+                RosterChanged?.Invoke(this, EventArgs.Empty);
+            }
+            DeviceUpdated?.Invoke(this, device);
+        };
+        device.LogitechModelDetected += (_, spec) =>
+        {
+            if (!string.Equals(device.Config.ModelId, spec.ModelId, StringComparison.Ordinal))
+            {
+                device.Config.ModelId = spec.ModelId;
                 _settings.Save();
                 RosterChanged?.Invoke(this, EventArgs.Empty);
             }

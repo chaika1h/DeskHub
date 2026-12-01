@@ -1,3 +1,4 @@
+using DeskHub.Core.Logitech;
 using DeskHub.Core.Nothing;
 using DeskHub.Core.Razer;
 using DeskHub.Core.Samsung;
@@ -9,6 +10,7 @@ namespace DeskHub.Core.Devices;
 public enum DeviceKind
 {
     RazerMouse,
+    LogitechMouse,
     NothingAudio,
     SamsungBuds,
     SoundcoreAudio,
@@ -123,6 +125,9 @@ public static class DeviceCatalog
     public static SoundcoreModelProfile FindSoundcoreModel(string? modelId) =>
         SoundcoreModels.FindByModelId(modelId);
 
+    public static LogitechMouseSpec FindLogitechModel(string? modelId) =>
+        LogitechModels.FindByModelId(modelId);
+
     /// <summary>
     /// Classifies any paired Windows Bluetooth device into Samsung Buds, Nothing / CMF audio,
     /// Soundcore headphones/earbuds, or Generic Bluetooth using SDP service UUIDs and names.
@@ -169,6 +174,9 @@ public static class DeviceCatalog
 
     /// <summary>Builds a stable unique device ID for settings persistence.</summary>
     public static string MakeRazerId(ushort productId) => $"razer:{productId:X4}";
+
+    /// <summary>Builds a stable unique device ID for a Logitech HID++ 2.0 mouse (USB PID + receiver slot).</summary>
+    public static string MakeLogitechId(ushort productId, byte deviceIndex) => $"logi:{productId:X4}:{deviceIndex:X2}";
 
     /// <summary>Builds a stable unique device ID for a Bluetooth MAC address.</summary>
     public static string MakeBluetoothId(ulong address) => $"bt:{address:X12}";

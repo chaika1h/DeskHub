@@ -188,6 +188,65 @@ internal static class BluetoothRfcomm
         }
     }
 
+    private static readonly Guid AudioSinkServiceUuid = new("0000110B-0000-1000-8000-00805F9B34FB");
+    private static readonly Guid HandsfreeServiceUuid = new("0000111E-0000-1000-8000-00805F9B34FB");
+
+    /// <summary>
+    /// Prompts Windows to reconnect a paired Bluetooth audio device by cycling/enabling its
+    /// A2DP Audio Sink and Handsfree services (safe, non-destructive, zero WinRT overhead).
+    /// </summary>
+    public static bool TryConnectDevice(ulong address)
+    {
+        var radioParams = new NativeMethods.BLUETOOTH_FIND_RADIO_PARAMS
+        {
+            dwSize = (uint)Marshal.SizeOf<NativeMethods.BLUETOOTH_FIND_RADIO_PARAMS>(),
+        };
+
+        var find = NativeMethods.BluetoothFindFirstRadio(ref radioParams, out var radio);
+        if (find == IntPtr.Zero)
+        {
+            return false;
+        }
+
+        try
+        {
+            if (radio == IntPtr.Zero)
+            {
+                return false;
+            }
+
+            var info = new NativeMethods.BLUETOOTH_DEVICE_INFO
+            {
+                dwSize = (uint)Marshal.SizeOf<NativeMethods.BLUETOOTH_DEVICE_INFO>(),
+                Address = address,
+                szName = string.Empty,
+            };
+
+            var anyOk = false;
+            foreach (var guid in new[] { AudioSinkServiceUuid, HandsfreeServiceUuid })
+            {
+                var service = guid;
+                // Disable then enable forces the Windows Bluetooth audio driver to initiate a fresh ACL + A2DP link.
+                NativeMethods.BluetoothSetServiceState(radio, ref info, ref service, NativeMethods.BLUETOOTH_SERVICE_DISABLE);
+                var rc = NativeMethods.BluetoothSetServiceState(radio, ref info, ref service, NativeMethods.BLUETOOTH_SERVICE_ENABLE);
+                if (rc == 0)
+                {
+                    anyOk = true;
+                }
+            }
+
+            return anyOk;
+        }
+        finally
+        {
+            if (radio != IntPtr.Zero)
+            {
+                NativeMethods.CloseHandle(radio);
+            }
+            NativeMethods.BluetoothFindRadioClose(find);
+        }
+    }
+
     private static void EnsureWsaStarted()
     {
         if (_wsaInitialized)

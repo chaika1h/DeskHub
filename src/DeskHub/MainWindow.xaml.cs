@@ -138,6 +138,7 @@ public partial class MainWindow : Window
         {
             PollingCombo, ChemistryCombo, SleepCombo, LowBatteryCombo,
             CmfEqCombo, BudsEqCombo, ScEqCombo,
+            LogiPollingCombo, LogiLowBatteryCombo,
             ThemeCombo, LanguageCombo, TrayPinCombo, AudioLowBatteryCombo,
         })
         {
@@ -150,6 +151,7 @@ public partial class MainWindow : Window
         _devices.RosterChanged += OnRosterChanged;
         _devices.DeviceUpdated += OnDeviceUpdated;
         app.AvailableUpdateChanged += OnAvailableUpdateChanged;
+        app.Profiles.ActiveProfileChanged += OnActiveProfileChanged;
         Loc.Changed += OnLanguageChanged;
         Closed += (_, _) =>
         {
@@ -159,9 +161,11 @@ public partial class MainWindow : Window
             _devices.RosterChanged -= OnRosterChanged;
             _devices.DeviceUpdated -= OnDeviceUpdated;
             app.AvailableUpdateChanged -= OnAvailableUpdateChanged;
+            app.Profiles.ActiveProfileChanged -= OnActiveProfileChanged;
             Loc.Changed -= OnLanguageChanged;
         };
 
+        NavProfilesDot.Visibility = app.Profiles.ActiveProfile is not null ? Visibility.Visible : Visibility.Collapsed;
         RebuildDeviceVms();
         UpdateAllViews();
         UpdateUpdateView();
@@ -218,6 +222,7 @@ public partial class MainWindow : Window
         var labelVis = _sidebarExpanded ? Visibility.Visible : Visibility.Collapsed;
         NavHomeLabel.Visibility = labelVis;
         NavAddLabel.Visibility = labelVis;
+        NavProfilesLabel.Visibility = labelVis;
         NavSettingsLabel.Visibility = labelVis;
         RefreshDeviceVms();
     }
@@ -249,6 +254,10 @@ public partial class MainWindow : Window
         {
             _ = RefreshActiveRazerAsync();
         }
+        else if (dev.Kind == DeviceKind.LogitechMouse && dev.Logitech is { } logi)
+        {
+            _ = logi.RefreshAllAsync();
+        }
         else
         {
             dev.RequestQuickSync();
@@ -265,8 +274,10 @@ public partial class MainWindow : Window
         var active = ActiveDevice;
         HomePage.Visibility = mode == PageMode.Home ? Visibility.Visible : Visibility.Collapsed;
         AddDevicePage.Visibility = mode == PageMode.AddDevice ? Visibility.Visible : Visibility.Collapsed;
+        ProfilesPage.Visibility = mode == PageMode.Profiles ? Visibility.Visible : Visibility.Collapsed;
         SettingsPage.Visibility = mode == PageMode.Settings ? Visibility.Visible : Visibility.Collapsed;
         ViperPage.Visibility = mode == PageMode.Device && active?.Kind == DeviceKind.RazerMouse ? Visibility.Visible : Visibility.Collapsed;
+        LogitechPage.Visibility = mode == PageMode.Device && active?.Kind == DeviceKind.LogitechMouse ? Visibility.Visible : Visibility.Collapsed;
         CmfPage.Visibility = mode == PageMode.Device && active?.Kind == DeviceKind.NothingAudio ? Visibility.Visible : Visibility.Collapsed;
         BudsPage.Visibility = mode == PageMode.Device && active?.Kind == DeviceKind.SamsungBuds ? Visibility.Visible : Visibility.Collapsed;
         SoundcorePage.Visibility = mode == PageMode.Device && active?.Kind == DeviceKind.SoundcoreAudio ? Visibility.Visible : Visibility.Collapsed;
@@ -276,6 +287,7 @@ public partial class MainWindow : Window
 
         SetNavActive(NavHomeButton, NavHomeIndicator, mode == PageMode.Home, changed);
         SetNavActive(NavAddButton, NavAddIndicator, mode == PageMode.AddDevice, changed);
+        SetNavActive(NavProfilesButton, NavProfilesIndicator, mode == PageMode.Profiles, changed);
         SetNavActive(NavSettingsButton, NavSettingsIndicator, mode == PageMode.Settings, changed);
         RefreshDeviceVms();
 
@@ -285,10 +297,12 @@ public partial class MainWindow : Window
             UIElement targetPanel = mode switch
             {
                 PageMode.AddDevice => AddDevicePage,
+                PageMode.Profiles => ProfilesPage,
                 PageMode.Settings => SettingsPage,
                 PageMode.Device => active?.Kind switch
                 {
                     DeviceKind.RazerMouse => ViperPage,
+                    DeviceKind.LogitechMouse => LogitechPage,
                     DeviceKind.NothingAudio => CmfPage,
                     DeviceKind.SamsungBuds => BudsPage,
                     DeviceKind.SoundcoreAudio => SoundcorePage,
@@ -451,6 +465,9 @@ public partial class MainWindow : Window
                     ShowMouseSnapshot(dev.Mouse.Snapshot, replaceStages);
                 }
                 UpdateViperView(dev);
+                break;
+            case DeviceKind.LogitechMouse:
+                UpdateLogitechView(dev);
                 break;
             case DeviceKind.NothingAudio:
                 UpdateCmfView(dev);
@@ -756,7 +773,7 @@ public partial class MainWindow : Window
         OsdCheck.IsChecked = _settings.ShowDpiOsd;
         AncOsdCheck.IsChecked = _settings.ShowAncOsd;
         ConnectOsdCheck.IsChecked = _settings.ShowConnectOsd;
-        AncHotkeyCheck.IsChecked = _settings.AncHotkeyEnabled;
+        LeftClickFlyoutCheck.IsChecked = _settings.LeftClickOpensFlyout;
         AutoUpdateCheck.IsChecked = _settings.AutoCheckUpdates;
         try
         {
@@ -767,6 +784,7 @@ public partial class MainWindow : Window
             StartupCheck.IsEnabled = false;
         }
         _updating = false;
+        UpdateHotkeyButtons();
     }
 
     private void PopulateChoices()
@@ -836,7 +854,11 @@ public partial class MainWindow : Window
         _updating = true;
         try
         {
-            var pins = new List<Choice<string?>> { new(null, Loc.T("TrayPinNone")) };
+            var pins = new List<Choice<string?>>
+            {
+                new(null, Loc.T("TrayPinNone")),
+                new(AppSettings.LowestBatteryPinId, Loc.T("TrayPinLowest")),
+            };
             foreach (var d in _devices.Devices)
             {
                 pins.Add(new(d.Id, d.DisplayName));
@@ -856,6 +878,11 @@ public partial class MainWindow : Window
         _scLoadedPresetSet = null;
         UpdateInstallCard();
         PopulateChoices();
+        UpdateHotkeyButtons();
+        if (_currentMode == PageMode.Profiles)
+        {
+            UpdateProfilesPage();
+        }
         Renumber();
         UpdateAllViews();
         UpdateUpdateView();
@@ -1210,6 +1237,7 @@ public partial class MainWindow : Window
         var fwSuffix = connected && !string.IsNullOrEmpty(s.FirmwareVersion) ? $" · v{s.FirmwareVersion}" : string.Empty;
         CmfStatusText.Text = svc.StatusText + fwSuffix;
         CmfDisconnectButton.Visibility = connected ? Visibility.Visible : Visibility.Collapsed;
+        CmfConnectButton.Visibility = !connected && dev.Config.BluetoothAddress != 0 ? Visibility.Visible : Visibility.Collapsed;
         CmfOfflineHint.Visibility = connected ? Visibility.Collapsed : Visibility.Visible;
         CmfControlsPanel.IsEnabled = connected;
 
@@ -1390,6 +1418,7 @@ public partial class MainWindow : Window
         ApplyHeaderArt(BudsHeaderImage, dev, connected);
         BudsStatusText.Text = svc.StatusText;
         BudsDisconnectButton.Visibility = connected ? Visibility.Visible : Visibility.Collapsed;
+        BudsConnectButton.Visibility = !connected && dev.Config.BluetoothAddress != 0 ? Visibility.Visible : Visibility.Collapsed;
         BudsOfflineHint.Visibility = connected ? Visibility.Collapsed : Visibility.Visible;
         BudsControlsPanel.IsEnabled = connected;
 
@@ -1586,6 +1615,7 @@ public partial class MainWindow : Window
             ScModelSubtitle.Text = string.Join(" · ", subParts);
 
             ScDisconnectButton.Visibility = connected ? Visibility.Visible : Visibility.Collapsed;
+            ScConnectButton.Visibility = !connected && dev.Config.BluetoothAddress != 0 ? Visibility.Visible : Visibility.Collapsed;
             ScDisconnectedHint.Visibility = connected ? Visibility.Collapsed : Visibility.Visible;
             ScControlsPanel.IsEnabled = connected;
             ScControlsPanel.Opacity = connected ? 1.0 : 0.52;
@@ -1851,6 +1881,7 @@ public partial class MainWindow : Window
         GenericBtStatusText.Text = svc.StatusText;
         ApplyHeaderArt(GenericBtHeaderImage, dev, connected, GenericBtHeaderFallback);
         GenericBtDisconnectButton.Visibility = connected ? Visibility.Visible : Visibility.Collapsed;
+        GenericBtConnectButton.Visibility = !connected && dev.Config.BluetoothAddress != 0 ? Visibility.Visible : Visibility.Collapsed;
         GenericBtOfflineHint.Visibility = connected ? Visibility.Collapsed : Visibility.Visible;
         GenericBtAddressText.Text = dev.BluetoothAddressFormatted;
 
@@ -2021,13 +2052,6 @@ public partial class MainWindow : Window
         _settings.Save();
     }
 
-    private void AncHotkeyCheck_Click(object sender, RoutedEventArgs e)
-    {
-        _settings.AncHotkeyEnabled = AncHotkeyCheck.IsChecked == true;
-        _settings.Save();
-        ((App)Application.Current).ApplySettingsChanged();
-    }
-
     private void OpenEventLog_Click(object sender, RoutedEventArgs e) =>
         OpenLogFile(HidEventListener.LogPath, "NoEventsYet");
 
@@ -2114,7 +2138,7 @@ public partial class MainWindow : Window
         MessageBar.Visibility = Visibility.Collapsed;
     }
 
-    private enum PageMode { Home, Device, AddDevice, Settings }
+    private enum PageMode { Home, Device, AddDevice, Profiles, Settings }
     private enum MessageKind { Info, Success, Warning, Error }
 
     private sealed record Choice<T>(T Value, string Label);
