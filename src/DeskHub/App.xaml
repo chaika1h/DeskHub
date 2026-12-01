@@ -4,7 +4,12 @@
              ThemeMode="System"
              ShutdownMode="OnExplicitShutdown">
     <Application.Resources>
-        <FontFamily x:Key="IconFont">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="pack://application:,,,/DeskHub;component/Styles/Controls.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+
+            <FontFamily x:Key="IconFont">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
 
         <!-- Wintoys / Windows 11 Settings grouped card. -->
         <Style x:Key="Card" TargetType="Border">
@@ -297,5 +302,6 @@
             <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
         </Style>
 
+        </ResourceDictionary>
     </Application.Resources>
 </Application>

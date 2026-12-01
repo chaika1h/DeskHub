@@ -1,229 +1,32 @@
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Input;
-using System.Windows.Media;
 using Microsoft.Win32;
-using DeskHub.Core.Devices;
-using DeskHub.Core.Input;
-using DeskHub.Core.Logitech;
 using DeskHub.Core.Profiles;
-using DeskHub.Native;
 using DeskHub.Services;
 
-namespace DeskHub;
+namespace DeskHub.Pages;
 
-public partial class MainWindow
+public partial class ProfilesPageView : UserControl
 {
-    private Button? _recordingHotkeyButton;
+    private AppSettings? _settings;
+    private IPageHost? _host;
     private string? _editingProfileId;
-    private string? _logiLoadedDeviceId;
+    private bool _updating;
 
-    private LogitechMouseService? ActiveLogitechService =>
-        ActiveDevice?.Kind == DeviceKind.LogitechMouse ? ActiveDevice.Logitech : null;
-
-    private async void ConnectActiveDevice_Click(object sender, RoutedEventArgs e)
+    public ProfilesPageView()
     {
-        if (ActiveDevice is not { } dev || sender is not Button btn) return;
-        btn.IsEnabled = false;
-        btn.Content = Loc.T("Connecting");
-        try
-        {
-            var ok = await dev.ConnectAsync();
-            if (!ok)
-            {
-                ShowMessage(Loc.T("CommandFailed"), MessageKind.Warning);
-            }
-        }
-        finally
-        {
-            btn.Content = Loc.T("Connect");
-            btn.IsEnabled = true;
-        }
+        InitializeComponent();
     }
 
-    // ======================== LOGITECH HID++ 2.0 PAGE =========================
-
-    private void UpdateLogitechView(DeskDevice dev)
+    internal void Initialize(AppSettings settings, IPageHost host)
     {
-        var svc = dev.Logitech;
-        if (svc is null) return;
-
-        var connected = svc.Connected;
-        var snap = svc.Snapshot;
-
-        LogiHeaderName.Text = dev.DisplayName;
-        LogiStatusText.Text = connected ? Loc.T("Connected") : svc.Status;
-        LogiConnectionInfoText.Text = dev.Config.HidppDeviceIndex == HidppReport.DirectDeviceIndex
-            ? Loc.T("LogitechWired")
-            : Loc.F("LogitechSlot", dev.Config.HidppDeviceIndex);
-        ApplyHeaderArt(LogiHeaderImage, dev, connected, LogiHeaderFallback);
-
-        var bat = dev.SummaryBatteryPercent;
-        LogiBatteryText.Text = bat is { } p ? Loc.Percent(p) : "—";
-        LogiBatteryText.Opacity = bat is not null ? (connected ? 1.0 : 0.55) : 0.45;
-        LogiChargingText.Visibility = connected && svc.IsCharging ? Visibility.Visible : Visibility.Collapsed;
-        AnimateBar(LogiBatteryBar, bat ?? 0);
-        SetBarBrush(LogiBatteryBar, bat, _settings.LogitechLowBatteryPercent, connected);
-
-        LogiOfflineHint.Visibility = connected ? Visibility.Collapsed : Visibility.Visible;
-        LogiOnboardNote.Visibility = connected && snap?.IsOnboardMode == true ? Visibility.Visible : Visibility.Collapsed;
-        LogiControlsPanel.IsEnabled = connected;
-
-        var curDpi = snap?.CurrentDpi;
-        LogiCurrentDpiText.Text = curDpi is { } d ? $"{d} DPI" : "— DPI";
-
-        // Rebuild clickable DPI stage pills
-        LogiStagePillsPanel.Children.Clear();
-        var stages = svc.DpiStages;
-        var activeStage = svc.ActiveStageIndex;
-        for (var i = 0; i < stages.Count; i++)
-        {
-            var stageIdx = i + 1;
-            var dpiVal = stages[i];
-            var isActive = stageIdx == activeStage;
-
-            var pill = new Border
-            {
-                CornerRadius = new CornerRadius(6),
-                Padding = new Thickness(12, 6, 12, 6),
-                Margin = new Thickness(0, 0, 6, 6),
-                Cursor = Cursors.Hand,
-                BorderThickness = new Thickness(1),
-            };
-            var lbl = new TextBlock
-            {
-                Text = $"{dpiVal}",
-                FontSize = 12.5,
-                FontWeight = isActive ? FontWeights.SemiBold : FontWeights.Normal,
-            };
-            if (isActive)
-            {
-                pill.SetResourceReference(Border.BackgroundProperty, "AccentFillColorDefaultBrush");
-                pill.SetResourceReference(Border.BorderBrushProperty, "AccentFillColorDefaultBrush");
-                lbl.SetResourceReference(TextBlock.ForegroundProperty, "TextOnAccentFillColorPrimaryBrush");
-            }
-            else
-            {
-                pill.SetResourceReference(Border.BackgroundProperty, "ControlFillColorDefaultBrush");
-                pill.SetResourceReference(Border.BorderBrushProperty, "ControlStrokeColorDefaultBrush");
-                lbl.SetResourceReference(TextBlock.ForegroundProperty, "TextFillColorPrimaryBrush");
-            }
-            pill.MouseLeftButtonUp += async (_, e) =>
-            {
-                e.Handled = true;
-                if (!await svc.SelectStageAsync(stageIdx, showOsd: false))
-                {
-                    ShowMessage(Loc.T("CommandFailed"), MessageKind.Error);
-                }
-            };
-            pill.Child = lbl;
-            LogiStagePillsPanel.Children.Add(pill);
-        }
-
-        if (!string.Equals(_logiLoadedDeviceId, dev.Id, StringComparison.Ordinal) || !LogiStagesEditBox.IsFocused)
-        {
-            _logiLoadedDeviceId = dev.Id;
-            LogiStagesEditBox.Text = string.Join(", ", stages);
-        }
-
-        _updating = true;
-        try
-        {
-            var supportedRates = snap?.SupportedPollingRatesHz is { Count: > 0 } rates
-                ? rates
-                : new[] { 125, 250, 500, 1000 };
-            var rateChoices = supportedRates.Select(hz => new Choice<int>(hz, $"{hz} Hz")).ToList();
-            LogiPollingCombo.ItemsSource = rateChoices;
-            LogiPollingCombo.SelectedItem = rateChoices.FirstOrDefault(c => c.Value == snap?.PollingRateHz);
-            LogiPollingRow.Visibility = snap is null || snap.SupportedPollingRatesHz.Count > 0 || snap.PollingRateHz is not null
-                ? Visibility.Visible : Visibility.Collapsed;
-
-            var lowChoices = LowBatteryLevels.Select(p => new Choice<int>(p, Loc.Percent(p))).ToList();
-            LogiLowBatteryCombo.ItemsSource = lowChoices;
-            LogiLowBatteryCombo.SelectedItem = lowChoices.FirstOrDefault(c => c.Value == _settings.LogitechLowBatteryPercent)
-                ?? lowChoices[2];
-        }
-        finally
-        {
-            _updating = false;
-        }
+        _settings = settings;
+        _host = host;
     }
 
-    private async void RefreshLogitech_Click(object sender, RoutedEventArgs e)
+    internal void UpdateView()
     {
-        if (ActiveLogitechService is { } svc)
-        {
-            await svc.RefreshAllAsync();
-        }
-    }
-
-    private void LogiSaveStages_Click(object sender, RoutedEventArgs e)
-    {
-        if (ActiveLogitechService is not { } svc) return;
-
-        var parsed = LogiStagesEditBox.Text
-            .Split([',', ';', ' '], StringSplitOptions.RemoveEmptyEntries)
-            .Select(s => int.TryParse(s.Trim(), out var v) ? v : 0)
-            .Where(v => v >= 50)
-            .Take(5)
-            .ToList();
-
-        if (parsed.Count == 0)
-        {
-            ShowMessage(Loc.T("CommandFailed"), MessageKind.Warning);
-            return;
-        }
-
-        svc.SaveDpiStages(parsed);
-        ShowMessage(Loc.T("ProfileSaved"), MessageKind.Success);
-    }
-
-    private async void LogiPollingCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (_updating || ActiveLogitechService is not { } svc ||
-            LogiPollingCombo.SelectedItem is not Choice<int> choice)
-        {
-            return;
-        }
-        if (!await svc.SetPollingRateAsync(choice.Value))
-        {
-            ShowMessage(Loc.T("CommandFailed"), MessageKind.Error);
-        }
-    }
-
-    private void LogiLowBatteryCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (_updating || LogiLowBatteryCombo.SelectedItem is not Choice<int> choice) return;
-        _settings.LogitechLowBatteryPercent = choice.Value;
-        _settings.Save();
-        ((App)Application.Current).ApplySettingsChanged();
-        UpdateAllViews();
-    }
-
-    // ======================== AUTO-PROFILES PAGE ==============================
-
-    internal void NavigateToProfiles()
-    {
-        SwitchPage(PageMode.Profiles, null);
-        UpdateProfilesPage();
-    }
-
-    private void NavProfiles_Click(object sender, RoutedEventArgs e) => NavigateToProfiles();
-
-    private void OnActiveProfileChanged(object? sender, AutoProfile? active)
-    {
-        Dispatcher.BeginInvoke(() =>
-        {
-            NavProfilesDot.Visibility = active is not null ? Visibility.Visible : Visibility.Collapsed;
-            if (_currentMode == PageMode.Profiles)
-            {
-                UpdateProfilesPage();
-            }
-        });
-    }
-
-    private void UpdateProfilesPage()
-    {
+        if (_settings is null) return;
         var app = (App)Application.Current;
         var active = app.Profiles.ActiveProfile;
 
@@ -231,7 +34,6 @@ public partial class MainWindow
         ProfilesEnabledCheck.IsChecked = _settings.ProfilesEnabled;
         _updating = false;
 
-        NavProfilesDot.Visibility = active is not null ? Visibility.Visible : Visibility.Collapsed;
         if (active is not null)
         {
             ProfilesStatusSubtext.Text = $"{Loc.T("ProfileActiveBadge")} · {active.Name} ({active.ProcessName})";
@@ -360,22 +162,24 @@ public partial class MainWindow
         var dupBtn = new Button { Content = Loc.T("Duplicate"), Padding = new Thickness(9, 4, 9, 4), Margin = new Thickness(0, 0, 6, 0) };
         dupBtn.Click += (_, _) =>
         {
+            if (_settings is null) return;
             var copy = profile.Clone(newId: true);
             copy.Name = $"{profile.Name} (2)";
             _settings.Profiles.Add(copy);
             _settings.Save();
             ((App)Application.Current).ApplySettingsChanged();
-            UpdateProfilesPage();
+            UpdateView();
         };
         right.Children.Add(dupBtn);
 
         var delBtn = new Button { Content = Loc.T("Delete"), Padding = new Thickness(9, 4, 9, 4), Margin = new Thickness(0, 0, 10, 0) };
         delBtn.Click += (_, _) =>
         {
+            if (_settings is null) return;
             _settings.Profiles.RemoveAll(p => string.Equals(p.Id, profile.Id, StringComparison.Ordinal));
             _settings.Save();
             ((App)Application.Current).ApplySettingsChanged();
-            UpdateProfilesPage();
+            UpdateView();
         };
         right.Children.Add(delBtn);
 
@@ -387,10 +191,11 @@ public partial class MainWindow
         };
         toggle.Click += (_, _) =>
         {
+            if (_settings is null) return;
             profile.Enabled = toggle.IsChecked == true;
             _settings.Save();
             ((App)Application.Current).ApplySettingsChanged();
-            UpdateProfilesPage();
+            UpdateView();
         };
         right.Children.Add(toggle);
 
@@ -501,7 +306,7 @@ public partial class MainWindow
             Filter = "Programs (*.exe)|*.exe",
             Title = Loc.T("TargetProcess"),
         };
-        if (dialog.ShowDialog(this) != true) return;
+        if (dialog.ShowDialog(Window.GetWindow(this)) != true) return;
 
         var fileName = System.IO.Path.GetFileName(dialog.FileName);
         ProfProcessBox.Text = fileName;
@@ -519,11 +324,12 @@ public partial class MainWindow
 
     private void ProfileEditorSave_Click(object sender, RoutedEventArgs e)
     {
+        if (_settings is null) return;
         var name = ProfNameBox.Text.Trim();
         var proc = ProfProcessBox.Text.Trim();
         if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(proc))
         {
-            ShowMessage(Loc.T("ProfileNameRequired"), MessageKind.Warning);
+            _host?.ShowBannerMessage(Loc.T("ProfileNameRequired"), PageMessageKind.Warning);
             return;
         }
 
@@ -563,148 +369,22 @@ public partial class MainWindow
         ((App)Application.Current).ApplySettingsChanged();
         ProfileEditorCard.Visibility = Visibility.Collapsed;
         _editingProfileId = null;
-        UpdateProfilesPage();
-        ShowMessage(Loc.T("ProfileSaved"), MessageKind.Success);
+        UpdateView();
+        _host?.ShowBannerMessage(Loc.T("ProfileSaved"), PageMessageKind.Success);
     }
 
     private void ProfilesEnabledCheck_Click(object sender, RoutedEventArgs e)
     {
+        if (_settings is null) return;
         _settings.ProfilesEnabled = ProfilesEnabledCheck.IsChecked == true;
         _settings.Save();
         ((App)Application.Current).ApplySettingsChanged();
-        UpdateProfilesPage();
+        UpdateView();
     }
 
     private async void ProfilesRevertActive_Click(object sender, RoutedEventArgs e)
     {
         await ((App)Application.Current).Profiles.ForceRevertAsync();
-        UpdateProfilesPage();
-    }
-
-    // ======================== SETTINGS: TRAY CLICK & HOTKEYS ==================
-
-    private void LeftClickFlyoutCheck_Click(object sender, RoutedEventArgs e)
-    {
-        _settings.LeftClickOpensFlyout = LeftClickFlyoutCheck.IsChecked == true;
-        _settings.Save();
-    }
-
-    private void UpdateHotkeyButtons()
-    {
-        SetHotkeyButtonLabel(AncHotkeyBtn, AncHotkeyClearBtn, _settings.EffectiveAncHotkey);
-        SetHotkeyButtonLabel(GamingHotkeyBtn, GamingHotkeyClearBtn, _settings.EffectiveGamingHotkey);
-        SetHotkeyButtonLabel(FlyoutHotkeyBtn, FlyoutHotkeyClearBtn, _settings.EffectiveFlyoutHotkey);
-    }
-
-    private void SetHotkeyButtonLabel(Button btn, Button clearBtn, HotkeyBinding binding)
-    {
-        if (ReferenceEquals(_recordingHotkeyButton, btn))
-        {
-            btn.Content = Loc.T("HotkeyRecording");
-        }
-        else
-        {
-            btn.Content = binding.IsValid ? binding.DisplayText : Loc.T("HotkeyUnbound");
-        }
-        clearBtn.IsEnabled = binding.IsValid;
-    }
-
-    private void HotkeyRecord_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is not Button btn) return;
-        _recordingHotkeyButton = btn;
-        UpdateHotkeyButtons();
-        btn.Focus();
-    }
-
-    private void HotkeyRecord_LostFocus(object sender, RoutedEventArgs e)
-    {
-        if (ReferenceEquals(_recordingHotkeyButton, sender))
-        {
-            _recordingHotkeyButton = null;
-            UpdateHotkeyButtons();
-        }
-    }
-
-    private void HotkeyRecord_PreviewKeyDown(object sender, KeyEventArgs e)
-    {
-        if (!ReferenceEquals(_recordingHotkeyButton, sender) || sender is not Button btn)
-        {
-            return;
-        }
-
-        e.Handled = true;
-        var key = e.Key == Key.System ? e.SystemKey : e.Key;
-
-        if (key == Key.Escape)
-        {
-            _recordingHotkeyButton = null;
-            UpdateHotkeyButtons();
-            return;
-        }
-
-        var vk = (uint)KeyInterop.VirtualKeyFromKey(key);
-        if (HotkeyBinding.IsModifierKey(vk))
-        {
-            return;
-        }
-
-        uint mods = 0;
-        var kb = Keyboard.Modifiers;
-        if ((kb & ModifierKeys.Control) != 0) mods |= HotkeyBinding.ModControl;
-        if ((kb & ModifierKeys.Alt) != 0) mods |= HotkeyBinding.ModAlt;
-        if ((kb & ModifierKeys.Shift) != 0) mods |= HotkeyBinding.ModShift;
-        if ((kb & ModifierKeys.Windows) != 0) mods |= HotkeyBinding.ModWin;
-
-        var binding = new HotkeyBinding(mods, vk);
-        if (!binding.IsValid)
-        {
-            return;
-        }
-
-        AssignHotkey(btn, binding);
-        _recordingHotkeyButton = null;
-        UpdateHotkeyButtons();
-    }
-
-    private void HotkeyClear_Click(object sender, RoutedEventArgs e)
-    {
-        Button? target = ReferenceEquals(sender, AncHotkeyClearBtn) ? AncHotkeyBtn
-            : ReferenceEquals(sender, GamingHotkeyClearBtn) ? GamingHotkeyBtn
-            : ReferenceEquals(sender, FlyoutHotkeyClearBtn) ? FlyoutHotkeyBtn
-            : null;
-        if (target is null) return;
-
-        _recordingHotkeyButton = null;
-        AssignHotkey(target, HotkeyBinding.Empty);
-        UpdateHotkeyButtons();
-    }
-
-    private void AssignHotkey(Button btn, HotkeyBinding binding)
-    {
-        if (ReferenceEquals(btn, AncHotkeyBtn))
-        {
-            _settings.AncCycleHotkey = binding;
-            _settings.AncHotkeyEnabled = binding.IsValid;
-        }
-        else if (ReferenceEquals(btn, GamingHotkeyBtn))
-        {
-            _settings.GamingModeHotkey = binding;
-        }
-        else if (ReferenceEquals(btn, FlyoutHotkeyBtn))
-        {
-            _settings.FlyoutToggleHotkey = binding;
-        }
-
-        _settings.Save();
-        var (ancOk, gamingOk, flyoutOk) = ((App)Application.Current).ApplySettingsChanged();
-        var ok = ReferenceEquals(btn, AncHotkeyBtn) ? ancOk
-            : ReferenceEquals(btn, GamingHotkeyBtn) ? gamingOk
-            : flyoutOk;
-
-        if (!ok && binding.IsValid)
-        {
-            ShowMessage(Loc.T("HotkeyConflict"), MessageKind.Warning);
-        }
+        UpdateView();
     }
 }

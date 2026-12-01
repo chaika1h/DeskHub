@@ -154,6 +154,7 @@
 
             <!-- Scrollable Live Device Cards -->
             <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                          Focusable="False" FocusVisualStyle="{x:Null}"
                           MaxHeight="370" Padding="10,2,10,4">
                 <StackPanel x:Name="DevicesPanel" />
             </ScrollViewer>
