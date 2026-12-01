@@ -15,21 +15,13 @@ using DeskHub.Core.Razer;
 using DeskHub.Core.Samsung;
 using DeskHub.Core.Soundcore;
 using DeskHub.Native;
+using DeskHub.Pages;
 using DeskHub.Services;
 
 namespace DeskHub;
 
-public partial class MainWindow : Window
+public partial class MainWindow : Window, IPageHost
 {
-    public static readonly DependencyProperty HomeColumnsProperty = DependencyProperty.Register(
-        nameof(HomeColumns), typeof(int), typeof(MainWindow), new PropertyMetadata(3));
-
-    public int HomeColumns
-    {
-        get => (int)GetValue(HomeColumnsProperty);
-        set => SetValue(HomeColumnsProperty, value);
-    }
-
     private static readonly int[] SleepMinutes = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
     private static readonly int[] LowBatteryLevels = [5, 10, 15, 20, 25, 30, 35, 40, 45, 50];
     private static readonly NothingAncMode[] CmfStrengthOrder =
@@ -55,7 +47,6 @@ public partial class MainWindow : Window
 
     private PageMode _currentMode = PageMode.Home;
     private string? _activeDeviceId;
-    private DeskDevice? _quickAudioDevice;
     private DpiStages? _deviceStages;
     private NothingAncMode _lastCmfAncStrength = NothingAncMode.Adaptive;
     private SoundcoreEqPresetSet? _scLoadedPresetSet;
@@ -91,7 +82,7 @@ public partial class MainWindow : Window
         Deactivated += (_, _) => TitleCaption.SetResourceReference(TextBlock.ForegroundProperty, "TextFillColorDisabledBrush");
 
         SidebarDevicesList.ItemsSource = _deviceVms;
-        HomeDevicesList.ItemsSource = _deviceVms;
+        HomePage.Initialize(_devices, this, _deviceVms);
         StagesList.ItemsSource = _stages;
         _stages.CollectionChanged += (_, _) => OnStagesEdited();
 
@@ -390,13 +381,25 @@ public partial class MainWindow : Window
         }
     }
 
-    private void HomeDevice_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is FrameworkElement { DataContext: DeviceTileVm vm })
+    // ---- IPageHost -----------------------------------------------------------
+
+    void IPageHost.NavigateToHome() => NavigateToHome();
+    void IPageHost.NavigateToDevice(string deviceId) => NavigateToDevice(deviceId);
+    void IPageHost.NavigateToAddDevice() => NavigateToAddDevice();
+    void IPageHost.NavigateToProfiles() => NavigateToProfiles();
+    void IPageHost.NavigateToSettings() => NavigateToSettings();
+
+    void IPageHost.ShowBannerMessage(string text, PageMessageKind kind) =>
+        ShowMessage(text, kind switch
         {
-            NavigateToDevice(vm.Id);
-        }
-    }
+            PageMessageKind.Success => MessageKind.Success,
+            PageMessageKind.Warning => MessageKind.Warning,
+            PageMessageKind.Error => MessageKind.Error,
+            _ => MessageKind.Info,
+        });
+
+    Task IPageHost.RefreshAllAsync() => RefreshAllCoreAsync();
+    Task IPageHost.DownloadAndApplyUpdateAsync() => RunUpdateActionAsync();
 
     // ---- roster & live updates -----------------------------------------------
 
@@ -415,7 +418,7 @@ public partial class MainWindow : Window
     {
         var vm = _deviceVms.FirstOrDefault(v => v.Id == device.Id);
         vm?.Refresh(_currentMode == PageMode.Device && _activeDeviceId == device.Id, _sidebarExpanded);
-        UpdateQuickAudioStrip();
+        HomePage.UpdateQuickAudioStrip();
 
         if (_currentMode == PageMode.Device && _activeDeviceId == device.Id)
         {
@@ -433,15 +436,7 @@ public partial class MainWindow : Window
             _deviceVms.Add(vm);
         }
 
-        var count = _deviceVms.Count;
-        HomeColumns = count switch
-        {
-            <= 1 => 1,
-            2 => 2,
-            _ => 3,
-        };
-        HomeEmptyCard.Visibility = count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        HomeDevicesList.Visibility = count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        HomePage.UpdateLayoutForCount(_deviceVms.Count);
     }
 
     private void RefreshDeviceVms()
@@ -455,7 +450,7 @@ public partial class MainWindow : Window
     private void UpdateAllViews()
     {
         RefreshDeviceVms();
-        UpdateQuickAudioStrip();
+        HomePage.UpdateQuickAudioStrip();
         UpdateActiveDevicePage(replaceStages: false);
     }
 
@@ -498,101 +493,7 @@ public partial class MainWindow : Window
         }
     }
 
-    private void UpdateQuickAudioStrip()
-    {
-        _quickAudioDevice = _devices.Devices.FirstOrDefault(d => d.Connected && d.SupportsAncCycle);
-
-        _updating = true;
-        try
-        {
-            if (_quickAudioDevice is { Kind: DeviceKind.NothingAudio, Nothing: { } cmf } nothingDev)
-            {
-                var art = nothingDev.GetArtwork(true);
-                HomeQuickImage.Source = art;
-                HomeQuickImage.Visibility = art is not null ? Visibility.Visible : Visibility.Collapsed;
-                HomeQuickIcon.Visibility = art is null ? Visibility.Visible : Visibility.Collapsed;
-                HomeQuickTitle.Text = nothingDev.DisplayName;
-                HomeQuickSubtitle.Text = cmf.State.AncMode is { } m ? Loc.NothingAncName(m) : Loc.T("NoiseControl");
-                HomeQuickAmbient.Content = Loc.T("AncTransparency");
-                HomeQuickPills.Visibility = Visibility.Visible;
-                var isAnc = cmf.State.AncMode is { } a && NothingProtocol.IsNoiseCancelling(a);
-                HomeQuickAnc.IsChecked = isAnc;
-                HomeQuickOff.IsChecked = cmf.State.AncMode == NothingAncMode.Off;
-                HomeQuickAmbient.IsChecked = cmf.State.AncMode == NothingAncMode.Transparency;
-            }
-            else if (_quickAudioDevice is { Kind: DeviceKind.SamsungBuds, Buds: { } buds } budsDev)
-            {
-                var art = budsDev.GetArtwork(true);
-                HomeQuickImage.Source = art;
-                HomeQuickImage.Visibility = art is not null ? Visibility.Visible : Visibility.Collapsed;
-                HomeQuickIcon.Visibility = art is null ? Visibility.Visible : Visibility.Collapsed;
-                HomeQuickTitle.Text = budsDev.DisplayName;
-                HomeQuickSubtitle.Text = buds.State.NoiseMode is { } m ? Loc.BudsNoiseName(m) : Loc.T("NoiseControl");
-                HomeQuickAmbient.Content = Loc.T("AncAmbientShort");
-                HomeQuickPills.Visibility = Visibility.Visible;
-                HomeQuickAnc.IsChecked = buds.State.NoiseMode == BudsNoiseMode.Anc;
-                HomeQuickOff.IsChecked = buds.State.NoiseMode == BudsNoiseMode.Off;
-                HomeQuickAmbient.IsChecked = buds.State.NoiseMode == BudsNoiseMode.Ambient;
-            }
-            else if (_quickAudioDevice is { Kind: DeviceKind.SoundcoreAudio, Soundcore: { } sc } scDev)
-            {
-                var art = scDev.GetArtwork(true);
-                HomeQuickImage.Source = art;
-                HomeQuickImage.Visibility = art is not null ? Visibility.Visible : Visibility.Collapsed;
-                HomeQuickIcon.Visibility = art is null ? Visibility.Visible : Visibility.Collapsed;
-                HomeQuickTitle.Text = scDev.DisplayName;
-                HomeQuickSubtitle.Text = sc.State.AmbientMode is { } m ? Loc.SoundcoreAmbientName(m) : Loc.T("NoiseControl");
-                HomeQuickAmbient.Content = Loc.T("AncTransparency");
-                HomeQuickPills.Visibility = Visibility.Visible;
-                HomeQuickAnc.IsChecked = sc.State.AmbientMode == SoundcoreAmbientMode.NoiseCanceling;
-                HomeQuickOff.IsChecked = sc.State.AmbientMode == SoundcoreAmbientMode.Normal;
-                HomeQuickAmbient.IsChecked = sc.State.AmbientMode == SoundcoreAmbientMode.Transparency;
-            }
-            else
-            {
-                HomeQuickImage.Visibility = Visibility.Collapsed;
-                HomeQuickIcon.Visibility = Visibility.Visible;
-                HomeQuickTitle.Text = Loc.T("QuickControls");
-                HomeQuickSubtitle.Text = Loc.T("NoAudioConnected");
-                HomeQuickPills.Visibility = Visibility.Collapsed;
-            }
-        }
-        finally
-        {
-            _updating = false;
-        }
-    }
-
-    private async void HomeQuickPill_Click(object sender, RoutedEventArgs e)
-    {
-        if (_updating || _quickAudioDevice is null) return;
-        if (_quickAudioDevice.Kind == DeviceKind.NothingAudio && _quickAudioDevice.Nothing is { } cmf)
-        {
-            var mode = ReferenceEquals(sender, HomeQuickAnc) ? _lastCmfAncStrength
-                : ReferenceEquals(sender, HomeQuickAmbient) ? NothingAncMode.Transparency
-                : NothingAncMode.Off;
-            if (!await cmf.SetAncModeAsync(mode))
-                ShowMessage(Loc.T("CommandFailed"), MessageKind.Error);
-        }
-        else if (_quickAudioDevice.Kind == DeviceKind.SamsungBuds && _quickAudioDevice.Buds is { } buds)
-        {
-            var mode = ReferenceEquals(sender, HomeQuickAnc) ? BudsNoiseMode.Anc
-                : ReferenceEquals(sender, HomeQuickAmbient) ? BudsNoiseMode.Ambient
-                : BudsNoiseMode.Off;
-            if (!await buds.SetNoiseModeAsync(mode))
-                ShowMessage(Loc.T("CommandFailed"), MessageKind.Error);
-        }
-        else if (_quickAudioDevice.Kind == DeviceKind.SoundcoreAudio && _quickAudioDevice.Soundcore is { } sc)
-        {
-            var mode = ReferenceEquals(sender, HomeQuickAnc) ? SoundcoreAmbientMode.NoiseCanceling
-                : ReferenceEquals(sender, HomeQuickAmbient) ? SoundcoreAmbientMode.Transparency
-                : SoundcoreAmbientMode.Normal;
-            if (!await sc.SetAmbientModeAsync(mode))
-                ShowMessage(Loc.T("CommandFailed"), MessageKind.Error);
-        }
-    }
-
-    private async void RefreshAll_Click(object sender, RoutedEventArgs e)
+    private async Task RefreshAllCoreAsync()
     {
         await ((App)Application.Current).RefreshAllDevicesAsync();
         await RefreshActiveRazerIfSelectedAsync();
@@ -2341,14 +2242,11 @@ public partial class MainWindow : Window
         var available = ((App)Application.Current).AvailableUpdate;
         VersionText.Text = $"DeskHub · {Loc.F("CurrentVersion", UpdateService.CurrentVersionString)}";
 
+        HomePage.SetUpdateBanner(available);
         if (available is not null)
         {
             var msg = Loc.F("UpdateAvailable", available.TagName);
             NavSettingsDot.Visibility = Visibility.Visible;
-            HomeUpdateBanner.Visibility = Visibility.Visible;
-            HomeUpdateText.Text = msg;
-            HomeUpdateButton.Content = Loc.T("DownloadUpdate");
-            HomeUpdateButton.IsEnabled = true;
 
             UpdateStatusText.Text = msg;
             UpdateActionButton.Content = Loc.T("DownloadUpdate");
@@ -2357,27 +2255,28 @@ public partial class MainWindow : Window
         else
         {
             NavSettingsDot.Visibility = Visibility.Collapsed;
-            HomeUpdateBanner.Visibility = Visibility.Collapsed;
             UpdateStatusText.Text = Loc.T("UpToDate");
             UpdateActionButton.Content = Loc.T("CheckForUpdates");
             UpdateActionButton.IsEnabled = true;
         }
     }
 
-    private async void UpdateAction_Click(object sender, RoutedEventArgs e)
+    private async void UpdateAction_Click(object sender, RoutedEventArgs e) => await RunUpdateActionAsync();
+
+    private async Task RunUpdateActionAsync()
     {
         var app = (App)Application.Current;
         if (app.AvailableUpdate is not null)
         {
             UpdateActionButton.IsEnabled = false;
-            HomeUpdateButton.IsEnabled = false;
+            HomePage.SetUpdateDownloading(null);
             try
             {
                 var progress = new Progress<int>(pct =>
                 {
                     var label = Loc.F("DownloadingUpdate", pct);
                     UpdateActionButton.Content = label;
-                    HomeUpdateButton.Content = label;
+                    HomePage.SetUpdateDownloading(label);
                 });
                 await app.DownloadAndApplyUpdateAsync(progress);
             }
