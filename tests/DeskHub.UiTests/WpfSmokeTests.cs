@@ -386,4 +386,65 @@ public sealed class WpfSmokeTests
             Assert.Null(generic.Dpi);
         });
     }
+
+    [Fact]
+    public void MainWindow_is_garbage_collected_after_close_without_event_leaks()
+    {
+        _host.RunOnSta((app, _) =>
+        {
+            var settings = new AppSettings { Devices = [], AutoCheckUpdates = false, ProfilesEnabled = false };
+            using var devices = new DeviceManager(settings);
+            using var audio = new AudioEndpointService();
+            using var profiles = new AutoProfileService(settings, devices, audio);
+            devices.SeedWithoutStarting(CreateAllDeviceKinds());
+            app.InitializeForUiTests(settings, devices, audio, profiles);
+
+            var weakWin = CreateShowNavigateAndCloseWindow(settings, devices);
+
+            for (var i = 0; i < 4 && weakWin.IsAlive; i++)
+            {
+                PumpDispatcher();
+                GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, blocking: true, compacting: true);
+                GC.WaitForPendingFinalizers();
+                GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, blocking: true, compacting: true);
+            }
+
+            Assert.False(weakWin.IsAlive, "MainWindow was retained after Close() — check for unsubscribed event handlers (e.g. Loc.Changed, DeviceManager, Profiles, or running DispatcherTimers).");
+        });
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference CreateShowNavigateAndCloseWindow(AppSettings settings, DeviceManager devices)
+    {
+        var win = new MainWindow(settings, devices)
+        {
+            ShowActivated = false,
+            WindowStartupLocation = WindowStartupLocation.Manual,
+            Left = -20000,
+            Top = -20000,
+        };
+        win.Show();
+        win.UpdateLayout();
+        PumpDispatcher();
+
+        foreach (var dev in devices.Devices)
+        {
+            win.NavigateToDevice(dev.Id, triggerIo: false);
+            win.UpdateLayout();
+            PumpDispatcher();
+        }
+        win.NavigateToProfiles();
+        win.UpdateLayout();
+        PumpDispatcher();
+        win.NavigateToSettings();
+        win.UpdateLayout();
+        PumpDispatcher();
+        win.NavigateToHome();
+        win.UpdateLayout();
+        PumpDispatcher();
+
+        win.Close();
+        PumpDispatcher();
+        return new WeakReference(win);
+    }
 }

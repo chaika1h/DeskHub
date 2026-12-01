@@ -1,0 +1,18 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- Shared page-level styles & visual effects moved out of MainWindow.Resources
+         so extracted page UserControls can resolve them as StaticResource before
+         being attached to MainWindow. -->
+    <Style x:Key="RowGrid" TargetType="Grid">
+        <Setter Property="MinHeight" Value="34" />
+    </Style>
+
+    <RadialGradientBrush x:Key="RadialGlowMask" Center="0.5,0.5" GradientOrigin="0.5,0.5" RadiusX="0.5" RadiusY="0.5">
+        <GradientStop Color="#FFFFFFFF" Offset="0" />
+        <GradientStop Color="#66FFFFFF" Offset="0.48" />
+        <GradientStop Color="#00FFFFFF" Offset="1" />
+    </RadialGradientBrush>
+
+    <DropShadowEffect x:Key="ProductShadow" BlurRadius="16" ShadowDepth="4" Direction="270" Opacity="0.26" Color="#000000" />
+    <DropShadowEffect x:Key="ProductShadowSmall" BlurRadius="10" ShadowDepth="2" Direction="270" Opacity="0.22" Color="#000000" />
+</ResourceDictionary>

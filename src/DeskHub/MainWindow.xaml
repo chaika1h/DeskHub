@@ -16,19 +16,6 @@
                       UseAeroCaptionButtons="True" />
     </WindowChrome.WindowChrome>
 
-    <Window.Resources>
-        <Style x:Key="RowGrid" TargetType="Grid">
-            <Setter Property="MinHeight" Value="34" />
-        </Style>
-        <RadialGradientBrush x:Key="RadialGlowMask" Center="0.5,0.5" GradientOrigin="0.5,0.5" RadiusX="0.5" RadiusY="0.5">
-            <GradientStop Color="#FFFFFFFF" Offset="0" />
-            <GradientStop Color="#66FFFFFF" Offset="0.48" />
-            <GradientStop Color="#00FFFFFF" Offset="1" />
-        </RadialGradientBrush>
-        <DropShadowEffect x:Key="ProductShadow" BlurRadius="16" ShadowDepth="4" Direction="270" Opacity="0.26" Color="#000000" />
-        <DropShadowEffect x:Key="ProductShadowSmall" BlurRadius="10" ShadowDepth="2" Direction="270" Opacity="0.22" Color="#000000" />
-    </Window.Resources>
-
     <Grid x:Name="RootGrid">
         <Grid.RowDefinitions>
             <RowDefinition Height="40" />
@@ -281,7 +268,8 @@
                     Background="{DynamicResource LayerFillColorDefaultBrush}"
                     BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
                     BorderThickness="1,1,0,0">
-                <ScrollViewer x:Name="PageScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <ScrollViewer x:Name="PageScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                              Focusable="False" FocusVisualStyle="{x:Null}">
                     <StackPanel Margin="26,22,26,24">
 
                         <!-- Shared message bar -->
@@ -294,10 +282,10 @@
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
                                 <TextBlock x:Name="MessageIcon" FontFamily="{StaticResource IconFont}" FontSize="16"
-                                           Margin="0,1,12,0" VerticalAlignment="Top" />
+                                           Margin="0,0,12,0" VerticalAlignment="Center" />
                                 <TextBlock x:Name="MessageText" Grid.Column="1" TextWrapping="Wrap" VerticalAlignment="Center" />
                                 <Button Grid.Column="2" Margin="8,0,0,0" Width="28" Height="28" Padding="0"
-                                        VerticalAlignment="Top" Click="DismissMessage_Click" ToolTip="{DynamicResource S.Dismiss}"
+                                        VerticalAlignment="Center" Click="DismissMessage_Click" ToolTip="{DynamicResource S.Dismiss}"
                                         Background="Transparent" BorderThickness="0">
                                     <TextBlock Text="&#xE711;" FontFamily="{StaticResource IconFont}" FontSize="10" />
                                 </Button>
