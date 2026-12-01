@@ -226,14 +226,14 @@ internal sealed class AutoProfileService : IDisposable
     private ProfileSnapshot CaptureSnapshot()
     {
         var mouse = _devices.Devices.FirstOrDefault(d => d.Connected && d.Dpi is not null);
-        var headset = _devices.Devices.FirstOrDefault(d => d.Connected && (d.Anc is { SupportsNoiseControl: true } || d.GamingMode is { SupportsGamingMode: true }));
+        var headset = _devices.Devices.FirstOrDefault(d => d.Connected && (d.Anc is not null || d.GamingMode is not null));
 
         return new ProfileSnapshot(
             MouseDeviceId: mouse?.Id,
             DpiSnapshot: mouse?.Dpi?.CaptureDpiSnapshot(),
             HeadsetDeviceId: headset?.Id,
             AncSnapshot: headset?.Anc?.CaptureAncSnapshot(),
-            GamingModeSnapshot: headset?.GamingMode is { SupportsGamingMode: true } gm ? gm.IsGamingModeEnabled : null,
+            GamingModeSnapshot: headset?.GamingMode?.IsGamingModeEnabled,
             AudioOutputId: _audio.GetDefaultPlaybackId());
     }
 
@@ -252,15 +252,15 @@ internal sealed class AutoProfileService : IDisposable
             }
         }
 
-        var headset = _devices.Devices.FirstOrDefault(d => d.Connected && (d.Anc is { SupportsNoiseControl: true } || d.GamingMode is { SupportsGamingMode: true }));
+        var headset = _devices.Devices.FirstOrDefault(d => d.Connected && (d.Anc is not null || d.GamingMode is not null));
         if (headset is not null)
         {
-            if (profile.GamingLowLatency != ProfileTriState.Unchanged && headset.GamingMode is { SupportsGamingMode: true } gaming)
+            if (profile.GamingLowLatency != ProfileTriState.Unchanged && headset.GamingMode is { } gaming)
             {
                 await gaming.SetGamingModeAsync(profile.GamingLowLatency == ProfileTriState.On);
             }
 
-            if (profile.NoiseControl != ProfileNoiseAction.Unchanged && headset.Anc is { SupportsNoiseControl: true } anc)
+            if (profile.NoiseControl != ProfileNoiseAction.Unchanged && headset.Anc is { } anc)
             {
                 var mode = profile.NoiseControl switch
                 {
@@ -289,11 +289,11 @@ internal sealed class AutoProfileService : IDisposable
         if (snap.HeadsetDeviceId is not null &&
             _devices.FindById(snap.HeadsetDeviceId) is { Connected: true } headset)
         {
-            if (snap.GamingModeSnapshot is { } gamingEnabled && headset.GamingMode is { SupportsGamingMode: true } gaming)
+            if (snap.GamingModeSnapshot is { } gamingEnabled && headset.GamingMode is { } gaming)
             {
                 await gaming.SetGamingModeAsync(gamingEnabled);
             }
-            if (snap.AncSnapshot is not null && headset.Anc is { SupportsNoiseControl: true } anc)
+            if (snap.AncSnapshot is not null && headset.Anc is { } anc)
             {
                 await anc.RestoreAncSnapshotAsync(snap.AncSnapshot);
             }

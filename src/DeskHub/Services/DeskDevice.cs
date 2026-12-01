@@ -67,18 +67,18 @@ internal sealed class DeskDevice : IDisposable
     public string DisplayName => string.IsNullOrWhiteSpace(Config.DisplayName) ? DefaultModelName : Config.DisplayName;
     public string? CustomArtFile => Config.CustomArtFile;
 
-    // Typed per-feature capabilities (implemented only by adapters whose hardware supports them)
+    // Typed per-feature capabilities (non-null only when the hardware/model actually supports the capability)
     public IBatteryReporter? Battery => _adapter as IBatteryReporter;
-    public IAncControl? Anc => _adapter as IAncControl;
-    public IGamingMode? GamingMode => _adapter as IGamingMode;
+    public IAncControl? Anc => _adapter is IAncControl { SupportsNoiseControl: true } anc ? anc : null;
+    public IGamingMode? GamingMode => _adapter is IGamingMode { SupportsGamingMode: true } gaming ? gaming : null;
     public IDpiControl? Dpi => _adapter as IDpiControl;
     public IBluetoothConnection? Bluetooth => _adapter as IBluetoothConnection;
     public ITouchpadLock? TouchpadLock => _adapter as ITouchpadLock;
 
     public bool IsMouse => Dpi is not null;
     public bool IsBluetoothAudio => Bluetooth is not null;
-    public bool SupportsAncCycle => Anc is { SupportsNoiseControl: true };
-    public bool SupportsGamingToggle => GamingMode is { SupportsGamingMode: true };
+    public bool SupportsAncCycle => Anc is not null;
+    public bool SupportsGamingToggle => GamingMode is not null;
     public bool SupportsDisconnect => Bluetooth is { SupportsDisconnect: true };
 
     // Brand-specific detail-page accessors (retained for MainWindow detail pages until the v0.9 page split)

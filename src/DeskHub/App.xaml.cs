@@ -216,7 +216,7 @@ public partial class App : Application
         // Dynamic per-device tray quick-control actions (capability-driven)
         _tray.DeviceAncOptionSelected += async (_, args) =>
         {
-            if (_devices.FindById(args.DeviceId) is { Anc: { SupportsNoiseControl: true } anc } dev &&
+            if (_devices.FindById(args.DeviceId) is { Anc: { } anc } dev &&
                 await anc.SelectMenuOptionAsync(args.OptionId) is { } change &&
                 _settings.ShowAncOsd)
             {
@@ -225,7 +225,7 @@ public partial class App : Application
         };
         _tray.DeviceGamingToggled += async (_, args) =>
         {
-            if (_devices.FindById(args.DeviceId)?.GamingMode is { SupportsGamingMode: true } gaming)
+            if (_devices.FindById(args.DeviceId)?.GamingMode is { } gaming)
             {
                 await gaming.SetGamingModeAsync(args.Enabled);
             }
@@ -666,10 +666,8 @@ public partial class App : Application
                 tipLines.Add(tip);
             }
 
-            var ancOptions = d.Anc is { SupportsNoiseControl: true } anc
-                ? anc.GetMenuOptions()
-                : [];
-            var gamingCap = d.GamingMode is { SupportsGamingMode: true } g ? g : null;
+            var ancOptions = d.Anc?.GetMenuOptions() ?? [];
+            var gamingCap = d.GamingMode;
             var touchLock = d.TouchpadLock;
 
             entries.Add(new TrayDeviceEntry(

@@ -371,7 +371,7 @@ public sealed class WpfSmokeTests
 
             var l5Pro = devices.FindById("test-sc-d1203")!;
             Assert.NotNull(l5Pro.Anc);
-            Assert.True(l5Pro.Anc!.SupportsNoiseControl);
+            Assert.Null(l5Pro.GamingMode);
             Assert.NotNull(l5Pro.Bluetooth);
             Assert.True(l5Pro.IsVerified);
 

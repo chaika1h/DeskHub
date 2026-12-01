@@ -489,7 +489,7 @@ public partial class TrayFlyoutWindow : Window
             var toggles = new List<(string Label, bool Active, Func<Task> Action)>();
 
             // Noise Control 3-pill strip (driven by IAncControl)
-            if (dev.Anc is { SupportsNoiseControl: true } anc)
+            if (dev.Anc is { } anc)
             {
                 var mode = anc.CurrentMode;
                 root.Children.Add(BuildNoiseStrip(
@@ -514,7 +514,7 @@ public partial class TrayFlyoutWindow : Window
                     }));
             }
 
-            if (dev.GamingMode is { SupportsGamingMode: true } gaming)
+            if (dev.GamingMode is { } gaming)
             {
                 var enabled = gaming.IsGamingModeEnabled == true;
                 toggles.Add((Loc.T(gaming.ToggleLabelKey), enabled, async () => await gaming.SetGamingModeAsync(!enabled)));

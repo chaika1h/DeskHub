@@ -486,7 +486,7 @@ internal sealed class DeviceManager : IDisposable
     {
         foreach (var d in _devices)
         {
-            if (!d.Connected || d.Anc is not { SupportsNoiseControl: true } anc)
+            if (!d.Connected || d.Anc is not { } anc)
             {
                 continue;
             }
@@ -500,7 +500,7 @@ internal sealed class DeviceManager : IDisposable
     {
         foreach (var d in _devices)
         {
-            if (!d.Connected || d.GamingMode is not { SupportsGamingMode: true } gaming)
+            if (!d.Connected || d.GamingMode is not { } gaming)
             {
                 continue;
             }
