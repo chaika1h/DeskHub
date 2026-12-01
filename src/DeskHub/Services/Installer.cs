@@ -68,7 +68,7 @@ internal static class Installer
     {
         TryDo(() => StartupRegistration.Set(false));
         TryDo(() => File.Delete(ShortcutPath));
-        TryDo(() => Registry.CurrentUser.DeleteSubKeyTree(UninstallKey, throwOnMissingValue: false));
+        TryDo(() => Registry.CurrentUser.DeleteSubKeyTree(UninstallKey, throwOnMissingSubKey: false));
         TryDo(() => Directory.Delete(DataDir, recursive: true));
 
         // A running exe can't delete itself: a hidden helper removes the folder a moment later.
@@ -92,7 +92,7 @@ internal static class Installer
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "ViperControl");
 
         TryDo(() => File.Delete(legacyShortcut));
-        TryDo(() => Registry.CurrentUser.DeleteSubKeyTree(LegacyUninstallKey, throwOnMissingValue: false));
+        TryDo(() => Registry.CurrentUser.DeleteSubKeyTree(LegacyUninstallKey, throwOnMissingSubKey: false));
         TryDo(() =>
         {
             if (Directory.Exists(legacyInstallDir))
