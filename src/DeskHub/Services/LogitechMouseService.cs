@@ -1,4 +1,5 @@
 using System.Windows.Threading;
+using DeskHub.Core.Devices;
 using DeskHub.Core.Logitech;
 using DeskHub.Core.Razer;
 using DeskHub.Native;
