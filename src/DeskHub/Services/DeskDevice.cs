@@ -36,25 +36,6 @@ internal sealed class DeskDevice : IDisposable
         {
             anc.ExternalModeChanged += (_, change) => AncModeChanged?.Invoke(this, change);
         }
-
-        // Temporary forwarding until Commit 3 migrates DeviceManager/App/Tray consumers to unified events.
-        if (_adapter is NothingAudioAdapter nothing)
-        {
-            nothing.LegacyAncChanged += (_, mode) => NothingAncChanged?.Invoke(this, mode);
-        }
-        else if (_adapter is SamsungBudsAdapter buds)
-        {
-            buds.LegacyNoiseChanged += (_, mode) => BudsNoiseChanged?.Invoke(this, mode);
-        }
-        else if (_adapter is SoundcoreAudioAdapter sc)
-        {
-            sc.LegacyAmbientChanged += (_, mode) => SoundcoreAmbientChanged?.Invoke(this, mode);
-            sc.LegacyModelDetected += (_, model) => SoundcoreModelDetected?.Invoke(this, model);
-        }
-        else if (_adapter is LogitechMouseAdapter logi)
-        {
-            logi.Service.ModelDetected += (_, spec) => LogitechModelDetected?.Invoke(this, spec);
-        }
     }
 
     private static IDeviceAdapter CreateAdapter(SavedDevice config, AppSettings settings, Func<string> getDisplayName) =>
@@ -233,13 +214,6 @@ internal sealed class DeskDevice : IDisposable
     public event EventHandler<string>? ModelIdDetected;
     public event EventHandler<(string Glyph, string Text)>? ConnectedToastRequested;
     public event EventHandler<(string Title, string Body)>? LowBatteryNotification;
-
-    // Temporary legacy events removed in Commit 3
-    public event EventHandler<NothingAncMode>? NothingAncChanged;
-    public event EventHandler<BudsNoiseMode>? BudsNoiseChanged;
-    public event EventHandler<SoundcoreAmbientMode>? SoundcoreAmbientChanged;
-    public event EventHandler<SoundcoreModelProfile>? SoundcoreModelDetected;
-    public event EventHandler<LogitechMouseSpec>? LogitechModelDetected;
 
     public void Start() => _adapter.Start();
     public void OnDevicesChanged() => _adapter.OnDevicesChanged();

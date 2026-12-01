@@ -332,4 +332,58 @@ public sealed class WpfSmokeTests
             Assert.True(errors.Count == 0, $"WPF data-binding errors in OsdWindow:{Environment.NewLine}{string.Join(Environment.NewLine, errors)}");
         });
     }
+
+    [Fact]
+    public void Seeded_devices_expose_expected_per_feature_capabilities()
+    {
+        _host.RunOnSta((_, _) =>
+        {
+            var settings = new AppSettings { Devices = [], AutoCheckUpdates = false, ProfilesEnabled = false };
+            using var devices = new DeviceManager(settings);
+            devices.SeedWithoutStarting(CreateAllDeviceKinds());
+
+            var razer = devices.FindById("test-razer")!;
+            Assert.NotNull(razer.Battery);
+            Assert.NotNull(razer.Dpi);
+            Assert.Null(razer.Anc);
+            Assert.Null(razer.Bluetooth);
+            Assert.True(razer.IsVerified);
+
+            var logi = devices.FindById("test-logi")!;
+            Assert.NotNull(logi.Battery);
+            Assert.NotNull(logi.Dpi);
+            Assert.Null(logi.Anc);
+            Assert.False(logi.IsVerified);
+
+            var cmf = devices.FindById("test-nothing")!;
+            Assert.NotNull(cmf.Anc);
+            Assert.NotNull(cmf.GamingMode);
+            Assert.NotNull(cmf.Bluetooth);
+            Assert.Null(cmf.TouchpadLock);
+            Assert.True(cmf.IsVerified);
+
+            var buds = devices.FindById("test-buds")!;
+            Assert.NotNull(buds.Anc);
+            Assert.NotNull(buds.GamingMode);
+            Assert.NotNull(buds.TouchpadLock);
+            Assert.NotNull(buds.Bluetooth);
+            Assert.True(buds.IsVerified);
+
+            var l5Pro = devices.FindById("test-sc-d1203")!;
+            Assert.NotNull(l5Pro.Anc);
+            Assert.True(l5Pro.Anc!.SupportsNoiseControl);
+            Assert.NotNull(l5Pro.Bluetooth);
+            Assert.True(l5Pro.IsVerified);
+
+            var q21 = devices.FindById("test-sc-a3004")!;
+            Assert.NotNull(q21.Anc);
+            Assert.False(q21.IsVerified);
+
+            var generic = devices.FindById("test-generic")!;
+            Assert.NotNull(generic.Battery);
+            Assert.NotNull(generic.Bluetooth);
+            Assert.Null(generic.Anc);
+            Assert.Null(generic.Dpi);
+        });
+    }
 }

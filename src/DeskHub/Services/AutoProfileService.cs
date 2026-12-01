@@ -2,11 +2,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Windows.Threading;
 using DeskHub.Core.Devices;
-using DeskHub.Core.Nothing;
 using DeskHub.Core.Profiles;
-using DeskHub.Core.Razer;
-using DeskHub.Core.Samsung;
-using DeskHub.Core.Soundcore;
 using DeskHub.Native;
 
 namespace DeskHub.Services;
@@ -226,83 +222,50 @@ internal sealed class AutoProfileService : IDisposable
 
     private ProfileSnapshot CaptureSnapshot()
     {
-        var mouse = _devices.Devices.FirstOrDefault(d => d.IsMouse && d.Connected);
-        var headset = _devices.Devices.FirstOrDefault(d => d.Connected && d.Kind is DeviceKind.NothingAudio or DeviceKind.SamsungBuds or DeviceKind.SoundcoreAudio);
+        var mouse = _devices.Devices.FirstOrDefault(d => d.Connected && d.Dpi is not null);
+        var headset = _devices.Devices.FirstOrDefault(d => d.Connected && (d.Anc is { SupportsNoiseControl: true } || d.GamingMode is { SupportsGamingMode: true }));
 
         return new ProfileSnapshot(
             MouseDeviceId: mouse?.Id,
-            RazerStages: mouse?.Mouse?.Snapshot?.DpiStages,
-            RazerPollingHz: mouse?.Mouse?.Snapshot?.PollingRateHz,
-            LogitechDpi: mouse?.Logitech?.Snapshot?.CurrentDpi,
-            LogitechPollingHz: mouse?.Logitech?.Snapshot?.PollingRateHz,
+            DpiSnapshot: mouse?.Dpi?.CaptureDpiSnapshot(),
             HeadsetDeviceId: headset?.Id,
-            NothingAnc: headset?.Nothing?.State.AncMode,
-            NothingLowLatency: headset?.Nothing?.State.LowLatency,
-            BudsNoise: headset?.Buds?.State.NoiseMode,
-            BudsGaming: headset?.Buds?.State.GamingMode,
-            SoundcoreAmbient: headset?.Soundcore?.State.AmbientMode,
-            SoundcoreGaming: headset?.Soundcore?.State.GamingMode,
+            AncSnapshot: headset?.Anc?.CaptureAncSnapshot(),
+            GamingModeSnapshot: headset?.GamingMode is { SupportsGamingMode: true } gm ? gm.IsGamingModeEnabled : null,
             AudioOutputId: _audio.GetDefaultPlaybackId());
     }
 
     private async Task ApplyProfileCoreAsync(AutoProfile profile)
     {
-        var mouse = _devices.Devices.FirstOrDefault(d => d.IsMouse && d.Connected);
-        if (mouse is not null)
+        var mouse = _devices.Devices.FirstOrDefault(d => d.Connected && d.Dpi is not null);
+        if (mouse?.Dpi is { } dpiControl)
         {
             if (profile.MouseDpi is { } dpi and > 0)
             {
-                await mouse.SetDpiDirectAsync(dpi);
+                await dpiControl.SetDpiDirectAsync(dpi);
             }
             if (profile.MousePollingHz is { } hz and > 0)
             {
-                await mouse.SetPollingRateAsync(hz);
+                await dpiControl.SetPollingRateAsync(hz);
             }
         }
 
-        var headset = _devices.Devices.FirstOrDefault(d => d.Connected && d.Kind is DeviceKind.NothingAudio or DeviceKind.SamsungBuds or DeviceKind.SoundcoreAudio);
+        var headset = _devices.Devices.FirstOrDefault(d => d.Connected && (d.Anc is { SupportsNoiseControl: true } || d.GamingMode is { SupportsGamingMode: true }));
         if (headset is not null)
         {
-            if (profile.GamingLowLatency != ProfileTriState.Unchanged)
+            if (profile.GamingLowLatency != ProfileTriState.Unchanged && headset.GamingMode is { SupportsGamingMode: true } gaming)
             {
-                var enable = profile.GamingLowLatency == ProfileTriState.On;
-                if (headset.Nothing is { } cmf) await cmf.SetLowLatencyAsync(enable);
-                else if (headset.Buds is { } buds) await buds.SetGamingModeAsync(enable);
-                else if (headset.Soundcore is { } sc && headset.SoundcoreSpec?.SupportsGamingMode == true) await sc.SetGamingModeAsync(enable);
+                await gaming.SetGamingModeAsync(profile.GamingLowLatency == ProfileTriState.On);
             }
 
-            if (profile.NoiseControl != ProfileNoiseAction.Unchanged)
+            if (profile.NoiseControl != ProfileNoiseAction.Unchanged && headset.Anc is { SupportsNoiseControl: true } anc)
             {
-                if (headset.Nothing is { } cmf)
+                var mode = profile.NoiseControl switch
                 {
-                    var mode = profile.NoiseControl switch
-                    {
-                        ProfileNoiseAction.Anc => NothingAncMode.Adaptive,
-                        ProfileNoiseAction.Transparency => NothingAncMode.Transparency,
-                        _ => NothingAncMode.Off,
-                    };
-                    await cmf.SetAncModeAsync(mode, fromUserUi: true);
-                }
-                else if (headset.Buds is { } buds)
-                {
-                    var mode = profile.NoiseControl switch
-                    {
-                        ProfileNoiseAction.Anc => BudsNoiseMode.Anc,
-                        ProfileNoiseAction.Transparency => BudsNoiseMode.Ambient,
-                        _ => BudsNoiseMode.Off,
-                    };
-                    await buds.SetNoiseModeAsync(mode, fromUserUi: true);
-                }
-                else if (headset.Soundcore is { } sc && headset.SoundcoreSpec?.SupportsNoiseControl == true)
-                {
-                    var mode = profile.NoiseControl switch
-                    {
-                        ProfileNoiseAction.Anc => SoundcoreAmbientMode.NoiseCanceling,
-                        ProfileNoiseAction.Transparency => SoundcoreAmbientMode.Transparency,
-                        _ => SoundcoreAmbientMode.Normal,
-                    };
-                    await sc.SetAmbientModeAsync(mode, fromUserUi: true);
-                }
+                    ProfileNoiseAction.Anc => NoiseControlMode.Anc,
+                    ProfileNoiseAction.Transparency => NoiseControlMode.Ambient,
+                    _ => NoiseControlMode.Off,
+                };
+                await anc.SetModeAsync(mode, fromUserUi: true);
             }
         }
 
@@ -314,36 +277,22 @@ internal sealed class AutoProfileService : IDisposable
 
     private async Task RestoreSnapshotCoreAsync(ProfileSnapshot snap)
     {
-        if (snap.MouseDeviceId is not null && _devices.FindById(snap.MouseDeviceId) is { Connected: true } mouse)
+        if (snap.MouseDeviceId is not null &&
+            _devices.FindById(snap.MouseDeviceId) is { Connected: true, Dpi: { } dpiControl })
         {
-            if (mouse.Mouse is { } razer)
-            {
-                if (snap.RazerStages is not null) await razer.SetDpiStagesAsync(snap.RazerStages);
-                if (snap.RazerPollingHz is { } hz) await razer.SetPollingRateAsync(hz);
-            }
-            else if (mouse.Logitech is { } logi)
-            {
-                if (snap.LogitechDpi is { } dpi) await logi.SetDpiAsync(dpi, showOsd: false);
-                if (snap.LogitechPollingHz is { } hz) await logi.SetPollingRateAsync(hz);
-            }
+            await dpiControl.RestoreDpiSnapshotAsync(snap.DpiSnapshot);
         }
 
-        if (snap.HeadsetDeviceId is not null && _devices.FindById(snap.HeadsetDeviceId) is { Connected: true } headset)
+        if (snap.HeadsetDeviceId is not null &&
+            _devices.FindById(snap.HeadsetDeviceId) is { Connected: true } headset)
         {
-            if (headset.Nothing is { } cmf)
+            if (snap.GamingModeSnapshot is { } gamingEnabled && headset.GamingMode is { SupportsGamingMode: true } gaming)
             {
-                if (snap.NothingLowLatency is { } ll) await cmf.SetLowLatencyAsync(ll);
-                if (snap.NothingAnc is { } anc) await cmf.SetAncModeAsync(anc, fromUserUi: true);
+                await gaming.SetGamingModeAsync(gamingEnabled);
             }
-            else if (headset.Buds is { } buds)
+            if (snap.AncSnapshot is not null && headset.Anc is { SupportsNoiseControl: true } anc)
             {
-                if (snap.BudsGaming is { } g) await buds.SetGamingModeAsync(g);
-                if (snap.BudsNoise is { } nm) await buds.SetNoiseModeAsync(nm, fromUserUi: true);
-            }
-            else if (headset.Soundcore is { } sc)
-            {
-                if (snap.SoundcoreGaming is { } g && headset.SoundcoreSpec?.SupportsGamingMode == true) await sc.SetGamingModeAsync(g);
-                if (snap.SoundcoreAmbient is { } am && headset.SoundcoreSpec?.SupportsNoiseControl == true) await sc.SetAmbientModeAsync(am, fromUserUi: true);
+                await anc.RestoreAncSnapshotAsync(snap.AncSnapshot);
             }
         }
 
@@ -439,16 +388,9 @@ internal sealed class AutoProfileService : IDisposable
 
     private sealed record ProfileSnapshot(
         string? MouseDeviceId,
-        DpiStages? RazerStages,
-        int? RazerPollingHz,
-        int? LogitechDpi,
-        int? LogitechPollingHz,
+        object? DpiSnapshot,
         string? HeadsetDeviceId,
-        NothingAncMode? NothingAnc,
-        bool? NothingLowLatency,
-        BudsNoiseMode? BudsNoise,
-        bool? BudsGaming,
-        SoundcoreAmbientMode? SoundcoreAmbient,
-        bool? SoundcoreGaming,
+        object? AncSnapshot,
+        bool? GamingModeSnapshot,
         string? AudioOutputId);
 }

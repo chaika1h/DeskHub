@@ -20,13 +20,8 @@ internal sealed class SoundcoreAudioAdapter : IDeviceAdapter, IBatteryReporter, 
         {
             Spec = model;
             ModelIdDetected?.Invoke(this, model.ModelId);
-            LegacyModelDetected?.Invoke(this, model);
         };
-        Service.AmbientChangedByDevice += (_, mode) =>
-        {
-            ExternalModeChanged?.Invoke(this, ToChange(mode));
-            LegacyAmbientChanged?.Invoke(this, mode);
-        };
+        Service.AmbientChangedByDevice += (_, mode) => ExternalModeChanged?.Invoke(this, ToChange(mode));
         Service.DeviceConnected += (_, state) =>
         {
             string text;
@@ -166,8 +161,6 @@ internal sealed class SoundcoreAudioAdapter : IDeviceAdapter, IBatteryReporter, 
 
     public event EventHandler? Changed;
     public event EventHandler<NoiseControlChange>? ExternalModeChanged;
-    internal event EventHandler<SoundcoreAmbientMode>? LegacyAmbientChanged;
-    internal event EventHandler<SoundcoreModelProfile>? LegacyModelDetected;
     public event EventHandler<string>? ModelIdDetected;
     public event EventHandler<(string Glyph, string Text)>? ConnectedToastRequested;
     public event EventHandler<(string Title, string Body)>? LowBatteryNotification;

@@ -17,11 +17,7 @@ internal sealed class NothingAudioAdapter : IDeviceAdapter, IBatteryReporter, IA
         Spec = DeviceCatalog.FindNothingModel(config.ModelId);
         Service = new CmfHeadphoneService(settings, config.BluetoothAddress, getDisplayName());
         Service.Changed += (_, _) => Changed?.Invoke(this, EventArgs.Empty);
-        Service.AncChangedByDevice += (_, mode) =>
-        {
-            ExternalModeChanged?.Invoke(this, ToChange(mode));
-            LegacyAncChanged?.Invoke(this, mode);
-        };
+        Service.AncChangedByDevice += (_, mode) => ExternalModeChanged?.Invoke(this, ToChange(mode));
         Service.HeadsetConnected += (_, pct) =>
         {
             var text = pct is { } p ? $"{getDisplayName()} · {Loc.Percent(p)}" : getDisplayName();
@@ -128,7 +124,6 @@ internal sealed class NothingAudioAdapter : IDeviceAdapter, IBatteryReporter, IA
 
     public event EventHandler? Changed;
     public event EventHandler<NoiseControlChange>? ExternalModeChanged;
-    internal event EventHandler<NothingAncMode>? LegacyAncChanged;
     public event EventHandler<string>? ModelIdDetected { add { } remove { } }
     public event EventHandler<(string Glyph, string Text)>? ConnectedToastRequested;
     public event EventHandler<(string Title, string Body)>? LowBatteryNotification;

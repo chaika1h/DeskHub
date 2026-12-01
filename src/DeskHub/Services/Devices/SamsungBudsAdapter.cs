@@ -18,11 +18,7 @@ internal sealed class SamsungBudsAdapter
         Spec = DeviceCatalog.FindSamsungModel(config.ModelId);
         Service = new GalaxyBudsService(settings, config.BluetoothAddress, getDisplayName());
         Service.Changed += (_, _) => Changed?.Invoke(this, EventArgs.Empty);
-        Service.NoiseModeChangedByDevice += (_, mode) =>
-        {
-            ExternalModeChanged?.Invoke(this, ToChange(mode));
-            LegacyNoiseChanged?.Invoke(this, mode);
-        };
+        Service.NoiseModeChangedByDevice += (_, mode) => ExternalModeChanged?.Invoke(this, ToChange(mode));
         Service.BudsConnected += (_, state) =>
         {
             var parts = new List<string>();
@@ -138,7 +134,6 @@ internal sealed class SamsungBudsAdapter
 
     public event EventHandler? Changed;
     public event EventHandler<NoiseControlChange>? ExternalModeChanged;
-    internal event EventHandler<BudsNoiseMode>? LegacyNoiseChanged;
     public event EventHandler<string>? ModelIdDetected { add { } remove { } }
     public event EventHandler<(string Glyph, string Text)>? ConnectedToastRequested;
     public event EventHandler<(string Title, string Body)>? LowBatteryNotification;
