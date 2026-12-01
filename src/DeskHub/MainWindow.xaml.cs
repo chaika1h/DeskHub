@@ -1545,6 +1545,12 @@ public partial class MainWindow : Window
         ScEqCombo.ItemsSource = items;
     }
 
+    private static void SelectChoice<T>(ComboBox combo, T value)
+    {
+        if (combo.ItemsSource is not IEnumerable<Choice<T>> items) return;
+        combo.SelectedItem = items.FirstOrDefault(c => EqualityComparer<T>.Default.Equals(c.Value, value));
+    }
+
     private void UpdateSoundcoreView(DeskDevice dev)
     {
         var svc = dev.Soundcore;

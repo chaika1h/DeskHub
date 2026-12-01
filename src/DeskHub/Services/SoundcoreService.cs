@@ -287,7 +287,7 @@ internal sealed class SoundcoreService : IDisposable
 
         return Task.Run(() =>
         {
-            var ok = BluetoothRfcomm.DisconnectAcl(addr);
+            var ok = BluetoothRfcomm.TryDisconnectDevice(addr);
             DeviceLog.Write($"{_defaultName}: ACL disconnect -> {ok}");
             return ok;
         });
@@ -473,7 +473,7 @@ internal sealed class SoundcoreService : IDisposable
         {
             while (!ct.IsCancellationRequested)
             {
-                var read = conn.Read(buf, 0, buf.Length);
+                var read = conn.Receive(buf);
                 if (read <= 0)
                 {
                     break;
@@ -547,7 +547,7 @@ internal sealed class SoundcoreService : IDisposable
 
     private void CheckLowBattery(SoundcoreState s)
     {
-        if (!_settings.NotifyLowBattery) return;
+        if (!_settings.NotifyOnLowBattery) return;
         var threshold = _settings.AudioLowBatteryPercent;
 
         if (s.Model.IsEarbuds)
@@ -615,7 +615,7 @@ internal sealed class SoundcoreService : IDisposable
         {
             throw new IOException("Not connected");
         }
-        conn.Write(frame);
+        conn.Send(frame);
     }
 
     private void CloseConnection()
