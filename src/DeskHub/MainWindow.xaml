@@ -7,7 +7,7 @@
         Background="Transparent"
         Foreground="{DynamicResource TextFillColorPrimaryBrush}"
         TextOptions.TextFormattingMode="Ideal" TextOptions.TextRenderingMode="ClearType"
-        Icon="pack://application:,,,/Assets/app.ico">
+        Icon="pack://application:,,,/DeskHub;component/Assets/app.ico">
     <WindowChrome.WindowChrome>
         <WindowChrome CaptionHeight="40"
                       CornerRadius="8"
@@ -51,7 +51,7 @@
                         Click="NavHome_Click" ToolTip="{DynamicResource S.Back}" Visibility="Collapsed">
                     <TextBlock Text="&#xE72B;" FontFamily="{StaticResource IconFont}" FontSize="12" />
                 </Button>
-                <Image Source="pack://application:,,,/Assets/app.ico" Width="16" Height="16"
+                <Image Source="pack://application:,,,/DeskHub;component/Assets/app.ico" Width="16" Height="16"
                        Margin="10,0,9,0" VerticalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality" />
                 <TextBlock x:Name="TitleCaption" Text="DeskHub" FontSize="12" FontWeight="Normal"
                            VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
@@ -570,7 +570,7 @@
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <Image x:Name="ViperHeaderImage" Width="62" Height="62" VerticalAlignment="Center"
-                                           Source="pack://application:,,,/Assets/Devices/viper_v3.png"
+                                           Source="pack://application:,,,/DeskHub;component/Assets/Devices/viper_v3.png"
                                            RenderOptions.BitmapScalingMode="HighQuality"
                                            Effect="{StaticResource ProductShadowSmall}" />
                                     <StackPanel Grid.Column="1" Margin="14,0,12,0" VerticalAlignment="Center">
@@ -754,7 +754,7 @@
                                     </Grid.ColumnDefinitions>
                                     <Grid Width="62" Height="62" VerticalAlignment="Center">
                                         <Image x:Name="CmfHeaderImage" Width="62" Height="62"
-                                               Source="pack://application:,,,/Assets/Devices/cmf_pro.png"
+                                               Source="pack://application:,,,/DeskHub;component/Assets/Devices/cmf_pro.png"
                                                RenderOptions.BitmapScalingMode="HighQuality"
                                                Effect="{StaticResource ProductShadowSmall}" />
                                         <Viewbox x:Name="CmfHeaderFallback" Width="38" Height="38" Visibility="Collapsed">
@@ -1035,7 +1035,7 @@
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
                                         <Image x:Name="BudsHeaderImage" Width="62" Height="62" VerticalAlignment="Center"
-                                               Source="pack://application:,,,/Assets/Devices/buds2_hero.png"
+                                               Source="pack://application:,,,/DeskHub;component/Assets/Devices/buds2_hero.png"
                                                RenderOptions.BitmapScalingMode="HighQuality"
                                                Effect="{StaticResource ProductShadowSmall}" />
                                         <StackPanel Grid.Column="1" Margin="14,0,12,0" VerticalAlignment="Center">
@@ -1075,7 +1075,7 @@
                                                 <ColumnDefinition Width="*" />
                                             </Grid.ColumnDefinitions>
                                             <Image x:Name="BudsLeftImage" Width="46" Height="46" VerticalAlignment="Center" HorizontalAlignment="Left"
-                                                   Source="pack://application:,,,/Assets/Devices/buds2_left.png"
+                                                   Source="pack://application:,,,/DeskHub;component/Assets/Devices/buds2_left.png"
                                                    RenderOptions.BitmapScalingMode="HighQuality"
                                                    Effect="{StaticResource ProductShadowSmall}" />
                                             <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="8,0,0,0">
@@ -1095,7 +1095,7 @@
                                                 <ColumnDefinition Width="*" />
                                             </Grid.ColumnDefinitions>
                                             <Image x:Name="BudsRightImage" Width="46" Height="46" VerticalAlignment="Center" HorizontalAlignment="Left"
-                                                   Source="pack://application:,,,/Assets/Devices/buds2_right.png"
+                                                   Source="pack://application:,,,/DeskHub;component/Assets/Devices/buds2_right.png"
                                                    RenderOptions.BitmapScalingMode="HighQuality"
                                                    Effect="{StaticResource ProductShadowSmall}" />
                                             <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="8,0,0,0">
@@ -1115,7 +1115,7 @@
                                                 <ColumnDefinition Width="*" />
                                             </Grid.ColumnDefinitions>
                                             <Image x:Name="BudsCaseImage" Width="48" Height="48" VerticalAlignment="Center" HorizontalAlignment="Left"
-                                                   Source="pack://application:,,,/Assets/Devices/buds2_case.png"
+                                                   Source="pack://application:,,,/DeskHub;component/Assets/Devices/buds2_case.png"
                                                    RenderOptions.BitmapScalingMode="HighQuality"
                                                    Effect="{StaticResource ProductShadowSmall}" />
                                             <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="8,0,0,0">
