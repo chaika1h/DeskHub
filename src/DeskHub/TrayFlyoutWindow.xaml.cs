@@ -442,8 +442,9 @@ public partial class TrayFlyoutWindow : Window
                             NothingAncChanged?.Invoke(this, (dev, NothingAncMode.Off));
                     }));
 
+                var lowLat = cmf.State.LowLatency == true;
                 root.Children.Add(BuildQuickActionRow(
-                    toggles: [(Loc.T("LowLatency"), cmf.State.LowLatency, async () => await cmf.SetLowLatencyAsync(!cmf.State.LowLatency))],
+                    toggles: [(Loc.T("LowLatency"), lowLat, async () => await cmf.SetLowLatencyAsync(!lowLat))],
                     onDisconnect: async () => await dev.DisconnectAsync()));
             }
             else if (dev.Kind == DeviceKind.SamsungBuds && dev.Buds is { } buds)
