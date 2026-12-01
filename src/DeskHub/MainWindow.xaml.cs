@@ -85,6 +85,8 @@ public partial class MainWindow : Window, IPageHost
         HomePage.Initialize(_devices, this, _deviceVms);
         GenericBtPage.Initialize(_settings, this);
         AddDevicePage.Initialize(_devices, this);
+        LogitechPage.Initialize(_settings, this);
+        ProfilesPage.Initialize(_settings, this);
         StagesList.ItemsSource = _stages;
         _stages.CollectionChanged += (_, _) => OnStagesEdited();
 
@@ -133,7 +135,6 @@ public partial class MainWindow : Window, IPageHost
         {
             PollingCombo, ChemistryCombo, SleepCombo, LowBatteryCombo,
             CmfEqCombo, BudsEqCombo, ScEqCombo, ScAutoOffCombo, ScVolLimitDbCombo,
-            LogiPollingCombo, LogiLowBatteryCombo,
             ThemeCombo, LanguageCombo, TrayPinCombo, AudioLowBatteryCombo,
         })
         {
@@ -400,6 +401,7 @@ public partial class MainWindow : Window, IPageHost
         });
 
     void IPageHost.OpenCustomizeDeviceMenu(Button anchor) => OpenCustomizeDeviceMenuCore(anchor);
+    void IPageHost.RefreshAllViews() => UpdateAllViews();
     Task IPageHost.ConnectActiveDeviceAsync(Button button) => ConnectActiveDeviceCoreAsync(button);
     Task IPageHost.RefreshAllAsync() => RefreshAllCoreAsync();
     Task IPageHost.DownloadAndApplyUpdateAsync() => RunUpdateActionAsync();
@@ -479,7 +481,7 @@ public partial class MainWindow : Window, IPageHost
                 UpdateViperView(dev);
                 break;
             case DeviceKind.LogitechMouse:
-                UpdateLogitechView(dev);
+                LogitechPage.UpdateView(dev);
                 break;
             case DeviceKind.NothingAudio:
                 UpdateCmfView(dev);

@@ -23,6 +23,7 @@ internal interface IPageHost
     void NavigateToSettings();
     void ShowBannerMessage(string text, PageMessageKind kind);
     void OpenCustomizeDeviceMenu(Button anchor);
+    void RefreshAllViews();
     Task ConnectActiveDeviceAsync(Button button);
     Task RefreshAllAsync();
     Task DownloadAndApplyUpdateAsync();

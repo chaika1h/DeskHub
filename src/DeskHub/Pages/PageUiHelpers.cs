@@ -13,6 +13,7 @@ internal sealed record Choice<T>(T Value, string Label);
 /// </summary>
 internal static class PageUiHelpers
 {
+    public static readonly int[] LowBatteryLevels = [5, 10, 15, 20, 25, 30, 35, 40, 45, 50];
     public static readonly Duration PageDuration = TimeSpan.FromMilliseconds(200);
     public static readonly Duration RevealDuration = TimeSpan.FromMilliseconds(170);
     public static readonly Duration BarDuration = TimeSpan.FromMilliseconds(240);
@@ -125,5 +126,25 @@ internal static class PageUiHelpers
         }
 
         return seenVisibleRow;
+    }
+
+    public static void IgnoreMouseWheelWhenClosed(params ComboBox[] combos)
+    {
+        foreach (var combo in combos)
+        {
+            combo.PreviewMouseWheel += ClosedComboBox_PreviewMouseWheel;
+        }
+    }
+
+    private static void ClosedComboBox_PreviewMouseWheel(object sender, System.Windows.Input.MouseWheelEventArgs e)
+    {
+        if (sender is not ComboBox { IsDropDownOpen: false } combo) return;
+        e.Handled = true;
+        var forwarded = new System.Windows.Input.MouseWheelEventArgs(e.MouseDevice, e.Timestamp, e.Delta)
+        {
+            RoutedEvent = UIElement.MouseWheelEvent,
+            Source = sender,
+        };
+        (combo.Parent as UIElement)?.RaiseEvent(forwarded);
     }
 }

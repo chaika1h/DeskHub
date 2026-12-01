@@ -1,0 +1,140 @@
+<UserControl x:Class="DeskHub.Pages.ProfilesPageView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <UserControl.RenderTransform>
+        <TranslateTransform Y="0" />
+    </UserControl.RenderTransform>
+
+    <StackPanel>
+        <Grid Margin="0,0,0,12">
+            <StackPanel>
+                <TextBlock Text="{DynamicResource S.ProfilesTitle}" FontSize="22" FontWeight="SemiBold" />
+                <TextBlock Text="{DynamicResource S.ProfilesSubtitle}" Style="{StaticResource RowDescription}" Margin="0,3,0,0" />
+            </StackPanel>
+            <Button HorizontalAlignment="Right" VerticalAlignment="Center" Padding="14,6"
+                    Click="NewProfile_Click">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="&#xE710;" FontFamily="{StaticResource IconFont}" FontSize="12" Margin="0,0,7,0" VerticalAlignment="Center" />
+                    <TextBlock Text="{DynamicResource S.NewProfile}" VerticalAlignment="Center" />
+                </StackPanel>
+            </Button>
+        </Grid>
+
+        <!-- Master Enable + Live Active Status Card -->
+        <Border Style="{StaticResource Card}">
+            <Grid Style="{StaticResource RowGrid}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Text="&#xE7FC;" Style="{StaticResource RowIcon}" />
+                <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,12,0">
+                    <TextBlock Text="{DynamicResource S.ProfilesEnabled}" Style="{StaticResource RowTitle}" />
+                    <TextBlock x:Name="ProfilesStatusSubtext" Text="{DynamicResource S.ProfilesEnabledHint}" Style="{StaticResource RowDescription}" />
+                </StackPanel>
+                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button x:Name="ProfilesRevertActiveBtn" Content="{DynamicResource S.RevertProfile}"
+                            Click="ProfilesRevertActive_Click" Padding="10,4" Margin="0,0,10,0" Visibility="Collapsed" />
+                    <CheckBox x:Name="ProfilesEnabledCheck" Style="{StaticResource FluentToggle}" Click="ProfilesEnabledCheck_Click" />
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- Inline Profile Editor Card (shown when creating or editing a profile) -->
+        <Border x:Name="ProfileEditorCard" Style="{StaticResource Card}" Visibility="Collapsed">
+            <StackPanel>
+                <Grid Margin="0,0,0,10">
+                    <TextBlock x:Name="ProfileEditorHeading" Text="{DynamicResource S.NewProfile}" FontSize="15" FontWeight="SemiBold" />
+                    <Button HorizontalAlignment="Right" Content="{DynamicResource S.Cancel}" Padding="10,3" Click="ProfileEditorCancel_Click" />
+                </Grid>
+
+                <Grid Margin="0,0,0,10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="12" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel Grid.Column="0">
+                        <TextBlock Text="{DynamicResource S.ProfileName}" Style="{StaticResource RowDescription}" Margin="0,0,0,4" />
+                        <TextBox x:Name="ProfNameBox" />
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="2">
+                        <TextBlock Text="{DynamicResource S.TargetProcess}" Style="{StaticResource RowDescription}" Margin="0,0,0,4" />
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBox x:Name="ProfProcessBox" Margin="0,0,6,0" />
+                            <Button Grid.Column="1" Content="{DynamicResource S.BrowseExe}" Padding="10,4" Click="ProfBrowseExe_Click" />
+                        </Grid>
+                    </StackPanel>
+                </Grid>
+
+                <!-- Quick pick running app + Trigger mode -->
+                <Grid Margin="0,0,0,10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="12" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel Grid.Column="0">
+                        <TextBlock Text="{DynamicResource S.PickRunningApp}" Style="{StaticResource RowDescription}" Margin="0,0,0,4" />
+                        <ComboBox x:Name="ProfRunningAppCombo" DisplayMemberPath="Label"
+                                  SelectionChanged="ProfRunningAppCombo_SelectionChanged" />
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="2">
+                        <TextBlock Text="{DynamicResource S.TriggerMode}" Style="{StaticResource RowDescription}" Margin="0,0,0,4" />
+                        <ComboBox x:Name="ProfTriggerCombo" DisplayMemberPath="Label" />
+                    </StackPanel>
+                </Grid>
+
+                <Border Style="{StaticResource CardDivider}" />
+
+                <!-- Profile Actions Grid -->
+                <Grid Margin="0,4,0,10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="12" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel Grid.Column="0">
+                        <TextBlock Text="{DynamicResource S.ProfileMouseDpi}" Style="{StaticResource RowDescription}" Margin="0,0,0,4" />
+                        <TextBox x:Name="ProfDpiBox" Margin="0,0,0,10" ToolTip="Leave empty to keep current DPI" />
+
+                        <TextBlock Text="{DynamicResource S.ProfileMousePolling}" Style="{StaticResource RowDescription}" Margin="0,0,0,4" />
+                        <ComboBox x:Name="ProfPollingCombo" DisplayMemberPath="Label" Margin="0,0,0,10" />
+
+                        <TextBlock Text="{DynamicResource S.ProfileAudioOutput}" Style="{StaticResource RowDescription}" Margin="0,0,0,4" />
+                        <ComboBox x:Name="ProfAudioCombo" DisplayMemberPath="Label" />
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="2">
+                        <TextBlock Text="{DynamicResource S.ProfileGamingMode}" Style="{StaticResource RowDescription}" Margin="0,0,0,4" />
+                        <ComboBox x:Name="ProfGamingCombo" DisplayMemberPath="Label" Margin="0,0,0,10" />
+
+                        <TextBlock Text="{DynamicResource S.ProfileNoiseControl}" Style="{StaticResource RowDescription}" Margin="0,0,0,4" />
+                        <ComboBox x:Name="ProfNoiseCombo" DisplayMemberPath="Label" />
+                    </StackPanel>
+                </Grid>
+
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                    <Button Content="{DynamicResource S.Cancel}" Padding="12,5" Margin="0,0,8,0" Click="ProfileEditorCancel_Click" />
+                    <Button Content="{DynamicResource S.Save}" Padding="16,5" Click="ProfileEditorSave_Click" />
+                </StackPanel>
+            </StackPanel>
+        </Border>
+
+        <!-- Saved Profiles List -->
+        <StackPanel x:Name="ProfilesListPanel" />
+        <Border x:Name="ProfilesEmptyCard" Style="{StaticResource Card}" Visibility="Collapsed">
+            <TextBlock Text="{DynamicResource S.NoProfilesYet}" Style="{StaticResource RowDescription}" TextWrapping="Wrap" />
+        </Border>
+    </StackPanel>
+</UserControl>
