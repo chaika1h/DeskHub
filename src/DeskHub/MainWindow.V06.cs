@@ -23,7 +23,15 @@ public partial class MainWindow
 
     private async void ConnectActiveDevice_Click(object sender, RoutedEventArgs e)
     {
-        if (ActiveDevice is not { } dev || sender is not Button btn) return;
+        if (sender is Button btn)
+        {
+            await ConnectActiveDeviceCoreAsync(btn);
+        }
+    }
+
+    private async Task ConnectActiveDeviceCoreAsync(Button btn)
+    {
+        if (ActiveDevice is not { } dev) return;
         btn.IsEnabled = false;
         btn.Content = Loc.T("Connecting");
         try

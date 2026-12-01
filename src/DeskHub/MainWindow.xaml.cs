@@ -83,6 +83,8 @@ public partial class MainWindow : Window, IPageHost
 
         SidebarDevicesList.ItemsSource = _deviceVms;
         HomePage.Initialize(_devices, this, _deviceVms);
+        GenericBtPage.Initialize(_settings, this);
+        AddDevicePage.Initialize(_devices, this);
         StagesList.ItemsSource = _stages;
         _stages.CollectionChanged += (_, _) => OnStagesEdited();
 
@@ -171,7 +173,6 @@ public partial class MainWindow : Window, IPageHost
     private CmfHeadphoneService? ActiveNothingService => ActiveDevice?.Kind == DeviceKind.NothingAudio ? ActiveDevice.Nothing : null;
     private GalaxyBudsService? ActiveBudsService => ActiveDevice?.Kind == DeviceKind.SamsungBuds ? ActiveDevice.Buds : null;
     private SoundcoreService? ActiveSoundcoreService => ActiveDevice?.Kind == DeviceKind.SoundcoreAudio ? ActiveDevice.Soundcore : null;
-    private GenericBluetoothService? ActiveGenericBtService => ActiveDevice?.Kind == DeviceKind.GenericBluetooth ? ActiveDevice.GenericBt : null;
 
     // ---- WinUI 3 backdrop & sidebar collapse ---------------------------------
 
@@ -229,7 +230,7 @@ public partial class MainWindow : Window, IPageHost
         SwitchPage(PageMode.AddDevice, null);
         if (triggerScan)
         {
-            _ = ScanForAddDeviceAsync();
+            _ = AddDevicePage.ScanAsync();
         }
     }
 
@@ -398,6 +399,8 @@ public partial class MainWindow : Window, IPageHost
             _ => MessageKind.Info,
         });
 
+    void IPageHost.OpenCustomizeDeviceMenu(Button anchor) => OpenCustomizeDeviceMenuCore(anchor);
+    Task IPageHost.ConnectActiveDeviceAsync(Button button) => ConnectActiveDeviceCoreAsync(button);
     Task IPageHost.RefreshAllAsync() => RefreshAllCoreAsync();
     Task IPageHost.DownloadAndApplyUpdateAsync() => RunUpdateActionAsync();
 
@@ -488,7 +491,7 @@ public partial class MainWindow : Window, IPageHost
                 UpdateSoundcoreView(dev);
                 break;
             default:
-                UpdateGenericBtView(dev);
+                GenericBtPage.UpdateView(dev);
                 break;
         }
     }
@@ -499,47 +502,20 @@ public partial class MainWindow : Window, IPageHost
         await RefreshActiveRazerIfSelectedAsync();
     }
 
-    // ---- Add Device scanner page ---------------------------------------------
-
-    private async Task ScanForAddDeviceAsync()
-    {
-        AddRescanButton.IsEnabled = false;
-        AddScanningText.Visibility = Visibility.Visible;
-        try
-        {
-            var found = await _devices.ScanAvailableAsync();
-            var supported = found.Where(d => d.IsFullControl).Select(d => new DiscoveredDeviceVm(d)).ToList();
-            var otherBt = found.Where(d => !d.IsFullControl).Select(d => new DiscoveredDeviceVm(d)).ToList();
-
-            AddSupportedList.ItemsSource = supported;
-            AddSupportedEmpty.Visibility = supported.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-
-            AddOtherBtList.ItemsSource = otherBt;
-            AddOtherBtEmpty.Visibility = otherBt.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        }
-        finally
-        {
-            AddScanningText.Visibility = Visibility.Collapsed;
-            AddRescanButton.IsEnabled = true;
-        }
-    }
-
-    private async void RescanDevices_Click(object sender, RoutedEventArgs e) => await ScanForAddDeviceAsync();
-
-    private void AddDiscoveredDevice_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is not FrameworkElement { DataContext: DiscoveredDeviceVm vm }) return;
-        var added = _devices.AddDevice(vm.Source);
-        ShowMessage(Loc.F("DeviceAdded", added.DisplayName), MessageKind.Success);
-        NavigateToDevice(added.Id);
-    }
-
     // ---- Device customization menu (Rename, Art, Reorder, Remove) ------------
 
     private void CustomizeDevice_Click(object sender, RoutedEventArgs e)
     {
+        if (sender is Button anchor)
+        {
+            OpenCustomizeDeviceMenuCore(anchor);
+        }
+    }
+
+    private void OpenCustomizeDeviceMenuCore(Button anchor)
+    {
         var dev = ActiveDevice;
-        if (dev is null || sender is not Button anchor) return;
+        if (dev is null) return;
 
         var idx = _devices.IndexOf(dev.Id);
         var count = _devices.Devices.Count;
@@ -816,7 +792,7 @@ public partial class MainWindow : Window, IPageHost
         UpdateUpdateView();
         if (_currentMode == PageMode.AddDevice)
         {
-            _ = ScanForAddDeviceAsync();
+            _ = AddDevicePage.ScanAsync();
         }
         MessageBar.Visibility = Visibility.Collapsed;
     }
@@ -2188,42 +2164,6 @@ public partial class MainWindow : Window, IPageHost
 
         if (!await svc.SetCustomEqAsync(new short[8]))
             ShowMessage(Loc.T("CommandFailed"), MessageKind.Error);
-    }
-
-    // ======================== GENERIC BLUETOOTH ===============================
-
-    private void UpdateGenericBtView(DeskDevice dev)
-    {
-        var svc = dev.GenericBt;
-        if (svc is null) return;
-
-        var connected = svc.Connected;
-        GenericBtHeaderName.Text = dev.DisplayName;
-        GenericBtStatusText.Text = svc.StatusText;
-        ApplyHeaderArt(GenericBtHeaderImage, dev, connected, GenericBtHeaderFallback);
-        GenericBtDisconnectButton.Visibility = connected ? Visibility.Visible : Visibility.Collapsed;
-        GenericBtConnectButton.Visibility = !connected && dev.Config.BluetoothAddress != 0 ? Visibility.Visible : Visibility.Collapsed;
-        GenericBtOfflineHint.Visibility = connected ? Visibility.Collapsed : Visibility.Visible;
-        GenericBtAddressText.Text = dev.BluetoothAddressFormatted;
-
-        var bat = connected ? svc.BatteryPercent : null;
-        GenericBtBatteryText.Text = bat is { } p ? Loc.Percent(p) : "—";
-        GenericBtBatteryText.Opacity = bat is not null ? 1.0 : 0.5;
-        AnimateBar(GenericBtBatteryBar, bat ?? 0);
-        SetBarBrush(GenericBtBatteryBar, bat, _settings.AudioLowBatteryPercent, connected);
-        GenericBtBatteryHint.Visibility = connected && bat is null ? Visibility.Visible : Visibility.Collapsed;
-    }
-
-    private async void RefreshGenericBt_Click(object sender, RoutedEventArgs e)
-    {
-        if (ActiveGenericBtService is { } svc) await svc.RefreshAsync();
-    }
-
-    private async void GenericBtDisconnect_Click(object sender, RoutedEventArgs e)
-    {
-        if (ActiveGenericBtService is not { } svc) return;
-        var ok = await svc.DisconnectAsync();
-        ShowMessage(Loc.T(ok ? "DisconnectedToast" : "DisconnectFailed"), ok ? MessageKind.Info : MessageKind.Warning);
     }
 
     // ======================== APP SETTINGS & UPDATES ==========================

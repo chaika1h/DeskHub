@@ -1,3 +1,5 @@
+using System.Windows.Controls;
+
 namespace DeskHub.Pages;
 
 internal enum PageMessageKind
@@ -20,6 +22,8 @@ internal interface IPageHost
     void NavigateToProfiles();
     void NavigateToSettings();
     void ShowBannerMessage(string text, PageMessageKind kind);
+    void OpenCustomizeDeviceMenu(Button anchor);
+    Task ConnectActiveDeviceAsync(Button button);
     Task RefreshAllAsync();
     Task DownloadAndApplyUpdateAsync();
 }
