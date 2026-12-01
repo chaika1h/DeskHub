@@ -31,7 +31,28 @@ internal sealed class DeviceManager : IDisposable
     private readonly List<DeskDevice> _devices = [];
     private bool _disposed;
 
-    public DeviceManager(AppSettings settings) => _settings = settings;
+    public DeviceManager(AppSettings settings)
+    {
+        _settings = settings;
+        RazerArtService.ArtReady += OnRazerArtReady;
+    }
+
+    private void OnRazerArtReady(ushort canonicalPid)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+        foreach (var device in _devices)
+        {
+            if (device.Kind == DeviceKind.RazerMouse &&
+                device.RazerSpec is not null &&
+                RazerArtUrls.CanonicalPid(device.RazerSpec.ProductId) == canonicalPid)
+            {
+                DeviceUpdated?.Invoke(this, device);
+            }
+        }
+    }
 
     public IReadOnlyList<DeskDevice> Devices => _devices;
 
@@ -421,6 +442,7 @@ internal sealed class DeviceManager : IDisposable
     {
         if (_disposed) return;
         _disposed = true;
+        RazerArtService.ArtReady -= OnRazerArtReady;
         foreach (var d in _devices)
         {
             d.Dispose();

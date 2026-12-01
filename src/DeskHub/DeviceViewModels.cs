@@ -76,7 +76,16 @@ internal sealed class DiscoveredDeviceVm
     public DiscoveredDeviceVm(DiscoveredDevice source)
     {
         Source = source;
-        Artwork = DeviceArt.TryGet(source.BuiltInArtKey, null, active: true);
+        string? cachedRazer = null;
+        if (source.Kind == DeviceKind.RazerMouse && source.UsbPid != 0)
+        {
+            cachedRazer = RazerArtService.GetCachedFileName(source.UsbPid);
+            if (cachedRazer is null)
+            {
+                _ = RazerArtService.EnsureCachedAsync(source.UsbPid);
+            }
+        }
+        Artwork = DeviceArt.TryGet(source.BuiltInArtKey, cachedRazer, active: true);
     }
 
     public DiscoveredDevice Source { get; }

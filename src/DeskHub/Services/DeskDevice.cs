@@ -282,7 +282,15 @@ internal sealed class DeskDevice : IDisposable
         ? BluetoothRfcomm.FormatAddress(Config.BluetoothAddress)
         : "—";
 
-    public ImageSource? GetArtwork(bool active) => DeviceArt.TryGet(BuiltInArtKey, CustomArtFile, active);
+    public ImageSource? GetArtwork(bool active)
+    {
+        var customOrCached = !string.IsNullOrWhiteSpace(CustomArtFile)
+            ? CustomArtFile
+            : Kind == DeviceKind.RazerMouse && RazerSpec is not null
+                ? RazerArtService.GetCachedFileName(RazerSpec.ProductId)
+                : null;
+        return DeviceArt.TryGet(BuiltInArtKey, customOrCached, active);
+    }
 
     public event EventHandler? Changed;
     public event EventHandler<DpiChange>? DpiChanged;
@@ -293,6 +301,10 @@ internal sealed class DeskDevice : IDisposable
 
     public void Start()
     {
+        if (Kind == DeviceKind.RazerMouse && RazerSpec is not null)
+        {
+            _ = RazerArtService.EnsureCachedAsync(RazerSpec.ProductId);
+        }
         Mouse?.Start();
         _hidEvents?.Restart();
         Nothing?.Start();

@@ -142,6 +142,17 @@ internal static class DeviceArt
         }
     }
 
+    public static void InvalidateFileCache(string? fileName)
+    {
+        if (string.IsNullOrWhiteSpace(fileName))
+        {
+            return;
+        }
+        var cacheKey = "file:" + fileName;
+        ColorCache.Remove(cacheKey);
+        MutedCache.Remove(cacheKey);
+    }
+
     private static BitmapSource? TryLoadCustom(string fileName, bool active)
     {
         var cacheKey = "file:" + fileName;

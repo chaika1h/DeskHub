@@ -60,4 +60,48 @@ public class DeviceCatalogTests
         Assert.Equal("deathadder-v3-pro", da!.ModelId);
         Assert.False(da.SupportsChemistry);
     }
+
+    [Fact]
+    public void Maps_razer_wireless_pids_to_canonical_product_pages()
+    {
+        Assert.Equal((ushort)0x00B8, RazerArtUrls.CanonicalPid(0x00B8)); // Viper V3 HyperSpeed
+        Assert.Equal((ushort)0x00C0, RazerArtUrls.CanonicalPid(0x00C1)); // Viper V3 Pro dongle -> wired
+        Assert.Equal((ushort)0x00B6, RazerArtUrls.CanonicalPid(0x00B7)); // DeathAdder V3 Pro dongle -> wired
+        Assert.Equal((ushort)0x00B9, RazerArtUrls.CanonicalPid(0x0089)); // Basilisk V3 X HyperSpeed
+        Assert.Equal((ushort)229, RazerArtUrls.UiPageId(0x00E6));        // Viper V4 Pro page override
+    }
+
+    [Fact]
+    public void Parses_razer_manifest_prd3x_urls_preferring_png_over_webp_and_skipping_avif()
+    {
+        const string manifest = """
+            {
+              "files": {
+                "main.js": "./static/js/main.abc.js",
+                "static/media/prd-3x.avif": "./static/media/prd-3x.111.avif",
+                "static/media/prd-3x-white.webp": "./static/media/prd-3x-white.222.webp",
+                "static/media/prd-3x-black.png": "./static/media/prd-3x-black.333.png",
+                "static/media/icon.png": "./static/media/icon.444.png"
+              }
+            }
+            """;
+
+        var urls = RazerArtUrls.ParseManifestPrd3xUrls(manifest, 0x00B8);
+        Assert.Equal(2, urls.Count);
+        Assert.Equal("https://apps.razer.com/synapse/products/184/ui/static/media/prd-3x-black.333.png", urls[0]);
+        Assert.Equal("https://apps.razer.com/synapse/products/184/ui/static/media/prd-3x-white.222.webp", urls[1]);
+    }
+
+    [Fact]
+    public void Builds_razer_dashboard_and_cover_fallback_urls_for_canonical_and_raw_pids()
+    {
+        var urls = RazerArtUrls.BuildFallbackImageUrls(0x00C1); // Viper V3 Pro dongle (193) -> canonical 192
+        Assert.Equal(6, urls.Count);
+        Assert.Equal("https://apps.razer.com/synapse/products/192/ui/192_0/PluginImages/192_0_0_dashboard1x.png", urls[0]);
+        Assert.Equal("https://apps.razer.com/synapse/products/192/ui/192_0/PluginImages/192_0_1_dashboard1x.png", urls[1]);
+        Assert.Equal("https://app-assets.razer.com/files/synapse/devices/192/cover.png", urls[2]);
+        Assert.Equal("https://apps.razer.com/synapse/products/193/ui/193_0/PluginImages/193_0_0_dashboard1x.png", urls[3]);
+
+        Assert.Empty(RazerArtUrls.BuildFallbackImageUrls(0));
+    }
 }
