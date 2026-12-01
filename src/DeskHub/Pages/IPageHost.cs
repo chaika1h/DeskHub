@@ -16,12 +16,14 @@ internal enum PageMessageKind
 /// </summary>
 internal interface IPageHost
 {
+    string? ActiveDeviceId { get; }
     void NavigateToHome();
     void NavigateToDevice(string deviceId);
     void NavigateToAddDevice();
     void NavigateToProfiles();
     void NavigateToSettings();
-    void ShowBannerMessage(string text, PageMessageKind kind);
+    void ShowBannerMessage(string text, PageMessageKind kind, bool autoHide = true);
+    void ClearWarningBanner();
     void OpenCustomizeDeviceMenu(Button anchor);
     void RefreshAllViews();
     void RefreshDeviceTiles();
