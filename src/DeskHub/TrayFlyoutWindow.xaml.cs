@@ -114,19 +114,46 @@ public partial class TrayFlyoutWindow : Window
         var dark = ThemeManager.Current == ThemeMode.Dark ? 1 : 0;
         NativeMethods.DwmSetWindowAttribute(hwnd, NativeMethods.DWMWA_USE_IMMERSIVE_DARK_MODE, ref dark, sizeof(int));
 
-        // Real Windows 11 Acrylic (TransientWindow) — matches native Win11 Quick Settings / context flyouts.
-        var acrylic = NativeMethods.DWMSBT_TRANSIENTWINDOW;
-        if (NativeMethods.DwmSetWindowAttribute(hwnd, NativeMethods.DWMWA_SYSTEMBACKDROP_TYPE, ref acrylic, sizeof(int)) != 0)
+        // Match OsdWindow + MainWindow: Win11 Mica frame + dark/light #202020/#F3F3F3 Acrylic blur
+        // (raw DWMSBT_TRANSIENTWINDOW washes out to pale gray in Dark mode over bright desktops).
+        var mica = NativeMethods.DWMSBT_MAINWINDOW;
+        if (NativeMethods.DwmSetWindowAttribute(hwnd, NativeMethods.DWMWA_SYSTEMBACKDROP_TYPE, ref mica, sizeof(int)) != 0)
         {
-            var mica = NativeMethods.DWMSBT_MAINWINDOW;
-            if (NativeMethods.DwmSetWindowAttribute(hwnd, NativeMethods.DWMWA_SYSTEMBACKDROP_TYPE, ref mica, sizeof(int)) != 0)
-            {
-                FallbackBg.Visibility = Visibility.Visible;
-                return;
-            }
+            FallbackBg.Visibility = Visibility.Visible;
+            return;
         }
 
+        EnableAcrylicBlur(hwnd, dark == 1);
         FallbackBg.Visibility = Visibility.Collapsed;
+    }
+
+    private static void EnableAcrylicBlur(IntPtr hwnd, bool dark)
+    {
+        const uint opacity = 210;
+        uint tint = dark ? 0x202020u : 0xF3F3F3u;
+        var accent = new NativeMethods.AccentPolicy
+        {
+            AccentState = NativeMethods.ACCENT_ENABLE_ACRYLICBLURBEHIND,
+            GradientColor = (opacity << 24) | tint,
+        };
+
+        var size = Marshal.SizeOf(accent);
+        var pointer = Marshal.AllocHGlobal(size);
+        try
+        {
+            Marshal.StructureToPtr(accent, pointer, false);
+            var data = new NativeMethods.WindowCompositionAttributeData
+            {
+                Attribute = NativeMethods.WCA_ACCENT_POLICY,
+                Data = pointer,
+                SizeOfData = size,
+            };
+            NativeMethods.SetWindowCompositionAttribute(hwnd, ref data);
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(pointer);
+        }
     }
 
     private void SetUpWindow()

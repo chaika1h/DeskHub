@@ -10,7 +10,7 @@
         TextOptions.TextFormattingMode="Ideal" TextOptions.TextRenderingMode="ClearType"
         PreviewKeyDown="Window_PreviewKeyDown">
     <WindowChrome.WindowChrome>
-        <WindowChrome CaptionHeight="0" CornerRadius="10" GlassFrameThickness="-1"
+        <WindowChrome CaptionHeight="0" CornerRadius="8" GlassFrameThickness="-1"
                       ResizeBorderThickness="0" UseAeroCaptionButtons="False" />
     </WindowChrome.WindowChrome>
 
@@ -75,7 +75,7 @@
 
     <Grid>
         <!-- Solid fallback where DWM Acrylic/Mica is unavailable -->
-        <Border x:Name="FallbackBg" Visibility="Collapsed" CornerRadius="10" BorderThickness="1"
+        <Border x:Name="FallbackBg" Visibility="Collapsed" CornerRadius="8" BorderThickness="1"
                 Background="{DynamicResource SolidBackgroundFillColorBaseBrush}"
                 BorderBrush="{DynamicResource SurfaceStrokeColorDefaultBrush}" />
 
