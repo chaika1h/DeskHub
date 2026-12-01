@@ -3,6 +3,7 @@ using System.Windows.Interop;
 using DeskHub.Core.Devices;
 using DeskHub.Core.Nothing;
 using DeskHub.Core.Samsung;
+using DeskHub.Core.Soundcore;
 using DeskHub.Native;
 using DeskHub.Services;
 
@@ -19,7 +20,11 @@ internal sealed record TrayDeviceEntry(
     bool NothingLowLatency = false,
     BudsNoiseMode? BudsNoise = null,
     bool BudsGamingMode = false,
-    bool BudsTouchLocked = false);
+    bool BudsTouchLocked = false,
+    bool SoundcoreSupportsNoise = false,
+    SoundcoreAmbientMode? SoundcoreAmbient = null,
+    bool SoundcoreSupportsGaming = false,
+    bool SoundcoreGamingMode = false);
 
 /// <summary>Live snapshot passed to <see cref="TrayIcon"/> to render its tooltip and right-click menu.</summary>
 internal sealed record TrayMenuState(
@@ -76,6 +81,10 @@ internal sealed class TrayIcon : IDisposable
     private const int OffBudsNoiseAmbient = 12;
     private const int OffBudsGaming = 13;
     private const int OffBudsTouchLock = 14;
+    private const int OffSoundcoreAnc = 15;
+    private const int OffSoundcoreTransparency = 16;
+    private const int OffSoundcoreNormal = 17;
+    private const int OffSoundcoreGaming = 18;
 
     private readonly HwndSource _window;
     private readonly int _taskbarCreated;
@@ -117,6 +126,8 @@ internal sealed class TrayIcon : IDisposable
     public event EventHandler<(string DeviceId, BudsNoiseMode Mode)>? BudsNoiseSelected;
     public event EventHandler<(string DeviceId, bool Enabled)>? BudsGamingToggled;
     public event EventHandler<(string DeviceId, bool Locked)>? BudsTouchLockToggled;
+    public event EventHandler<(string DeviceId, SoundcoreAmbientMode Mode)>? SoundcoreAmbientSelected;
+    public event EventHandler<(string DeviceId, bool Enabled)>? SoundcoreGamingToggled;
     public event EventHandler<string>? DeviceDisconnectRequested;
 
     public void SetAncHotkeyEnabled(bool enabled)
@@ -311,6 +322,22 @@ internal sealed class TrayIcon : IDisposable
                         NativeMethods.AppendMenu(sub, NativeMethods.MF_SEPARATOR, 0, null);
                         NativeMethods.AppendMenu(sub, NativeMethods.MF_STRING, (nuint)(baseId + OffDisconnect), Loc.T("Disconnect"));
                     }
+                    else if (dev.Kind == DeviceKind.SoundcoreAudio)
+                    {
+                        if (dev.SoundcoreSupportsNoise)
+                        {
+                            AddRadio(sub, (nuint)(baseId + OffSoundcoreAnc), Loc.T("AncOn"), dev.SoundcoreAmbient == SoundcoreAmbientMode.NoiseCanceling);
+                            AddRadio(sub, (nuint)(baseId + OffSoundcoreTransparency), Loc.T("AncTransparency"), dev.SoundcoreAmbient == SoundcoreAmbientMode.Transparency);
+                            AddRadio(sub, (nuint)(baseId + OffSoundcoreNormal), Loc.T("AncOff"), dev.SoundcoreAmbient == SoundcoreAmbientMode.Normal);
+                            NativeMethods.AppendMenu(sub, NativeMethods.MF_SEPARATOR, 0, null);
+                        }
+                        if (dev.SoundcoreSupportsGaming)
+                        {
+                            AddCheck(sub, (nuint)(baseId + OffSoundcoreGaming), Loc.T("GamingMode"), dev.SoundcoreGamingMode);
+                            NativeMethods.AppendMenu(sub, NativeMethods.MF_SEPARATOR, 0, null);
+                        }
+                        NativeMethods.AppendMenu(sub, NativeMethods.MF_STRING, (nuint)(baseId + OffDisconnect), Loc.T("Disconnect"));
+                    }
                     else
                     {
                         NativeMethods.AppendMenu(sub, NativeMethods.MF_STRING, (nuint)(baseId + OffDisconnect), Loc.T("Disconnect"));
@@ -388,6 +415,10 @@ internal sealed class TrayIcon : IDisposable
             case OffBudsNoiseAmbient: BudsNoiseSelected?.Invoke(this, (dev.DeviceId, BudsNoiseMode.Ambient)); break;
             case OffBudsGaming: BudsGamingToggled?.Invoke(this, (dev.DeviceId, !dev.BudsGamingMode)); break;
             case OffBudsTouchLock: BudsTouchLockToggled?.Invoke(this, (dev.DeviceId, !dev.BudsTouchLocked)); break;
+            case OffSoundcoreAnc: SoundcoreAmbientSelected?.Invoke(this, (dev.DeviceId, SoundcoreAmbientMode.NoiseCanceling)); break;
+            case OffSoundcoreTransparency: SoundcoreAmbientSelected?.Invoke(this, (dev.DeviceId, SoundcoreAmbientMode.Transparency)); break;
+            case OffSoundcoreNormal: SoundcoreAmbientSelected?.Invoke(this, (dev.DeviceId, SoundcoreAmbientMode.Normal)); break;
+            case OffSoundcoreGaming: SoundcoreGamingToggled?.Invoke(this, (dev.DeviceId, !dev.SoundcoreGamingMode)); break;
         }
     }
 

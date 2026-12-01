@@ -3,6 +3,7 @@ using System.Windows;
 using DeskHub.Core.Nothing;
 using DeskHub.Core.Razer;
 using DeskHub.Core.Samsung;
+using DeskHub.Core.Soundcore;
 
 namespace DeskHub.Services;
 
@@ -261,8 +262,8 @@ internal static class Loc
         ["AddButton"] = ("Add", "Ekle"),
         ["AddedBadge"] = ("Added", "Eklendi"),
         ["NoDevicesTitle"] = ("No devices added yet", "Henüz cihaz eklenmedi"),
-        ["NoDevicesSubtitle"] = ("Click Add device to connect your Razer mouse, Nothing / CMF audio, Galaxy Buds, or any Bluetooth peripheral.",
-                                 "Razer farenizi, Nothing / CMF kulaklığınızı, Galaxy Buds'ınızı veya herhangi bir Bluetooth cihazınızı eklemek için Cihaz ekle'ye tıklayın."),
+        ["NoDevicesSubtitle"] = ("Click Add device to connect your Razer mouse, Nothing / CMF audio, Galaxy Buds, Soundcore audio, or any Bluetooth peripheral.",
+                                 "Razer farenizi, Nothing / CMF kulaklığınızı, Galaxy Buds'ınızı, Soundcore ses cihazınızı veya herhangi bir Bluetooth cihazınızı eklemek için Cihaz ekle'ye tıklayın."),
         ["NoSupportedFound"] = ("No additional supported USB or Bluetooth devices detected.",
                                 "Başka desteklenen USB veya Bluetooth cihazı bulunamadı."),
         ["NoOtherBtFound"] = ("No other paired Bluetooth devices found in Windows.",
@@ -293,8 +294,29 @@ internal static class Loc
         ["DriverRazer"] = ("Razer Wireless HID", "Razer Kablosuz HID"),
         ["DriverNothing"] = ("Nothing / CMF NT Link", "Nothing / CMF NT Link"),
         ["DriverSamsung"] = ("Samsung Galaxy Buds SPP", "Samsung Galaxy Buds SPP"),
+        ["DriverSoundcore"] = ("Anker Soundcore RFCOMM", "Anker Soundcore RFCOMM"),
         ["DriverGenericBt"] = ("Generic Windows Bluetooth", "Genel Windows Bluetooth"),
         ["NoDevicesTray"] = ("No devices added", "Ekli cihaz yok"),
+
+        // Soundcore headphones & earbuds
+        ["SoundcoreModel"] = ("Soundcore model", "Soundcore modeli"),
+        ["SoundcoreModelUpdated"] = ("Model switched to {0}.", "Model {0} olarak değiştirildi."),
+        ["SoundcoreGeneric"] = ("Generic Soundcore", "Genel Soundcore"),
+        ["SoundcoreHint"] = ("Connect your Soundcore headset in Windows Bluetooth to sync battery, ANC, and EQ.",
+                             "Pil, ANC ve EQ'yu eşitlemek için Soundcore kulaklığınızı Windows Bluetooth ile bağlayın."),
+        ["SoundcoreAncMode"] = ("Noise cancelling mode", "Gürültü engelleme modu"),
+        ["SoundcoreTransport"] = ("Transport", "Ulaşım"),
+        ["SoundcoreOutdoor"] = ("Outdoor", "Dış mekan"),
+        ["SoundcoreIndoor"] = ("Indoor", "İç mekan"),
+        ["SoundcoreManual"] = ("Manual", "Manuel"),
+        ["SoundcoreLevel"] = ("Level {0}", "Düzey {0}"),
+        ["WindNoiseReduction"] = ("Wind noise reduction", "Rüzgar gürültüsü azaltma"),
+        ["WindNoiseHint"] = ("Reduces wind buffeting in ANC and transparency modes", "ANC ve şeffaflık modlarında rüzgar sesini azaltır"),
+        ["DualConnection"] = ("Dual connection", "Çift bağlantı"),
+        ["DualConnectionHint"] = ("Stay connected to two Bluetooth devices at once", "Aynı anda iki Bluetooth cihaza bağlı kalın"),
+        ["CustomEq8Band"] = ("8-band custom EQ", "8 bantlı özel EQ"),
+        ["ResetFlat"] = ("Reset flat", "Düzleştir"),
+        ["Firmware"] = ("Firmware", "Yazılım"),
     };
 
     private static readonly ResourceDictionary Resources = new();
@@ -390,6 +412,13 @@ internal static class Loc
         BudsPlacement.InOpenCase or BudsPlacement.InClosedCase => T("InCase"),
         BudsPlacement.Charging => T("Charging"),
         _ => T("Disconnected"),
+    };
+
+    public static string SoundcoreAmbientName(SoundcoreAmbientMode mode) => mode switch
+    {
+        SoundcoreAmbientMode.NoiseCanceling => T("AncOn"),
+        SoundcoreAmbientMode.Transparency => T("AncTransparency"),
+        _ => T("AncOff"),
     };
 
     /// <summary>A plain-language explanation for a mouse error, in the current language.</summary>

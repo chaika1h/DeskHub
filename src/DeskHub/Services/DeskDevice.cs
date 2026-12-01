@@ -3,6 +3,7 @@ using System.Windows.Threading;
 using DeskHub.Core.Devices;
 using DeskHub.Core.Nothing;
 using DeskHub.Core.Samsung;
+using DeskHub.Core.Soundcore;
 using DeskHub.Native;
 
 namespace DeskHub.Services;
@@ -81,6 +82,41 @@ internal sealed class DeskDevice : IDisposable
                 break;
             }
 
+            case DeviceKind.SoundcoreAudio:
+            {
+                SoundcoreSpec = DeviceCatalog.FindSoundcoreModel(config.ModelId);
+                Soundcore = new SoundcoreService(settings, config.BluetoothAddress, SoundcoreSpec, DisplayName);
+                Soundcore.Changed += (_, _) => Changed?.Invoke(this, EventArgs.Empty);
+                Soundcore.ModelAutoDetected += (_, model) =>
+                {
+                    SoundcoreSpec = model;
+                    SoundcoreModelDetected?.Invoke(this, model);
+                };
+                Soundcore.AmbientChangedByDevice += (_, mode) => SoundcoreAmbientChanged?.Invoke(this, mode);
+                Soundcore.DeviceConnected += (_, state) =>
+                {
+                    string text;
+                    if (state.Model.IsEarbuds)
+                    {
+                        var parts = new List<string>();
+                        if (state.BatteryLeft is { } l) parts.Add($"L {Loc.Percent(l)}");
+                        if (state.BatteryRight is { } r) parts.Add($"R {Loc.Percent(r)}");
+                        text = parts.Count > 0 ? $"{DisplayName} · {string.Join(" · ", parts)}" : DisplayName;
+                    }
+                    else
+                    {
+                        text = state.BatterySingle is { } p ? $"{DisplayName} · {Loc.Percent(p)}" : DisplayName;
+                    }
+                    ConnectedToastRequested?.Invoke(this, (state.Model.IsEarbuds ? "\uE95B" : "\uE7F6", text));
+                };
+                Soundcore.LowBattery += (_, info) => LowBatteryNotification?.Invoke(this, (
+                    SoundcoreSpec.IsEarbuds ? Loc.T("BudsLowBatteryTitle") : Loc.T("HeadphoneLowBatteryTitle"),
+                    info.Side is { } side
+                        ? Loc.F("BudsLowBatteryText", $"{DisplayName} ({side})", info.Percent)
+                        : Loc.F("DeviceLowBatteryText", DisplayName, info.Percent)));
+                break;
+            }
+
             default:
             {
                 GenericBt = new GenericBluetoothService(settings, config.BluetoothAddress, DisplayName);
@@ -108,10 +144,12 @@ internal sealed class DeskDevice : IDisposable
     public RazerMouseSpec? RazerSpec { get; }
     public NothingAudioSpec? NothingSpec { get; }
     public SamsungBudsSpec? SamsungSpec { get; }
+    public SoundcoreModelProfile? SoundcoreSpec { get; private set; }
 
     public MouseService? Mouse { get; }
     public CmfHeadphoneService? Nothing { get; }
     public GalaxyBudsService? Buds { get; }
+    public SoundcoreService? Soundcore { get; }
     public GenericBluetoothService? GenericBt { get; }
 
     public string DefaultModelName => Kind switch
@@ -119,6 +157,7 @@ internal sealed class DeskDevice : IDisposable
         DeviceKind.RazerMouse => RazerSpec?.DefaultName ?? "Razer Mouse",
         DeviceKind.NothingAudio => NothingSpec?.DefaultName ?? "Nothing Audio",
         DeviceKind.SamsungBuds => SamsungSpec?.DefaultName ?? "Galaxy Buds",
+        DeviceKind.SoundcoreAudio => SoundcoreSpec?.DefaultName ?? "Soundcore Audio",
         _ => "Bluetooth Device",
     };
 
@@ -127,6 +166,7 @@ internal sealed class DeskDevice : IDisposable
         DeviceKind.RazerMouse => RazerSpec?.BuiltInArtKey,
         DeviceKind.NothingAudio => NothingSpec?.BuiltInArtKey,
         DeviceKind.SamsungBuds => SamsungSpec?.BuiltInArtKey,
+        DeviceKind.SoundcoreAudio => SoundcoreSpec?.ArtKey,
         _ => null,
     };
 
@@ -135,6 +175,7 @@ internal sealed class DeskDevice : IDisposable
         DeviceKind.RazerMouse => Mouse!.Connected,
         DeviceKind.NothingAudio => Nothing!.Connected,
         DeviceKind.SamsungBuds => Buds!.Connected,
+        DeviceKind.SoundcoreAudio => Soundcore!.Connected,
         _ => GenericBt!.Connected,
     };
 
@@ -143,6 +184,7 @@ internal sealed class DeskDevice : IDisposable
         DeviceKind.RazerMouse => Mouse!.Connected ? Loc.T("Connected") : Mouse.Status,
         DeviceKind.NothingAudio => Nothing!.StatusText,
         DeviceKind.SamsungBuds => Buds!.StatusText,
+        DeviceKind.SoundcoreAudio => Soundcore!.StatusText,
         _ => GenericBt!.StatusText,
     };
 
@@ -151,6 +193,7 @@ internal sealed class DeskDevice : IDisposable
         DeviceKind.RazerMouse => Mouse!.Connected && Mouse.Snapshot?.CurrentDpi is { } dpi ? $"{StageRow.Format(dpi)} DPI" : " ",
         DeviceKind.NothingAudio => Nothing!.Connected && Nothing.State.AncMode is { } anc ? Loc.NothingAncName(anc) : " ",
         DeviceKind.SamsungBuds => Buds!.Connected && Buds.State.NoiseMode is { } nm ? Loc.BudsNoiseName(nm) : " ",
+        DeviceKind.SoundcoreAudio => Soundcore!.Connected && Soundcore.State.AmbientMode is { } sm ? Loc.SoundcoreAmbientName(sm) : " ",
         _ => Connected ? Loc.T("GenericBluetooth") : " ",
     };
 
@@ -159,6 +202,7 @@ internal sealed class DeskDevice : IDisposable
         DeviceKind.RazerMouse => Mouse!.Connected ? Mouse.Battery : (Mouse.ReceiverPresent ? Mouse.Battery : null),
         DeviceKind.NothingAudio => Nothing!.Connected ? Nothing.State.BatteryPercent : null,
         DeviceKind.SamsungBuds => Buds!.Connected ? Buds.State.LowestBudBattery : null,
+        DeviceKind.SoundcoreAudio => Soundcore!.Connected ? Soundcore.State.SummaryBatteryPercent : null,
         _ => GenericBt!.Connected ? GenericBt.BatteryPercent : null,
     };
 
@@ -179,6 +223,18 @@ internal sealed class DeskDevice : IDisposable
                 var t = _settings.AudioLowBatteryPercent;
                 return (s.BatteryLeft is { } l && !s.IsLeftCharging && l <= t) ||
                        (s.BatteryRight is { } r && !s.IsRightCharging && r <= t);
+            }
+            if (Kind == DeviceKind.SoundcoreAudio)
+            {
+                if (!Soundcore!.Connected) return false;
+                var s = Soundcore.State;
+                var t = _settings.AudioLowBatteryPercent;
+                if (s.Model.IsEarbuds)
+                {
+                    return (s.BatteryLeft is { } l && !s.IsChargingLeft && l <= t) ||
+                           (s.BatteryRight is { } r && !s.IsChargingRight && r <= t);
+                }
+                return s.BatterySingle is { } p && !s.IsChargingSingle && p <= t;
             }
             if (Kind == DeviceKind.NothingAudio && Nothing!.State.IsCharging)
             {
@@ -202,6 +258,18 @@ internal sealed class DeskDevice : IDisposable
                 var parts = new List<string>();
                 if (bs.BatteryLeft is { } l) parts.Add($"L {Loc.Percent(l)}");
                 if (bs.BatteryRight is { } r) parts.Add($"R {Loc.Percent(r)}");
+                return string.Join(" · ", parts);
+            }
+            if (Kind == DeviceKind.SoundcoreAudio && SoundcoreSpec?.IsEarbuds == true)
+            {
+                var ss = Soundcore!.State;
+                if (!Soundcore.Connected || (ss.BatteryLeft is null && ss.BatteryRight is null))
+                {
+                    return "—";
+                }
+                var parts = new List<string>();
+                if (ss.BatteryLeft is { } l) parts.Add($"L {Loc.Percent(l)}");
+                if (ss.BatteryRight is { } r) parts.Add($"R {Loc.Percent(r)}");
                 return string.Join(" · ", parts);
             }
             return SummaryBatteryPercent is { } pct ? Loc.Percent(pct) : "—";
@@ -241,6 +309,21 @@ internal sealed class DeskDevice : IDisposable
                         ? $"{DisplayName} · {string.Join(" · ", parts)}"
                         : $"{DisplayName} · {Loc.T("Connected")}";
                 }
+                case DeviceKind.SoundcoreAudio when SoundcoreSpec?.IsEarbuds == true:
+                {
+                    if (!Soundcore!.Connected)
+                    {
+                        return $"{DisplayName} · {Soundcore.StatusText}";
+                    }
+                    var ss = Soundcore.State;
+                    var parts = new List<string>();
+                    if (ss.BatteryLeft is { } l) parts.Add($"L {Loc.Percent(l)}");
+                    if (ss.BatteryRight is { } r) parts.Add($"R {Loc.Percent(r)}");
+                    if (ss.BatteryCase is { } c) parts.Add($"{Loc.T("CaseBattery")} {Loc.Percent(c)}");
+                    return parts.Count > 0
+                        ? $"{DisplayName} · {string.Join(" · ", parts)}"
+                        : $"{DisplayName} · {Loc.T("Connected")}";
+                }
                 default:
                 {
                     if (!Connected)
@@ -271,12 +354,28 @@ internal sealed class DeskDevice : IDisposable
                 if (bs.BatteryRight is { } r) parts.Add($"R {Loc.Percent(r)}");
                 return $"{DisplayName}: {string.Join(" ", parts)}";
             }
+            if (Kind == DeviceKind.SoundcoreAudio && SoundcoreSpec?.IsEarbuds == true)
+            {
+                var ss = Soundcore!.State;
+                if (!Soundcore.Connected || (ss.BatteryLeft is null && ss.BatteryRight is null))
+                {
+                    return null;
+                }
+                var parts = new List<string>();
+                if (ss.BatteryLeft is { } l) parts.Add($"L {Loc.Percent(l)}");
+                if (ss.BatteryRight is { } r) parts.Add($"R {Loc.Percent(r)}");
+                return $"{DisplayName}: {string.Join(" ", parts)}";
+            }
             return SummaryBatteryPercent is { } p ? $"{DisplayName}: {Loc.Percent(p)}" : null;
         }
     }
 
-    public bool SupportsAncCycle => Kind is DeviceKind.NothingAudio or DeviceKind.SamsungBuds;
-    public bool SupportsDisconnect => Kind is DeviceKind.NothingAudio or DeviceKind.SamsungBuds or DeviceKind.GenericBluetooth;
+    public bool SupportsAncCycle =>
+        Kind is DeviceKind.NothingAudio or DeviceKind.SamsungBuds ||
+        (Kind == DeviceKind.SoundcoreAudio && SoundcoreSpec?.SupportsNoiseControl == true);
+
+    public bool SupportsDisconnect =>
+        Kind is DeviceKind.NothingAudio or DeviceKind.SamsungBuds or DeviceKind.SoundcoreAudio or DeviceKind.GenericBluetooth;
 
     public string BluetoothAddressFormatted => Config.BluetoothAddress != 0
         ? BluetoothRfcomm.FormatAddress(Config.BluetoothAddress)
@@ -292,10 +391,20 @@ internal sealed class DeskDevice : IDisposable
         return DeviceArt.TryGet(BuiltInArtKey, customOrCached, active);
     }
 
+    public void SetSoundcoreModel(SoundcoreModelProfile model)
+    {
+        if (Kind != DeviceKind.SoundcoreAudio) return;
+        SoundcoreSpec = model;
+        Config.ModelId = model.ModelId;
+        Soundcore?.ApplyManualModel(model);
+    }
+
     public event EventHandler? Changed;
     public event EventHandler<DpiChange>? DpiChanged;
     public event EventHandler<NothingAncMode>? NothingAncChanged;
     public event EventHandler<BudsNoiseMode>? BudsNoiseChanged;
+    public event EventHandler<SoundcoreAmbientMode>? SoundcoreAmbientChanged;
+    public event EventHandler<SoundcoreModelProfile>? SoundcoreModelDetected;
     public event EventHandler<(string Glyph, string Text)>? ConnectedToastRequested;
     public event EventHandler<(string Title, string Body)>? LowBatteryNotification;
 
@@ -309,6 +418,7 @@ internal sealed class DeskDevice : IDisposable
         _hidEvents?.Restart();
         Nothing?.Start();
         Buds?.Start();
+        Soundcore?.Start();
         GenericBt?.Start();
     }
 
@@ -322,6 +432,7 @@ internal sealed class DeskDevice : IDisposable
         }
         Nothing?.OnDevicesChanged();
         Buds?.OnDevicesChanged();
+        Soundcore?.OnDevicesChanged();
         GenericBt?.OnDevicesChanged();
     }
 
@@ -335,6 +446,7 @@ internal sealed class DeskDevice : IDisposable
         }
         Nothing?.OnResumed();
         Buds?.OnResumed();
+        Soundcore?.OnResumed();
         GenericBt?.OnResumed();
     }
 
@@ -344,6 +456,7 @@ internal sealed class DeskDevice : IDisposable
     {
         Nothing?.RequestQuickSync();
         Buds?.RequestQuickSync();
+        Soundcore?.RequestQuickSync();
     }
 
     public Task RefreshAsync() => Kind switch
@@ -351,6 +464,7 @@ internal sealed class DeskDevice : IDisposable
         DeviceKind.RazerMouse => Mouse!.RefreshBatteryAsync(),
         DeviceKind.NothingAudio => Nothing!.RefreshAsync(),
         DeviceKind.SamsungBuds => Buds!.RefreshAsync(),
+        DeviceKind.SoundcoreAudio => Soundcore!.RefreshAsync(),
         _ => GenericBt!.RefreshAsync(),
     };
 
@@ -358,6 +472,7 @@ internal sealed class DeskDevice : IDisposable
     {
         DeviceKind.NothingAudio => Nothing!.DisconnectAsync(),
         DeviceKind.SamsungBuds => Buds!.DisconnectAsync(),
+        DeviceKind.SoundcoreAudio => Soundcore!.DisconnectAsync(),
         DeviceKind.GenericBluetooth => GenericBt!.DisconnectAsync(),
         _ => Task.FromResult(false),
     };
@@ -371,6 +486,7 @@ internal sealed class DeskDevice : IDisposable
         Mouse?.Dispose();
         Nothing?.Dispose();
         Buds?.Dispose();
+        Soundcore?.Dispose();
         GenericBt?.Dispose();
     }
 }

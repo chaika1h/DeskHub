@@ -13,6 +13,7 @@ using DeskHub.Core.Devices;
 using DeskHub.Core.Nothing;
 using DeskHub.Core.Razer;
 using DeskHub.Core.Samsung;
+using DeskHub.Core.Soundcore;
 using DeskHub.Native;
 using DeskHub.Services;
 
@@ -49,12 +50,15 @@ public partial class MainWindow : Window
     private readonly ObservableCollection<StageRow> _stages = [];
     private readonly DispatcherTimer _messageTimer;
     private readonly DispatcherTimer _customEqDebounce;
+    private readonly DispatcherTimer _scEqDebounce;
+    private readonly DispatcherTimer _scAncLevelDebounce;
 
     private PageMode _currentMode = PageMode.Home;
     private string? _activeDeviceId;
     private DeskDevice? _quickAudioDevice;
     private DpiStages? _deviceStages;
     private NothingAncMode _lastCmfAncStrength = NothingAncMode.Adaptive;
+    private SoundcoreEqPresetSet? _scLoadedPresetSet;
     private bool _sidebarExpanded = true;
     private bool _updating;
     private bool _busy;
@@ -99,13 +103,33 @@ public partial class MainWindow : Window
             await svc.SetCustomEqAsync(eq);
         };
 
+        _scEqDebounce = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(160) };
+        _scEqDebounce.Tick += async (_, _) =>
+        {
+            _scEqDebounce.Stop();
+            if (ActiveSoundcoreService is not { } svc) return;
+            var bands = ReadSoundcoreBandSliders();
+            if (!await svc.SetCustomEqAsync(bands))
+                ShowMessage(Loc.T("CommandFailed"), MessageKind.Error);
+        };
+
+        _scAncLevelDebounce = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(120) };
+        _scAncLevelDebounce.Tick += async (_, _) =>
+        {
+            _scAncLevelDebounce.Stop();
+            if (ActiveSoundcoreService is not { } svc) return;
+            var level = (int)Math.Round(ScAncLevelSlider.Value);
+            if (!await svc.SetAncLevelAsync(level))
+                ShowMessage(Loc.T("CommandFailed"), MessageKind.Error);
+        };
+
         PopulateChoices();
         UpdateInstallCard();
 
         foreach (var combo in new[]
         {
             PollingCombo, ChemistryCombo, SleepCombo, LowBatteryCombo,
-            CmfEqCombo, BudsEqCombo,
+            CmfEqCombo, BudsEqCombo, ScEqCombo,
             ThemeCombo, LanguageCombo, TrayPinCombo, AudioLowBatteryCombo,
         })
         {
@@ -122,6 +146,8 @@ public partial class MainWindow : Window
         Closed += (_, _) =>
         {
             _customEqDebounce.Stop();
+            _scEqDebounce.Stop();
+            _scAncLevelDebounce.Stop();
             _devices.RosterChanged -= OnRosterChanged;
             _devices.DeviceUpdated -= OnDeviceUpdated;
             app.AvailableUpdateChanged -= OnAvailableUpdateChanged;
@@ -139,6 +165,7 @@ public partial class MainWindow : Window
     private MouseService? ActiveMouseService => ActiveDevice?.Kind == DeviceKind.RazerMouse ? ActiveDevice.Mouse : null;
     private CmfHeadphoneService? ActiveNothingService => ActiveDevice?.Kind == DeviceKind.NothingAudio ? ActiveDevice.Nothing : null;
     private GalaxyBudsService? ActiveBudsService => ActiveDevice?.Kind == DeviceKind.SamsungBuds ? ActiveDevice.Buds : null;
+    private SoundcoreService? ActiveSoundcoreService => ActiveDevice?.Kind == DeviceKind.SoundcoreAudio ? ActiveDevice.Soundcore : null;
     private GenericBluetoothService? ActiveGenericBtService => ActiveDevice?.Kind == DeviceKind.GenericBluetooth ? ActiveDevice.GenericBt : null;
 
     // ---- WinUI 3 backdrop & sidebar collapse ---------------------------------
@@ -234,6 +261,7 @@ public partial class MainWindow : Window
         ViperPage.Visibility = mode == PageMode.Device && active?.Kind == DeviceKind.RazerMouse ? Visibility.Visible : Visibility.Collapsed;
         CmfPage.Visibility = mode == PageMode.Device && active?.Kind == DeviceKind.NothingAudio ? Visibility.Visible : Visibility.Collapsed;
         BudsPage.Visibility = mode == PageMode.Device && active?.Kind == DeviceKind.SamsungBuds ? Visibility.Visible : Visibility.Collapsed;
+        SoundcorePage.Visibility = mode == PageMode.Device && active?.Kind == DeviceKind.SoundcoreAudio ? Visibility.Visible : Visibility.Collapsed;
         GenericBtPage.Visibility = mode == PageMode.Device && active?.Kind == DeviceKind.GenericBluetooth ? Visibility.Visible : Visibility.Collapsed;
 
         TitleBackButton.Visibility = mode == PageMode.Home ? Visibility.Collapsed : Visibility.Visible;
@@ -255,6 +283,7 @@ public partial class MainWindow : Window
                     DeviceKind.RazerMouse => ViperPage,
                     DeviceKind.NothingAudio => CmfPage,
                     DeviceKind.SamsungBuds => BudsPage,
+                    DeviceKind.SoundcoreAudio => SoundcorePage,
                     _ => GenericBtPage,
                 },
                 _ => HomePage,
@@ -421,6 +450,9 @@ public partial class MainWindow : Window
             case DeviceKind.SamsungBuds:
                 UpdateBudsView(dev);
                 break;
+            case DeviceKind.SoundcoreAudio:
+                UpdateSoundcoreView(dev);
+                break;
             default:
                 UpdateGenericBtView(dev);
                 break;
@@ -463,6 +495,20 @@ public partial class MainWindow : Window
                 HomeQuickOff.IsChecked = buds.State.NoiseMode == BudsNoiseMode.Off;
                 HomeQuickAmbient.IsChecked = buds.State.NoiseMode == BudsNoiseMode.Ambient;
             }
+            else if (_quickAudioDevice is { Kind: DeviceKind.SoundcoreAudio, Soundcore: { } sc } scDev)
+            {
+                var art = scDev.GetArtwork(true);
+                HomeQuickImage.Source = art;
+                HomeQuickImage.Visibility = art is not null ? Visibility.Visible : Visibility.Collapsed;
+                HomeQuickIcon.Visibility = art is null ? Visibility.Visible : Visibility.Collapsed;
+                HomeQuickTitle.Text = scDev.DisplayName;
+                HomeQuickSubtitle.Text = sc.State.AmbientMode is { } m ? Loc.SoundcoreAmbientName(m) : Loc.T("NoiseControl");
+                HomeQuickAmbient.Content = Loc.T("AncTransparency");
+                HomeQuickPills.Visibility = Visibility.Visible;
+                HomeQuickAnc.IsChecked = sc.State.AmbientMode == SoundcoreAmbientMode.NoiseCanceling;
+                HomeQuickOff.IsChecked = sc.State.AmbientMode == SoundcoreAmbientMode.Normal;
+                HomeQuickAmbient.IsChecked = sc.State.AmbientMode == SoundcoreAmbientMode.Transparency;
+            }
             else
             {
                 HomeQuickImage.Visibility = Visibility.Collapsed;
@@ -495,6 +541,14 @@ public partial class MainWindow : Window
                 : ReferenceEquals(sender, HomeQuickAmbient) ? BudsNoiseMode.Ambient
                 : BudsNoiseMode.Off;
             if (!await buds.SetNoiseModeAsync(mode))
+                ShowMessage(Loc.T("CommandFailed"), MessageKind.Error);
+        }
+        else if (_quickAudioDevice.Kind == DeviceKind.SoundcoreAudio && _quickAudioDevice.Soundcore is { } sc)
+        {
+            var mode = ReferenceEquals(sender, HomeQuickAnc) ? SoundcoreAmbientMode.NoiseCanceling
+                : ReferenceEquals(sender, HomeQuickAmbient) ? SoundcoreAmbientMode.Transparency
+                : SoundcoreAmbientMode.Normal;
+            if (!await sc.SetAmbientModeAsync(mode))
                 ShowMessage(Loc.T("CommandFailed"), MessageKind.Error);
         }
     }
@@ -569,6 +623,32 @@ public partial class MainWindow : Window
                 ShowMessage(Loc.T("ImageUpdated"), MessageKind.Success);
             };
             menu.Items.Add(resetArtItem);
+        }
+
+        if (dev.Kind == DeviceKind.SoundcoreAudio)
+        {
+            var modelSub = new MenuItem { Header = Loc.T("SoundcoreModel") };
+            var currentId = dev.SoundcoreSpec?.ModelId ?? SoundcoreModels.GenericFallback.ModelId;
+            foreach (var profile in SoundcoreModels.All.Append(SoundcoreModels.GenericFallback))
+            {
+                var p = profile;
+                var label = p.ModelId == SoundcoreModels.GenericFallback.ModelId
+                    ? Loc.T("SoundcoreGeneric")
+                    : $"{p.DefaultName} ({p.Code})";
+                var item = new MenuItem
+                {
+                    Header = label,
+                    IsCheckable = true,
+                    IsChecked = string.Equals(currentId, p.ModelId, StringComparison.OrdinalIgnoreCase),
+                };
+                item.Click += (_, _) =>
+                {
+                    _devices.SetSoundcoreModel(dev.Id, p.ModelId);
+                    ShowMessage(Loc.F("SoundcoreModelUpdated", p.DefaultName), MessageKind.Success);
+                };
+                modelSub.Items.Add(item);
+            }
+            menu.Items.Add(modelSub);
         }
 
         if (count > 1)
@@ -765,6 +845,7 @@ public partial class MainWindow : Window
 
     private void OnLanguageChanged(object? sender, EventArgs e)
     {
+        _scLoadedPresetSet = null;
         UpdateInstallCard();
         PopulateChoices();
         Renumber();
@@ -1442,6 +1523,305 @@ public partial class MainWindow : Window
         if (ActiveBudsService is not { } svc) return;
         var start = !svc.State.FindMyEarbudsActive;
         if (!await svc.SetFindMyEarbudsAsync(start))
+            ShowMessage(Loc.T("CommandFailed"), MessageKind.Error);
+    }
+
+    // ======================== SOUNDCORE HEADPHONES & EARBUDS ==================
+
+    private Slider[] SoundcoreBandSliders => [ScBand0, ScBand1, ScBand2, ScBand3, ScBand4, ScBand5, ScBand6, ScBand7];
+    private TextBlock[] SoundcoreBandLabels => [ScBandVal0, ScBandVal1, ScBandVal2, ScBandVal3, ScBandVal4, ScBandVal5, ScBandVal6, ScBandVal7];
+
+    private void PopulateSoundcoreEqChoices(SoundcoreEqPresetSet set)
+    {
+        if (_scLoadedPresetSet == set && ScEqCombo.Items.Count > 0)
+        {
+            return;
+        }
+        _scLoadedPresetSet = set;
+        var items = SoundcoreEqPresets.ForSet(set)
+            .Select(p => new Choice<ushort>(p.Id, p.Label))
+            .Append(new Choice<ushort>(SoundcoreProtocol.CustomEqPresetId, Loc.T("EqCustom")))
+            .ToList();
+        ScEqCombo.ItemsSource = items;
+    }
+
+    private void UpdateSoundcoreView(DeskDevice dev)
+    {
+        var svc = dev.Soundcore;
+        if (svc is null) return;
+
+        var s = svc.State;
+        var model = s.Model;
+        var connected = svc.Connected;
+
+        _updating = true;
+        try
+        {
+            ScTitle.Text = dev.DisplayName;
+            ScStatusText.Text = svc.StatusText;
+            ScStatusDot.SetResourceReference(System.Windows.Shapes.Shape.FillProperty,
+                connected ? "SystemFillColorSuccessBrush" : "TextFillColorDisabledBrush");
+            ScHeroGlow.Opacity = connected ? 0.22 : 0.0;
+            ApplyHeaderArt(ScHeroArt, dev, connected);
+
+            var subParts = new List<string> { model.ModelId == SoundcoreModels.GenericFallback.ModelId ? Loc.T("SoundcoreGeneric") : $"{model.DefaultName} ({model.Code})" };
+            if (!string.IsNullOrWhiteSpace(s.FirmwareVersion))
+            {
+                subParts.Add($"{Loc.T("Firmware")} v{s.FirmwareVersion}");
+            }
+            ScModelSubtitle.Text = string.Join(" · ", subParts);
+
+            ScDisconnectButton.Visibility = connected ? Visibility.Visible : Visibility.Collapsed;
+            ScDisconnectedHint.Visibility = connected ? Visibility.Collapsed : Visibility.Visible;
+            ScControlsPanel.IsEnabled = connected;
+            ScControlsPanel.Opacity = connected ? 1.0 : 0.52;
+
+            // Single battery (headphones) vs L/R/Case strip (earbuds)
+            if (model.IsEarbuds)
+            {
+                ScSingleBatteryPanel.Visibility = Visibility.Collapsed;
+                ScEarbudsBatteryCard.Visibility = Visibility.Visible;
+
+                ScLeftBatteryText.Text = s.BatteryLeft is { } l ? Loc.Percent(l) : "—";
+                AnimateBar(ScLeftBar, connected ? (s.BatteryLeft ?? 0) : 0);
+                SetBarBrush(ScLeftBar, s.BatteryLeft, _settings.AudioLowBatteryPercent, connected);
+
+                ScRightBatteryText.Text = s.BatteryRight is { } r ? Loc.Percent(r) : "—";
+                AnimateBar(ScRightBar, connected ? (s.BatteryRight ?? 0) : 0);
+                SetBarBrush(ScRightBar, s.BatteryRight, _settings.AudioLowBatteryPercent, connected);
+
+                var hasCase = model.CaseScale is not null;
+                ScCasePanel.Visibility = hasCase ? Visibility.Visible : Visibility.Collapsed;
+                ScCaseColumn.Width = hasCase ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
+                if (hasCase)
+                {
+                    ScCaseBatteryText.Text = s.BatteryCase is { } c ? Loc.Percent(c) : "—";
+                    AnimateBar(ScCaseBar, connected ? (s.BatteryCase ?? 0) : 0);
+                    SetBarBrush(ScCaseBar, s.BatteryCase, _settings.AudioLowBatteryPercent, connected);
+                }
+            }
+            else
+            {
+                ScSingleBatteryPanel.Visibility = Visibility.Visible;
+                ScEarbudsBatteryCard.Visibility = Visibility.Collapsed;
+                ScBatteryText.Text = connected && s.BatterySingle is { } p ? Loc.Percent(p) : "—";
+                ScChargingText.Visibility = connected && s.IsChargingSingle ? Visibility.Visible : Visibility.Collapsed;
+                AnimateBar(ScBatteryBar, connected ? (s.BatterySingle ?? 0) : 0);
+                SetBarBrush(ScBatteryBar, s.BatterySingle, _settings.AudioLowBatteryPercent, connected);
+            }
+
+            // Noise Control (capability-gated per model)
+            ScNoiseSection.Visibility = model.SupportsNoiseControl ? Visibility.Visible : Visibility.Collapsed;
+            if (model.SupportsNoiseControl)
+            {
+                ScAncBtn.IsChecked = s.AmbientMode == SoundcoreAmbientMode.NoiseCanceling;
+                ScTransBtn.IsChecked = s.AmbientMode == SoundcoreAmbientMode.Transparency;
+                ScNormalBtn.IsChecked = s.AmbientMode == SoundcoreAmbientMode.Normal;
+
+                var inAnc = s.AmbientMode == SoundcoreAmbientMode.NoiseCanceling;
+
+                ScSubModeRow.Visibility = model.SupportsAncSubModes && inAnc ? Visibility.Visible : Visibility.Collapsed;
+                if (model.SupportsAncSubModes)
+                {
+                    ScTransportBtn.IsChecked = s.AncSubMode == SoundcoreAncSubMode.Transport;
+                    ScOutdoorBtn.IsChecked = s.AncSubMode == SoundcoreAncSubMode.Outdoor;
+                    ScIndoorBtn.IsChecked = s.AncSubMode == SoundcoreAncSubMode.Indoor;
+                }
+
+                ScAncKindRow.Visibility = model.SupportsAncModeKind && inAnc ? Visibility.Visible : Visibility.Collapsed;
+                if (model.SupportsAncModeKind)
+                {
+                    ScManualBtn.IsChecked = s.AncModeKind != SoundcoreAncModeKind.Adaptive;
+                    ScAdaptiveBtn.IsChecked = s.AncModeKind == SoundcoreAncModeKind.Adaptive;
+                }
+
+                var showSlider = model.SupportsAncLevel && inAnc &&
+                    (!model.SupportsAncModeKind || s.AncModeKind != SoundcoreAncModeKind.Adaptive);
+                ScAncLevelRow.Visibility = showSlider ? Visibility.Visible : Visibility.Collapsed;
+                if (model.SupportsAncLevel)
+                {
+                    ScAncLevelSlider.Maximum = model.Modes.MaxAncLevel;
+                    var lvl = Math.Clamp(s.AncLevel ?? model.Modes.MaxAncLevel, 1, model.Modes.MaxAncLevel);
+                    ScAncLevelSlider.Value = lvl;
+                    ScAncLevelText.Text = Loc.F("SoundcoreLevel", lvl);
+                }
+
+                ScWindNoiseRow.Visibility = model.SupportsWindNoise ? Visibility.Visible : Visibility.Collapsed;
+                if (model.SupportsWindNoise)
+                {
+                    ScWindNoiseCheck.IsChecked = s.WindNoiseReduction == true;
+                }
+            }
+
+            // Extras: Gaming Mode & Dual Connection
+            var showGaming = model.SupportsGamingMode;
+            var showDual = model.SupportsDualConnection;
+            ScExtrasSection.Visibility = showGaming || showDual ? Visibility.Visible : Visibility.Collapsed;
+            ScGamingRow.Visibility = showGaming ? Visibility.Visible : Visibility.Collapsed;
+            ScDualRow.Visibility = showDual ? Visibility.Visible : Visibility.Collapsed;
+            ScExtrasDivider.Visibility = showGaming && showDual ? Visibility.Visible : Visibility.Collapsed;
+            if (showGaming) ScGamingCheck.IsChecked = s.GamingMode == true;
+            if (showDual) ScDualCheck.IsChecked = s.DualConnection == true;
+
+            // Equalizer (22 Presets + 8-band Custom EQ)
+            ScEqSection.Visibility = model.SupportsEq ? Visibility.Visible : Visibility.Collapsed;
+            if (model.Eq is { } eq)
+            {
+                PopulateSoundcoreEqChoices(eq.PresetSet);
+                var activePreset = s.EqPresetId ?? 0;
+                SelectChoice(ScEqCombo, activePreset);
+
+                var sliders = SoundcoreBandSliders;
+                var labels = SoundcoreBandLabels;
+                for (var i = 0; i < 8; i++)
+                {
+                    var db = Math.Clamp(s.EqBands[i] / 10.0, -6.0, 6.0);
+                    sliders[i].Value = db;
+                    labels[i].Text = FormatDb(db);
+                }
+            }
+        }
+        finally
+        {
+            _updating = false;
+        }
+    }
+
+    private short[] ReadSoundcoreBandSliders()
+    {
+        var sliders = SoundcoreBandSliders;
+        var bands = new short[8];
+        for (var i = 0; i < 8; i++)
+        {
+            bands[i] = (short)Math.Round(sliders[i].Value * 10.0);
+        }
+        return bands;
+    }
+
+    private static string FormatDb(double db)
+    {
+        if (Math.Abs(db) < 0.05) return "0 dB";
+        return db > 0 ? $"+{db:0.#} dB" : $"{db:0.#} dB";
+    }
+
+    private async void ScRefresh_Click(object sender, RoutedEventArgs e)
+    {
+        if (ActiveSoundcoreService is { } svc) await svc.RefreshAsync();
+    }
+
+    private async void ScDisconnect_Click(object sender, RoutedEventArgs e)
+    {
+        if (ActiveSoundcoreService is not { } svc) return;
+        var ok = await svc.DisconnectAsync();
+        ShowMessage(Loc.T(ok ? "DisconnectedToast" : "DisconnectFailed"), ok ? MessageKind.Info : MessageKind.Warning);
+    }
+
+    private async void ScAmbient_Click(object sender, RoutedEventArgs e)
+    {
+        if (_updating || ActiveSoundcoreService is not { } svc) return;
+        var mode = ReferenceEquals(sender, ScAncBtn) ? SoundcoreAmbientMode.NoiseCanceling
+            : ReferenceEquals(sender, ScTransBtn) ? SoundcoreAmbientMode.Transparency
+            : SoundcoreAmbientMode.Normal;
+        if (!await svc.SetAmbientModeAsync(mode))
+            ShowMessage(Loc.T("CommandFailed"), MessageKind.Error);
+    }
+
+    private async void ScSubMode_Click(object sender, RoutedEventArgs e)
+    {
+        if (_updating || ActiveSoundcoreService is not { } svc) return;
+        var sub = ReferenceEquals(sender, ScOutdoorBtn) ? SoundcoreAncSubMode.Outdoor
+            : ReferenceEquals(sender, ScIndoorBtn) ? SoundcoreAncSubMode.Indoor
+            : SoundcoreAncSubMode.Transport;
+        if (!await svc.SetAncSubModeAsync(sub))
+            ShowMessage(Loc.T("CommandFailed"), MessageKind.Error);
+    }
+
+    private async void ScAncKind_Click(object sender, RoutedEventArgs e)
+    {
+        if (_updating || ActiveSoundcoreService is not { } svc) return;
+        var kind = ReferenceEquals(sender, ScAdaptiveBtn) ? SoundcoreAncModeKind.Adaptive : SoundcoreAncModeKind.Manual;
+        if (!await svc.SetAncModeKindAsync(kind))
+            ShowMessage(Loc.T("CommandFailed"), MessageKind.Error);
+    }
+
+    private void ScAncLevelSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_updating || ActiveSoundcoreService is null) return;
+        var level = (int)Math.Round(ScAncLevelSlider.Value);
+        ScAncLevelText.Text = Loc.F("SoundcoreLevel", level);
+        _scAncLevelDebounce.Stop();
+        _scAncLevelDebounce.Start();
+    }
+
+    private async void ScWindNoise_Click(object sender, RoutedEventArgs e)
+    {
+        if (_updating || ActiveSoundcoreService is not { } svc) return;
+        if (!await svc.SetWindNoiseAsync(ScWindNoiseCheck.IsChecked == true))
+            ShowMessage(Loc.T("CommandFailed"), MessageKind.Error);
+    }
+
+    private async void ScGaming_Click(object sender, RoutedEventArgs e)
+    {
+        if (_updating || ActiveSoundcoreService is not { } svc) return;
+        if (!await svc.SetGamingModeAsync(ScGamingCheck.IsChecked == true))
+            ShowMessage(Loc.T("CommandFailed"), MessageKind.Error);
+    }
+
+    private async void ScDual_Click(object sender, RoutedEventArgs e)
+    {
+        if (_updating || ActiveSoundcoreService is not { } svc) return;
+        if (!await svc.SetDualConnectionAsync(ScDualCheck.IsChecked == true))
+            ShowMessage(Loc.T("CommandFailed"), MessageKind.Error);
+    }
+
+    private async void ScEqCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_updating || ActiveSoundcoreService is not { } svc || ScEqCombo.SelectedItem is not Choice<ushort> choice) return;
+
+        if (choice.Value == SoundcoreProtocol.CustomEqPresetId)
+        {
+            var bands = ReadSoundcoreBandSliders();
+            if (!await svc.SetCustomEqAsync(bands))
+                ShowMessage(Loc.T("CommandFailed"), MessageKind.Error);
+        }
+        else if (!await svc.SetEqPresetAsync(choice.Value))
+        {
+            ShowMessage(Loc.T("CommandFailed"), MessageKind.Error);
+        }
+    }
+
+    private void ScBandSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_updating || ActiveSoundcoreService is null) return;
+        var sliders = SoundcoreBandSliders;
+        var labels = SoundcoreBandLabels;
+        for (var i = 0; i < 8; i++)
+        {
+            labels[i].Text = FormatDb(sliders[i].Value);
+        }
+        _updating = true;
+        SelectChoice(ScEqCombo, SoundcoreProtocol.CustomEqPresetId);
+        _updating = false;
+
+        _scEqDebounce.Stop();
+        _scEqDebounce.Start();
+    }
+
+    private async void ScEqResetFlat_Click(object sender, RoutedEventArgs e)
+    {
+        if (ActiveSoundcoreService is not { } svc) return;
+        _updating = true;
+        var sliders = SoundcoreBandSliders;
+        var labels = SoundcoreBandLabels;
+        for (var i = 0; i < 8; i++)
+        {
+            sliders[i].Value = 0;
+            labels[i].Text = "0 dB";
+        }
+        SelectChoice(ScEqCombo, SoundcoreProtocol.CustomEqPresetId);
+        _updating = false;
+
+        if (!await svc.SetCustomEqAsync(new short[8]))
             ShowMessage(Loc.T("CommandFailed"), MessageKind.Error);
     }
 

@@ -2,6 +2,7 @@ using DeskHub.Core.Devices;
 using DeskHub.Core.Nothing;
 using DeskHub.Core.Razer;
 using DeskHub.Core.Samsung;
+using DeskHub.Core.Soundcore;
 using DeskHub.Native;
 
 namespace DeskHub.Services;
@@ -61,6 +62,7 @@ internal sealed class DeviceManager : IDisposable
     public event EventHandler<(DeskDevice Device, DpiChange Change)>? DpiChanged;
     public event EventHandler<(DeskDevice Device, NothingAncMode Mode)>? NothingAncChanged;
     public event EventHandler<(DeskDevice Device, BudsNoiseMode Mode)>? BudsNoiseChanged;
+    public event EventHandler<(DeskDevice Device, SoundcoreAmbientMode Mode)>? SoundcoreAmbientChanged;
     public event EventHandler<(string Glyph, string Text)>? ConnectedToastRequested;
     public event EventHandler<(string Title, string Body)>? LowBatteryNotification;
 
@@ -402,7 +404,23 @@ internal sealed class DeviceManager : IDisposable
     public Task RefreshAllAsync() =>
         Task.WhenAll(_devices.Select(d => d.RefreshAsync()));
 
-    public async Task<(DeskDevice Device, NothingAncMode? NothingMode, BudsNoiseMode? BudsMode)?> CycleActiveAncAsync()
+    public bool SetSoundcoreModel(string id, string modelId)
+    {
+        var device = FindById(id);
+        if (device is null || device.Kind != DeviceKind.SoundcoreAudio)
+        {
+            return false;
+        }
+
+        var profile = SoundcoreModels.FindByModelId(modelId);
+        device.SetSoundcoreModel(profile);
+        _settings.Save();
+        RosterChanged?.Invoke(this, EventArgs.Empty);
+        DeviceUpdated?.Invoke(this, device);
+        return true;
+    }
+
+    public async Task<(DeskDevice Device, NothingAncMode? NothingMode, BudsNoiseMode? BudsMode, SoundcoreAmbientMode? SoundcoreMode)?> CycleActiveAncAsync()
     {
         foreach (var d in _devices)
         {
@@ -413,12 +431,17 @@ internal sealed class DeviceManager : IDisposable
             if (d.Kind == DeviceKind.NothingAudio && d.Nothing is not null)
             {
                 var mode = await d.Nothing.CycleAncModeAsync();
-                return mode is not null ? (d, mode, null) : null;
+                return mode is not null ? (d, mode, null, null) : null;
             }
             if (d.Kind == DeviceKind.SamsungBuds && d.Buds is not null)
             {
                 var mode = await d.Buds.CycleNoiseModeAsync();
-                return mode is not null ? (d, null, mode) : null;
+                return mode is not null ? (d, null, mode, null) : null;
+            }
+            if (d.Kind == DeviceKind.SoundcoreAudio && d.Soundcore is not null)
+            {
+                var mode = await d.Soundcore.CycleAmbientModeAsync();
+                return mode is not null ? (d, null, null, mode) : null;
             }
         }
         return null;
@@ -431,6 +454,17 @@ internal sealed class DeviceManager : IDisposable
         device.DpiChanged += (_, dpi) => DpiChanged?.Invoke(this, (device, dpi));
         device.NothingAncChanged += (_, mode) => NothingAncChanged?.Invoke(this, (device, mode));
         device.BudsNoiseChanged += (_, mode) => BudsNoiseChanged?.Invoke(this, (device, mode));
+        device.SoundcoreAmbientChanged += (_, mode) => SoundcoreAmbientChanged?.Invoke(this, (device, mode));
+        device.SoundcoreModelDetected += (_, model) =>
+        {
+            if (!string.Equals(device.Config.ModelId, model.ModelId, StringComparison.Ordinal))
+            {
+                device.Config.ModelId = model.ModelId;
+                _settings.Save();
+                RosterChanged?.Invoke(this, EventArgs.Empty);
+            }
+            DeviceUpdated?.Invoke(this, device);
+        };
         device.ConnectedToastRequested += (_, toast) => ConnectedToastRequested?.Invoke(this, toast);
         device.LowBatteryNotification += (_, notif) => LowBatteryNotification?.Invoke(this, notif);
         _devices.Add(device);

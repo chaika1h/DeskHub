@@ -352,6 +352,10 @@ public partial class App : Application
         {
             ShowBudsNoiseOsd(result.Value.Device.DisplayName, bm);
         }
+        else if (result.Value.SoundcoreMode is { } sm)
+        {
+            ShowSoundcoreAmbientOsd(result.Value.Device.DisplayName, result.Value.Device.SoundcoreSpec?.IsEarbuds == true, sm);
+        }
     }
 
     private void ShowNothingAncOsd(string name, NothingAncMode mode)
@@ -374,6 +378,17 @@ public partial class App : Application
             _ => AncOnColor,
         };
         EnsureOsd().ShowToast("\uE95B", $"{name} · {Loc.BudsNoiseName(mode)}", color);
+    }
+
+    private void ShowSoundcoreAmbientOsd(string name, bool isEarbuds, SoundcoreAmbientMode mode)
+    {
+        var color = mode switch
+        {
+            SoundcoreAmbientMode.Normal => AncOffColor,
+            SoundcoreAmbientMode.Transparency => AmbientColor,
+            _ => AncOnColor,
+        };
+        EnsureOsd().ShowToast(isEarbuds ? "\uE95B" : "\uE7F6", $"{name} · {Loc.SoundcoreAmbientName(mode)}", color);
     }
 
     private OsdWindow EnsureOsd()
@@ -496,7 +511,11 @@ public partial class App : Application
                 NothingLowLatency: d.Nothing?.State.LowLatency == true,
                 BudsNoise: d.Buds?.State.NoiseMode,
                 BudsGamingMode: d.Buds?.State.GamingMode == true,
-                BudsTouchLocked: d.Buds?.State.Touch.Locked == true));
+                BudsTouchLocked: d.Buds?.State.Touch.Locked == true,
+                SoundcoreSupportsNoise: d.SoundcoreSpec?.SupportsNoiseControl == true,
+                SoundcoreAmbient: d.Soundcore?.State.AmbientMode,
+                SoundcoreSupportsGaming: d.SoundcoreSpec?.SupportsGamingMode == true,
+                SoundcoreGamingMode: d.Soundcore?.State.GamingMode == true));
         }
 
         var tooltip = tipLines.Count > 0 ? "DeskHub\n" + string.Join("\n", tipLines) : "DeskHub";

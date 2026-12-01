@@ -1,6 +1,7 @@
 using DeskHub.Core.Nothing;
 using DeskHub.Core.Razer;
 using DeskHub.Core.Samsung;
+using DeskHub.Core.Soundcore;
 
 namespace DeskHub.Core.Devices;
 
@@ -10,6 +11,7 @@ public enum DeviceKind
     RazerMouse,
     NothingAudio,
     SamsungBuds,
+    SoundcoreAudio,
     GenericBluetooth,
 }
 
@@ -118,9 +120,12 @@ public static class DeviceCatalog
         SamsungBudsModels.FirstOrDefault(m => string.Equals(m.ModelId, modelId, StringComparison.OrdinalIgnoreCase))
         ?? SamsungBudsModels[0];
 
+    public static SoundcoreModelProfile FindSoundcoreModel(string? modelId) =>
+        SoundcoreModels.FindByModelId(modelId);
+
     /// <summary>
     /// Classifies any paired Windows Bluetooth device into Samsung Buds, Nothing / CMF audio,
-    /// or Generic Bluetooth using its SDP service UUIDs and hardware model IDs.
+    /// Soundcore headphones/earbuds, or Generic Bluetooth using SDP service UUIDs and names.
     /// </summary>
     public static BluetoothClassification ClassifyBluetooth(string name, IReadOnlyList<Guid> services)
     {
@@ -152,7 +157,13 @@ public static class DeviceCatalog
             return new(DeviceKind.NothingAudio, spec.ModelId, cleanName, spec.BuiltInArtKey);
         }
 
-        // 3. Fallback: Generic Bluetooth device (Windows battery % + status + quick disconnect).
+        // 3. Anker Soundcore headphones & earbuds (vendor RFCOMM UUID or Soundcore model name).
+        if (SoundcoreModels.MatchByUuidOrName(cleanName, services) is { } soundcore)
+        {
+            return new(DeviceKind.SoundcoreAudio, soundcore.ModelId, cleanName, soundcore.ArtKey);
+        }
+
+        // 4. Fallback: Generic Bluetooth device (Windows battery % + status + quick disconnect).
         return new(DeviceKind.GenericBluetooth, GenericBluetoothModelId, cleanName, null);
     }
 

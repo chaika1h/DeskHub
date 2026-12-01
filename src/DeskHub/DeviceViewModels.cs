@@ -21,8 +21,12 @@ internal sealed class DeviceTileVm : INotifyPropertyChanged
     public DeviceKind Kind => Device.Kind;
 
     public Visibility RazerIconVis => Kind == DeviceKind.RazerMouse ? Visibility.Visible : Visibility.Collapsed;
-    public Visibility NothingIconVis => Kind == DeviceKind.NothingAudio ? Visibility.Visible : Visibility.Collapsed;
-    public Visibility BudsIconVis => Kind == DeviceKind.SamsungBuds ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility NothingIconVis =>
+        Kind == DeviceKind.NothingAudio || (Kind == DeviceKind.SoundcoreAudio && Device.SoundcoreSpec?.IsEarbuds != true)
+            ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility BudsIconVis =>
+        Kind == DeviceKind.SamsungBuds || (Kind == DeviceKind.SoundcoreAudio && Device.SoundcoreSpec?.IsEarbuds == true)
+            ? Visibility.Visible : Visibility.Collapsed;
     public Visibility GenericIconVis => Kind == DeviceKind.GenericBluetooth ? Visibility.Visible : Visibility.Collapsed;
 
     public string DisplayName { get; private set; } = string.Empty;
@@ -107,6 +111,7 @@ internal sealed class DiscoveredDeviceVm
         DeviceKind.RazerMouse => Loc.T("DriverRazer"),
         DeviceKind.NothingAudio => Loc.T("DriverNothing"),
         DeviceKind.SamsungBuds => Loc.T("DriverSamsung"),
+        DeviceKind.SoundcoreAudio => Loc.T("DriverSoundcore"),
         _ => Loc.T("DriverGenericBt"),
     };
 
