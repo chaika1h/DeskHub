@@ -393,10 +393,13 @@ public partial class MainWindow : Window, IPageHost
     private void RebuildDeviceVms()
     {
         _deviceVms.Clear();
-        foreach (var dev in _devices.Devices)
+        var count = _devices.Devices.Count;
+        for (var i = 0; i < count; i++)
         {
+            var dev = _devices.Devices[i];
             var vm = new DeviceTileVm(dev);
             vm.Refresh(_currentMode == PageMode.Device && _activeDeviceId == dev.Id, _sidebarExpanded);
+            vm.SetListPosition(i, count);
             _deviceVms.Add(vm);
         }
 
@@ -519,10 +522,18 @@ public partial class MainWindow : Window, IPageHost
             menu.Items.Add(modelSub);
         }
 
+        menu.Items.Add(new Separator());
+        var showOnHomeItem = new MenuItem
+        {
+            Header = Loc.T("ShowOnHome"),
+            IsCheckable = true,
+            IsChecked = !dev.HiddenOnHome,
+        };
+        showOnHomeItem.Click += (_, _) => _devices.SetHiddenOnHome(dev.Id, !showOnHomeItem.IsChecked);
+        menu.Items.Add(showOnHomeItem);
+
         if (count > 1)
         {
-            menu.Items.Add(new Separator());
-
             var moveLeft = new MenuItem { Header = Loc.T("MoveLeft"), IsEnabled = idx > 0 };
             moveLeft.Click += (_, _) => _devices.MoveDevice(dev.Id, -1);
             menu.Items.Add(moveLeft);

@@ -392,6 +392,25 @@ internal sealed class DeviceManager : IDisposable
         return true;
     }
 
+    /// <summary>Shows or hides a device's card on the Home grid. Sidebar, tray and hotkeys are unaffected.</summary>
+    public bool SetHiddenOnHome(string id, bool hidden)
+    {
+        var device = FindById(id);
+        if (device is null)
+        {
+            return false;
+        }
+        if (device.Config.HiddenOnHome == hidden)
+        {
+            return true;
+        }
+
+        device.Config.HiddenOnHome = hidden;
+        _settings.Save();
+        RosterChanged?.Invoke(this, EventArgs.Empty);
+        return true;
+    }
+
     public bool SetCustomArt(string id, string? sourceFilePath)
     {
         var device = FindById(id);
