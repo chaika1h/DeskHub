@@ -13,12 +13,14 @@ namespace DeskHub.Services;
 internal sealed class SoundcoreService : IDisposable
 {
     private static readonly TimeSpan DiscoveryInterval = TimeSpan.FromSeconds(4);
+    private static readonly TimeSpan PeriodicSyncInterval = TimeSpan.FromSeconds(15);
 
     private readonly AppSettings _settings;
     private readonly ulong _targetAddress;
     private readonly string _defaultName;
     private readonly Dispatcher _dispatcher = Dispatcher.CurrentDispatcher;
     private readonly DispatcherTimer _discoveryTimer;
+    private readonly DispatcherTimer _syncTimer;
     private readonly SoundcoreFrameDecoder _decoder = new();
     private readonly SoundcoreSession _session;
     private readonly object _connGate = new();
@@ -26,6 +28,7 @@ internal sealed class SoundcoreService : IDisposable
 
     private RfcommConnection? _connection;
     private CancellationTokenSource? _sessionCts;
+    private CancellationTokenSource? _confirmSyncCts;
     private ulong _address;
     private string _deviceName;
     private bool _paired;
@@ -51,6 +54,14 @@ internal sealed class SoundcoreService : IDisposable
         _session = new SoundcoreSession(initialModel);
         _discoveryTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = DiscoveryInterval };
         _discoveryTimer.Tick += (_, _) => ProbeAsync();
+        _syncTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = PeriodicSyncInterval };
+        _syncTimer.Tick += (_, _) =>
+        {
+            if (_connected && !_disposed)
+            {
+                _ = Task.Run(SendStateRequest);
+            }
+        };
     }
 
     public string DeviceName => _deviceName;
@@ -98,6 +109,7 @@ internal sealed class SoundcoreService : IDisposable
     public void Start()
     {
         _discoveryTimer.Start();
+        _syncTimer.Start();
         ProbeAsync();
     }
 
@@ -131,7 +143,7 @@ internal sealed class SoundcoreService : IDisposable
 
     public void RequestQuickSync()
     {
-        if (!_connected || (DateTime.UtcNow - _lastQuickSyncUtc) < TimeSpan.FromSeconds(2))
+        if (!_connected || (DateTime.UtcNow - _lastQuickSyncUtc) < TimeSpan.FromSeconds(1.5))
         {
             return;
         }
@@ -139,21 +151,57 @@ internal sealed class SoundcoreService : IDisposable
         _ = Task.Run(SendStateRequest);
     }
 
+    private void ScheduleConfirmSync(int delayMs = 650)
+    {
+        if (!_connected || _disposed) return;
+
+        CancellationToken token;
+        lock (_connGate)
+        {
+            _confirmSyncCts?.Cancel();
+            _confirmSyncCts?.Dispose();
+            _confirmSyncCts = new CancellationTokenSource();
+            token = _confirmSyncCts.Token;
+        }
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(delayMs, token).ConfigureAwait(false);
+                if (!token.IsCancellationRequested && _connected && !_disposed)
+                {
+                    SendStateRequest();
+                }
+            }
+            catch (OperationCanceledException)
+            {
+            }
+        }, token);
+    }
+
     // ---- User controls -----------------------------------------------------
 
-    public async Task<bool> SetAmbientModeAsync(SoundcoreAmbientMode mode, bool fromUserUi = true)
+    private async Task<bool> SendBuildAsync(Func<SoundcoreSession, byte[]?> builder, bool markAmbient = false, bool confirmSync = true)
     {
         byte[]? frame;
         lock (_sessionGate)
         {
-            frame = _session.BuildSetAmbientMode(mode);
+            frame = builder(_session);
         }
         if (frame is null) return false;
-        if (fromUserUi) _lastLocalAmbientWriteUtc = DateTime.UtcNow;
+        if (markAmbient) _lastLocalAmbientWriteUtc = DateTime.UtcNow;
         var ok = await SendAsync(frame);
-        if (ok) NotifyChanged();
+        if (ok)
+        {
+            NotifyChanged();
+            if (confirmSync) ScheduleConfirmSync();
+        }
         return ok;
     }
+
+    public Task<bool> SetAmbientModeAsync(SoundcoreAmbientMode mode, bool fromUserUi = true) =>
+        SendBuildAsync(s => s.BuildSetAmbientMode(mode), markAmbient: fromUserUi);
 
     public async Task<SoundcoreAmbientMode?> CycleAmbientModeAsync()
     {
@@ -172,112 +220,65 @@ internal sealed class SoundcoreService : IDisposable
         return await SetAmbientModeAsync(next, fromUserUi: true) ? next : null;
     }
 
-    public async Task<bool> SetAncSubModeAsync(SoundcoreAncSubMode subMode)
-    {
-        byte[]? frame;
-        lock (_sessionGate)
-        {
-            frame = _session.BuildSetAncSubMode(subMode);
-        }
-        if (frame is null) return false;
-        _lastLocalAmbientWriteUtc = DateTime.UtcNow;
-        var ok = await SendAsync(frame);
-        if (ok) NotifyChanged();
-        return ok;
-    }
+    public Task<bool> SetAncSubModeAsync(SoundcoreAncSubMode subMode) =>
+        SendBuildAsync(s => s.BuildSetAncSubMode(subMode), markAmbient: true);
 
-    public async Task<bool> SetAncModeKindAsync(SoundcoreAncModeKind kind)
-    {
-        byte[]? frame;
-        lock (_sessionGate)
-        {
-            frame = _session.BuildSetAncModeKind(kind);
-        }
-        if (frame is null) return false;
-        _lastLocalAmbientWriteUtc = DateTime.UtcNow;
-        var ok = await SendAsync(frame);
-        if (ok) NotifyChanged();
-        return ok;
-    }
+    public Task<bool> SetAncModeKindAsync(SoundcoreAncModeKind kind) =>
+        SendBuildAsync(s => s.BuildSetAncModeKind(kind), markAmbient: true);
 
-    public async Task<bool> SetAncLevelAsync(int level)
-    {
-        byte[]? frame;
-        lock (_sessionGate)
-        {
-            frame = _session.BuildSetAncLevel(level);
-        }
-        if (frame is null) return false;
-        _lastLocalAmbientWriteUtc = DateTime.UtcNow;
-        var ok = await SendAsync(frame);
-        if (ok) NotifyChanged();
-        return ok;
-    }
+    public Task<bool> SetAncLevelAsync(int level) =>
+        SendBuildAsync(s => s.BuildSetAncLevel(level), markAmbient: true);
 
-    public async Task<bool> SetWindNoiseAsync(bool enabled)
-    {
-        byte[]? frame;
-        lock (_sessionGate)
-        {
-            frame = _session.BuildSetWindNoise(enabled);
-        }
-        if (frame is null) return false;
-        var ok = await SendAsync(frame);
-        if (ok) NotifyChanged();
-        return ok;
-    }
+    public Task<bool> SetTransparencyModeAsync(SoundcoreTransparencyMode mode) =>
+        SendBuildAsync(s => s.BuildSetTransparencyMode(mode), markAmbient: true);
 
-    public async Task<bool> SetEqPresetAsync(ushort presetId)
-    {
-        byte[]? frame;
-        lock (_sessionGate)
-        {
-            frame = _session.BuildSetEqPreset(presetId);
-        }
-        if (frame is null) return false;
-        var ok = await SendAsync(frame);
-        if (ok) NotifyChanged();
-        return ok;
-    }
+    public Task<bool> SetWindNoiseAsync(bool enabled) =>
+        SendBuildAsync(s => s.BuildSetWindNoise(enabled));
 
-    public async Task<bool> SetCustomEqAsync(short[] eightBands)
-    {
-        byte[]? frame;
-        lock (_sessionGate)
-        {
-            frame = _session.BuildSetCustomEq(eightBands);
-        }
-        if (frame is null) return false;
-        var ok = await SendAsync(frame);
-        if (ok) NotifyChanged();
-        return ok;
-    }
+    public Task<bool> SetEqPresetAsync(ushort presetId) =>
+        SendBuildAsync(s => s.BuildSetEqPreset(presetId));
 
-    public async Task<bool> SetGamingModeAsync(bool enabled)
-    {
-        byte[]? frame;
-        lock (_sessionGate)
-        {
-            frame = _session.BuildSetGamingMode(enabled);
-        }
-        if (frame is null) return false;
-        var ok = await SendAsync(frame);
-        if (ok) NotifyChanged();
-        return ok;
-    }
+    public Task<bool> SetCustomEqAsync(short[] eightBands) =>
+        SendBuildAsync(s => s.BuildSetCustomEq(eightBands));
 
-    public async Task<bool> SetDualConnectionAsync(bool enabled)
-    {
-        byte[]? frame;
-        lock (_sessionGate)
-        {
-            frame = _session.BuildSetDualConnection(enabled);
-        }
-        if (frame is null) return false;
-        var ok = await SendAsync(frame);
-        if (ok) NotifyChanged();
-        return ok;
-    }
+    public Task<bool> SetGamingModeAsync(bool enabled) =>
+        SendBuildAsync(s => s.BuildSetGamingMode(enabled));
+
+    public Task<bool> SetDualConnectionAsync(bool enabled) =>
+        SendBuildAsync(s => s.BuildSetDualConnection(enabled));
+
+    public Task<bool> SetWearingDetectionAsync(bool enabled) =>
+        SendBuildAsync(s => s.BuildSetWearingDetection(enabled));
+
+    public Task<bool> SetLdacAsync(bool enabled) =>
+        SendBuildAsync(s => s.BuildSetLdac(enabled));
+
+    public Task<bool> SetEasyChatAsync(bool enabled) =>
+        SendBuildAsync(s => s.BuildSetEasyChat(enabled));
+
+    public Task<bool> SetSoundFieldAsync(bool enabled) =>
+        SendBuildAsync(s => s.BuildSetSoundField(enabled));
+
+    public Task<bool> SetVoicePickupAsync(bool enabled) =>
+        SendBuildAsync(s => s.BuildSetVoicePickup(enabled));
+
+    public Task<bool> SetTouchToneAsync(bool enabled) =>
+        SendBuildAsync(s => s.BuildSetTouchTone(enabled));
+
+    public Task<bool> SetLowBatteryPromptAsync(bool enabled) =>
+        SendBuildAsync(s => s.BuildSetLowBatteryPrompt(enabled));
+
+    public Task<bool> SetInEarToneAsync(bool enabled) =>
+        SendBuildAsync(s => s.BuildSetInEarTone(enabled));
+
+    public Task<bool> SetAutoPowerOffAsync(bool enabled, int durationIndex) =>
+        SendBuildAsync(s => s.BuildSetAutoPowerOff(enabled, durationIndex));
+
+    public Task<bool> SetVolumeLimitAsync(bool enabled, int db) =>
+        SendBuildAsync(s => s.BuildSetVolumeLimit(enabled, db));
+
+    public Task<bool> SetFindDeviceAsync(bool active) =>
+        SendBuildAsync(s => s.BuildSetFindDevice(active), confirmSync: false);
 
     public Task<bool> DisconnectAsync()
     {
@@ -518,6 +519,11 @@ internal sealed class SoundcoreService : IDisposable
             detectedModel = _session.Model;
         }
 
+        if (result.NeedsResync)
+        {
+            ScheduleConfirmSync(350);
+        }
+
         if (!result.StateChanged)
         {
             return;
@@ -622,14 +628,19 @@ internal sealed class SoundcoreService : IDisposable
     {
         RfcommConnection? conn;
         CancellationTokenSource? cts;
+        CancellationTokenSource? confirmCts;
         lock (_connGate)
         {
             conn = _connection;
             _connection = null;
             cts = _sessionCts;
             _sessionCts = null;
+            confirmCts = _confirmSyncCts;
+            _confirmSyncCts = null;
         }
 
+        try { confirmCts?.Cancel(); } catch { }
+        confirmCts?.Dispose();
         try { cts?.Cancel(); } catch { }
         cts?.Dispose();
         conn?.Dispose();
@@ -664,6 +675,7 @@ internal sealed class SoundcoreService : IDisposable
         if (_disposed) return;
         _disposed = true;
         _discoveryTimer.Stop();
+        _syncTimer.Stop();
         CloseConnection();
     }
 }

@@ -59,6 +59,9 @@ public partial class MainWindow : Window
     private DpiStages? _deviceStages;
     private NothingAncMode _lastCmfAncStrength = NothingAncMode.Adaptive;
     private SoundcoreEqPresetSet? _scLoadedPresetSet;
+    private int _scAncMaxLevel = 5;
+    private int _scAncLevel = 5;
+    private bool _scAncDragging;
     private bool _sidebarExpanded = true;
     private bool _updating;
     private bool _busy;
@@ -121,13 +124,12 @@ public partial class MainWindow : Window
                 ShowMessage(Loc.T("CommandFailed"), MessageKind.Error);
         };
 
-        _scAncLevelDebounce = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(120) };
+        _scAncLevelDebounce = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(90) };
         _scAncLevelDebounce.Tick += async (_, _) =>
         {
             _scAncLevelDebounce.Stop();
             if (ActiveSoundcoreService is not { } svc) return;
-            var level = (int)Math.Round(ScAncLevelSlider.Value);
-            if (!await svc.SetAncLevelAsync(level))
+            if (!await svc.SetAncLevelAsync(_scAncLevel))
                 ShowMessage(Loc.T("CommandFailed"), MessageKind.Error);
         };
 
@@ -137,7 +139,7 @@ public partial class MainWindow : Window
         foreach (var combo in new[]
         {
             PollingCombo, ChemistryCombo, SleepCombo, LowBatteryCombo,
-            CmfEqCombo, BudsEqCombo, ScEqCombo,
+            CmfEqCombo, BudsEqCombo, ScEqCombo, ScAutoOffCombo, ScVolLimitDbCombo,
             LogiPollingCombo, LogiLowBatteryCombo,
             ThemeCombo, LanguageCombo, TrayPinCombo, AudioLowBatteryCombo,
         })
@@ -820,6 +822,19 @@ public partial class MainWindow : Window
             new(BudsEqPreset.Clear, Loc.T("EqClear")),
             new(BudsEqPreset.TrebleBoost, Loc.T("EqTrebleBoost")),
         };
+
+        ScAutoOffCombo.ItemsSource = new List<Choice<int>>
+        {
+            new(-1, Loc.T("AutoOffNever")),
+            new(0, Loc.F("MinutesShort", 10)),
+            new(1, Loc.F("MinutesShort", 20)),
+            new(2, Loc.F("MinutesShort", 30)),
+            new(3, Loc.F("MinutesShort", 60)),
+        };
+
+        ScVolLimitDbCombo.ItemsSource = new[] { 75, 80, 85, 90, 95, 100 }
+            .Select(db => new Choice<int>(db, $"{db} dB"))
+            .ToList();
 
         var themes = new List<Choice<AppTheme>>
         {
@@ -1588,6 +1603,41 @@ public partial class MainWindow : Window
         combo.SelectedItem = items.FirstOrDefault(c => EqualityComparer<T>.Default.Equals(c.Value, value));
     }
 
+    /// <summary>
+    /// Shows <c>Tag="divider"</c> borders only between two visible rows in a card's StackPanel,
+    /// returning true if at least one non-divider row is visible.
+    /// </summary>
+    private static bool SyncDynamicCardDividers(StackPanel panel)
+    {
+        var seenVisibleRow = false;
+        Border? pendingDivider = null;
+
+        foreach (UIElement child in panel.Children)
+        {
+            if (child is Border b && Equals(b.Tag, "divider"))
+            {
+                b.Visibility = Visibility.Collapsed;
+                if (seenVisibleRow)
+                {
+                    pendingDivider = b;
+                }
+                continue;
+            }
+
+            if (child.Visibility == Visibility.Visible)
+            {
+                if (pendingDivider is not null)
+                {
+                    pendingDivider.Visibility = Visibility.Visible;
+                    pendingDivider = null;
+                }
+                seenVisibleRow = true;
+            }
+        }
+
+        return seenVisibleRow;
+    }
+
     private void UpdateSoundcoreView(DeskDevice dev)
     {
         var svc = dev.Soundcore;
@@ -1626,11 +1676,13 @@ public partial class MainWindow : Window
                 ScSingleBatteryPanel.Visibility = Visibility.Collapsed;
                 ScEarbudsBatteryCard.Visibility = Visibility.Visible;
 
-                ScLeftBatteryText.Text = s.BatteryLeft is { } l ? Loc.Percent(l) : "—";
+                ScLeftBatteryText.Text = connected && s.BatteryLeft is { } l ? Loc.Percent(l) : "—";
+                ScLeftChargingText.Visibility = connected && s.IsChargingLeft ? Visibility.Visible : Visibility.Collapsed;
                 AnimateBar(ScLeftBar, connected ? (s.BatteryLeft ?? 0) : 0);
                 SetBarBrush(ScLeftBar, s.BatteryLeft, _settings.AudioLowBatteryPercent, connected);
 
-                ScRightBatteryText.Text = s.BatteryRight is { } r ? Loc.Percent(r) : "—";
+                ScRightBatteryText.Text = connected && s.BatteryRight is { } r ? Loc.Percent(r) : "—";
+                ScRightChargingText.Visibility = connected && s.IsChargingRight ? Visibility.Visible : Visibility.Collapsed;
                 AnimateBar(ScRightBar, connected ? (s.BatteryRight ?? 0) : 0);
                 SetBarBrush(ScRightBar, s.BatteryRight, _settings.AudioLowBatteryPercent, connected);
 
@@ -1639,7 +1691,8 @@ public partial class MainWindow : Window
                 ScCaseColumn.Width = hasCase ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
                 if (hasCase)
                 {
-                    ScCaseBatteryText.Text = s.BatteryCase is { } c ? Loc.Percent(c) : "—";
+                    ScCaseBatteryText.Text = connected && s.BatteryCase is { } c ? Loc.Percent(c) : "—";
+                    ScCaseChargingText.Visibility = connected && s.IsChargingCase ? Visibility.Visible : Visibility.Collapsed;
                     AnimateBar(ScCaseBar, connected ? (s.BatteryCase ?? 0) : 0);
                     SetBarBrush(ScCaseBar, s.BatteryCase, _settings.AudioLowBatteryPercent, connected);
                 }
@@ -1663,6 +1716,7 @@ public partial class MainWindow : Window
                 ScNormalBtn.IsChecked = s.AmbientMode == SoundcoreAmbientMode.Normal;
 
                 var inAnc = s.AmbientMode == SoundcoreAmbientMode.NoiseCanceling;
+                var inTrans = s.AmbientMode == SoundcoreAmbientMode.Transparency;
 
                 ScSubModeRow.Visibility = model.SupportsAncSubModes && inAnc ? Visibility.Visible : Visibility.Collapsed;
                 if (model.SupportsAncSubModes)
@@ -1679,15 +1733,25 @@ public partial class MainWindow : Window
                     ScAdaptiveBtn.IsChecked = s.AncModeKind == SoundcoreAncModeKind.Adaptive;
                 }
 
+                ScTransparencyModeRow.Visibility = model.SupportsTransparencyMode && inTrans ? Visibility.Visible : Visibility.Collapsed;
+                if (model.SupportsTransparencyMode)
+                {
+                    ScTransFullBtn.IsChecked = s.TransparencyMode != SoundcoreTransparencyMode.VocalMode;
+                    ScTransVocalBtn.IsChecked = s.TransparencyMode == SoundcoreTransparencyMode.VocalMode;
+                }
+
                 var showSlider = model.SupportsAncLevel && inAnc &&
                     (!model.SupportsAncModeKind || s.AncModeKind != SoundcoreAncModeKind.Adaptive);
                 ScAncLevelRow.Visibility = showSlider ? Visibility.Visible : Visibility.Collapsed;
                 if (model.SupportsAncLevel)
                 {
-                    ScAncLevelSlider.Maximum = model.Modes.MaxAncLevel;
-                    var lvl = Math.Clamp(s.AncLevel ?? model.Modes.MaxAncLevel, 1, model.Modes.MaxAncLevel);
-                    ScAncLevelSlider.Value = lvl;
-                    ScAncLevelText.Text = Loc.F("SoundcoreLevel", lvl);
+                    _scAncMaxLevel = Math.Max(2, model.Modes.MaxAncLevel);
+                    if (!_scAncDragging)
+                    {
+                        _scAncLevel = Math.Clamp(s.AncLevel ?? _scAncMaxLevel, 1, _scAncMaxLevel);
+                    }
+                    ScAncLevelText.Text = Loc.F("SoundcoreLevel", _scAncLevel);
+                    RenderAncDotSlider();
                 }
 
                 ScWindNoiseRow.Visibility = model.SupportsWindNoise ? Visibility.Visible : Visibility.Collapsed;
@@ -1697,21 +1761,73 @@ public partial class MainWindow : Window
                 }
             }
 
-            // Extras: Gaming Mode & Dual Connection
+            // Features Card (show each row only when supported by model AND reported by firmware when connected)
             var showGaming = model.SupportsGamingMode;
             var showDual = model.SupportsDualConnection;
-            ScExtrasSection.Visibility = showGaming || showDual ? Visibility.Visible : Visibility.Collapsed;
+            var showWearing = model.SupportsWearingDetection && (!connected || s.WearingDetection is not null);
+            var showSoundField = model.SupportsSoundField && (!connected || s.SoundField is not null);
+            var showEasyChat = model.SupportsEasyChat && (!connected || s.EasyChat is not null);
+            var showVoicePickup = model.SupportsVoicePickup && (!connected || s.VoicePickup is not null);
+            var showLdac = model.SupportsLdac && (!connected || s.Ldac is not null);
+
             ScGamingRow.Visibility = showGaming ? Visibility.Visible : Visibility.Collapsed;
             ScDualRow.Visibility = showDual ? Visibility.Visible : Visibility.Collapsed;
-            ScExtrasDivider.Visibility = showGaming && showDual ? Visibility.Visible : Visibility.Collapsed;
+            ScWearingRow.Visibility = showWearing ? Visibility.Visible : Visibility.Collapsed;
+            ScSoundFieldRow.Visibility = showSoundField ? Visibility.Visible : Visibility.Collapsed;
+            ScEasyChatRow.Visibility = showEasyChat ? Visibility.Visible : Visibility.Collapsed;
+            ScVoicePickupRow.Visibility = showVoicePickup ? Visibility.Visible : Visibility.Collapsed;
+            ScLdacRow.Visibility = showLdac ? Visibility.Visible : Visibility.Collapsed;
+
             if (showGaming) ScGamingCheck.IsChecked = s.GamingMode == true;
             if (showDual) ScDualCheck.IsChecked = s.DualConnection == true;
+            if (showWearing) ScWearingCheck.IsChecked = s.WearingDetection == true;
+            if (showSoundField) ScSoundFieldCheck.IsChecked = s.SoundField == true;
+            if (showEasyChat) ScEasyChatCheck.IsChecked = s.EasyChat == true;
+            if (showVoicePickup) ScVoicePickupCheck.IsChecked = s.VoicePickup == true;
+            if (showLdac) ScLdacCheck.IsChecked = s.Ldac == true;
 
-            // Equalizer (22 Presets + 8-band Custom EQ)
+            ScExtrasSection.Visibility = SyncDynamicCardDividers(ScExtrasStack) ? Visibility.Visible : Visibility.Collapsed;
+
+            // Device Settings & Alerts Card
+            var showAutoOff = model.SupportsAutoPowerOff && (!connected || s.AutoPowerOffEnabled is not null);
+            var showVolLimit = model.SupportsVolumeLimit && (!connected || s.VolumeLimitEnabled is not null);
+            var showTouchTone = model.SupportsTouchTone && (!connected || s.TouchTone is not null);
+            var showLowBat = model.SupportsLowBatteryPrompt && (!connected || s.LowBatteryPrompt is not null);
+            var showInEar = model.SupportsInEarTone && (!connected || s.InEarTone is not null);
+            var showFind = model.SupportsFindDevice;
+
+            ScAutoOffRow.Visibility = showAutoOff ? Visibility.Visible : Visibility.Collapsed;
+            ScVolLimitRow.Visibility = showVolLimit ? Visibility.Visible : Visibility.Collapsed;
+            ScTouchToneRow.Visibility = showTouchTone ? Visibility.Visible : Visibility.Collapsed;
+            ScLowBatPromptRow.Visibility = showLowBat ? Visibility.Visible : Visibility.Collapsed;
+            ScInEarToneRow.Visibility = showInEar ? Visibility.Visible : Visibility.Collapsed;
+            ScFindDeviceRow.Visibility = showFind ? Visibility.Visible : Visibility.Collapsed;
+
+            if (showAutoOff)
+            {
+                var choiceVal = s.AutoPowerOffEnabled == true ? Math.Clamp(s.AutoPowerOffDurationIndex ?? 2, 0, 3) : -1;
+                SelectChoice(ScAutoOffCombo, choiceVal);
+            }
+            if (showVolLimit)
+            {
+                var enabled = s.VolumeLimitEnabled == true;
+                ScVolLimitCheck.IsChecked = enabled;
+                ScVolLimitDbCombo.IsEnabled = enabled;
+                SelectChoice(ScVolLimitDbCombo, Math.Clamp(s.VolumeLimitDb ?? 90, 75, 100) / 5 * 5);
+            }
+            if (showTouchTone) ScTouchToneCheck.IsChecked = s.TouchTone == true;
+            if (showLowBat) ScLowBatPromptCheck.IsChecked = s.LowBatteryPrompt == true;
+            if (showInEar) ScInEarToneCheck.IsChecked = s.InEarTone == true;
+            if (showFind) ScFindDeviceBtn.Content = Loc.T(s.FindDeviceActive ? "Stop" : "Start");
+
+            ScDevicePrefsSection.Visibility = SyncDynamicCardDividers(ScDevicePrefsStack) ? Visibility.Visible : Visibility.Collapsed;
+
+            // Equalizer (firmware-aware presets + 8-band Custom EQ)
             ScEqSection.Visibility = model.SupportsEq ? Visibility.Visible : Visibility.Collapsed;
             if (model.Eq is { } eq)
             {
-                PopulateSoundcoreEqChoices(eq.PresetSet);
+                var resolvedSet = SoundcoreEqPresets.ResolvePresetSet(eq, s.FirmwareVersion);
+                PopulateSoundcoreEqChoices(resolvedSet);
                 var activePreset = s.EqPresetId ?? 0;
                 SelectChoice(ScEqCombo, activePreset);
 
@@ -1729,6 +1845,206 @@ public partial class MainWindow : Window
         {
             _updating = false;
         }
+    }
+
+    // ---- Stepped Dotted ANC Strength Track ---------------------------------
+
+    private void RenderAncDotSlider()
+    {
+        var canvas = ScAncDotCanvas;
+        canvas.Children.Clear();
+
+        var width = canvas.ActualWidth;
+        if (width < 40) return;
+
+        var steps = Math.Max(2, _scAncMaxLevel);
+        var current = Math.Clamp(_scAncLevel, 1, steps);
+        const double padX = 16.0;
+        const double trackY = 16.0;
+        var span = Math.Max(1.0, width - 2 * padX);
+        var stepW = span / (steps - 1);
+
+        // Background track rail
+        var bgRail = new Border
+        {
+            Width = span,
+            Height = 4,
+            CornerRadius = new CornerRadius(2),
+            IsHitTestVisible = false,
+        };
+        bgRail.SetResourceReference(Border.BackgroundProperty, "ControlStrongStrokeColorDefaultBrush");
+        bgRail.Opacity = 0.35;
+        Canvas.SetLeft(bgRail, padX);
+        Canvas.SetTop(bgRail, trackY - 2);
+        canvas.Children.Add(bgRail);
+
+        // Active accent fill segment from Step 1 to Current Step
+        var fillW = Math.Max(0, (current - 1) * stepW);
+        if (fillW > 0.5)
+        {
+            var activeRail = new Border
+            {
+                Width = fillW,
+                Height = 4,
+                CornerRadius = new CornerRadius(2),
+                IsHitTestVisible = false,
+            };
+            activeRail.SetResourceReference(Border.BackgroundProperty, "AccentFillColorDefaultBrush");
+            Canvas.SetLeft(activeRail, padX);
+            Canvas.SetTop(activeRail, trackY - 2);
+            canvas.Children.Add(activeRail);
+        }
+
+        // Step dots + number labels
+        for (var step = 1; step <= steps; step++)
+        {
+            var cx = padX + (step - 1) * stepW;
+            var isSelected = step == current;
+            var isPassed = step < current;
+
+            if (isSelected)
+            {
+                var halo = new System.Windows.Shapes.Ellipse
+                {
+                    Width = 24,
+                    Height = 24,
+                    Opacity = 0.24,
+                    IsHitTestVisible = false,
+                };
+                halo.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, "AccentFillColorDefaultBrush");
+                Canvas.SetLeft(halo, cx - 12);
+                Canvas.SetTop(halo, trackY - 12);
+                canvas.Children.Add(halo);
+
+                var outer = new System.Windows.Shapes.Ellipse
+                {
+                    Width = 16,
+                    Height = 16,
+                    IsHitTestVisible = false,
+                };
+                outer.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, "AccentFillColorDefaultBrush");
+                Canvas.SetLeft(outer, cx - 8);
+                Canvas.SetTop(outer, trackY - 8);
+                canvas.Children.Add(outer);
+
+                var core = new System.Windows.Shapes.Ellipse
+                {
+                    Width = 6,
+                    Height = 6,
+                    IsHitTestVisible = false,
+                };
+                core.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, "TextOnAccentFillColorPrimaryBrush");
+                Canvas.SetLeft(core, cx - 3);
+                Canvas.SetTop(core, trackY - 3);
+                canvas.Children.Add(core);
+            }
+            else if (isPassed)
+            {
+                var dot = new System.Windows.Shapes.Ellipse
+                {
+                    Width = 10,
+                    Height = 10,
+                    IsHitTestVisible = false,
+                };
+                dot.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, "AccentFillColorDefaultBrush");
+                Canvas.SetLeft(dot, cx - 5);
+                Canvas.SetTop(dot, trackY - 5);
+                canvas.Children.Add(dot);
+            }
+            else
+            {
+                var dot = new System.Windows.Shapes.Ellipse
+                {
+                    Width = 10,
+                    Height = 10,
+                    StrokeThickness = 2,
+                    IsHitTestVisible = false,
+                };
+                dot.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, "CardBackgroundFillColorDefaultBrush");
+                dot.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "ControlStrongStrokeColorDefaultBrush");
+                Canvas.SetLeft(dot, cx - 5);
+                Canvas.SetTop(dot, trackY - 5);
+                canvas.Children.Add(dot);
+            }
+
+            var lbl = new TextBlock
+            {
+                Text = step.ToString(),
+                FontSize = 11,
+                FontWeight = isSelected ? FontWeights.SemiBold : FontWeights.Normal,
+                Width = 24,
+                TextAlignment = TextAlignment.Center,
+                IsHitTestVisible = false,
+            };
+            lbl.SetResourceReference(TextBlock.ForegroundProperty,
+                isSelected ? "TextFillColorPrimaryBrush" : "TextFillColorSecondaryBrush");
+            Canvas.SetLeft(lbl, cx - 12);
+            Canvas.SetTop(lbl, trackY + 13);
+            canvas.Children.Add(lbl);
+        }
+    }
+
+    private int HitTestAncDotStep(double x)
+    {
+        var steps = Math.Max(2, _scAncMaxLevel);
+        const double padX = 16.0;
+        var span = Math.Max(1.0, ScAncDotCanvas.ActualWidth - 2 * padX);
+        var ratio = Math.Clamp((x - padX) / span, 0.0, 1.0);
+        return Math.Clamp((int)Math.Round(ratio * (steps - 1)) + 1, 1, steps);
+    }
+
+    private void SelectAncDotLevel(int level, bool sendNow)
+    {
+        if (_updating || ActiveSoundcoreService is not { } svc) return;
+        var clamped = Math.Clamp(level, 1, Math.Max(2, _scAncMaxLevel));
+        if (clamped == _scAncLevel && !sendNow) return;
+
+        _scAncLevel = clamped;
+        ScAncLevelText.Text = Loc.F("SoundcoreLevel", clamped);
+        RenderAncDotSlider();
+
+        _scAncLevelDebounce.Stop();
+        if (sendNow)
+        {
+            _ = SendAncDotLevelAsync(svc, clamped);
+        }
+        else
+        {
+            _scAncLevelDebounce.Start();
+        }
+    }
+
+    private async Task SendAncDotLevelAsync(SoundcoreService svc, int level)
+    {
+        if (!await svc.SetAncLevelAsync(level))
+            ShowMessage(Loc.T("CommandFailed"), MessageKind.Error);
+    }
+
+    private void ScAncDotCanvas_SizeChanged(object sender, SizeChangedEventArgs e) => RenderAncDotSlider();
+
+    private void ScAncDotCanvas_MouseDown(object sender, MouseButtonEventArgs e)
+    {
+        if (_updating || ActiveSoundcoreService is null) return;
+        _scAncDragging = true;
+        ScAncDotCanvas.CaptureMouse();
+        var step = HitTestAncDotStep(e.GetPosition(ScAncDotCanvas).X);
+        SelectAncDotLevel(step, sendNow: false);
+    }
+
+    private void ScAncDotCanvas_MouseMove(object sender, MouseEventArgs e)
+    {
+        if (!_scAncDragging || e.LeftButton != MouseButtonState.Pressed) return;
+        var step = HitTestAncDotStep(e.GetPosition(ScAncDotCanvas).X);
+        SelectAncDotLevel(step, sendNow: false);
+    }
+
+    private void ScAncDotCanvas_MouseUp(object sender, MouseButtonEventArgs e)
+    {
+        if (!_scAncDragging) return;
+        _scAncDragging = false;
+        ScAncDotCanvas.ReleaseMouseCapture();
+        var step = HitTestAncDotStep(e.GetPosition(ScAncDotCanvas).X);
+        SelectAncDotLevel(step, sendNow: true);
     }
 
     private short[] ReadSoundcoreBandSliders()
@@ -1788,13 +2104,14 @@ public partial class MainWindow : Window
             ShowMessage(Loc.T("CommandFailed"), MessageKind.Error);
     }
 
-    private void ScAncLevelSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    private async void ScTransMode_Click(object sender, RoutedEventArgs e)
     {
-        if (_updating || ActiveSoundcoreService is null) return;
-        var level = (int)Math.Round(ScAncLevelSlider.Value);
-        ScAncLevelText.Text = Loc.F("SoundcoreLevel", level);
-        _scAncLevelDebounce.Stop();
-        _scAncLevelDebounce.Start();
+        if (_updating || ActiveSoundcoreService is not { } svc) return;
+        var mode = ReferenceEquals(sender, ScTransVocalBtn)
+            ? SoundcoreTransparencyMode.VocalMode
+            : SoundcoreTransparencyMode.FullyTransparent;
+        if (!await svc.SetTransparencyModeAsync(mode))
+            ShowMessage(Loc.T("CommandFailed"), MessageKind.Error);
     }
 
     private async void ScWindNoise_Click(object sender, RoutedEventArgs e)
@@ -1815,6 +2132,97 @@ public partial class MainWindow : Window
     {
         if (_updating || ActiveSoundcoreService is not { } svc) return;
         if (!await svc.SetDualConnectionAsync(ScDualCheck.IsChecked == true))
+            ShowMessage(Loc.T("CommandFailed"), MessageKind.Error);
+    }
+
+    private async void ScWearing_Click(object sender, RoutedEventArgs e)
+    {
+        if (_updating || ActiveSoundcoreService is not { } svc) return;
+        if (!await svc.SetWearingDetectionAsync(ScWearingCheck.IsChecked == true))
+            ShowMessage(Loc.T("CommandFailed"), MessageKind.Error);
+    }
+
+    private async void ScSoundField_Click(object sender, RoutedEventArgs e)
+    {
+        if (_updating || ActiveSoundcoreService is not { } svc) return;
+        if (!await svc.SetSoundFieldAsync(ScSoundFieldCheck.IsChecked == true))
+            ShowMessage(Loc.T("CommandFailed"), MessageKind.Error);
+    }
+
+    private async void ScEasyChat_Click(object sender, RoutedEventArgs e)
+    {
+        if (_updating || ActiveSoundcoreService is not { } svc) return;
+        if (!await svc.SetEasyChatAsync(ScEasyChatCheck.IsChecked == true))
+            ShowMessage(Loc.T("CommandFailed"), MessageKind.Error);
+    }
+
+    private async void ScVoicePickup_Click(object sender, RoutedEventArgs e)
+    {
+        if (_updating || ActiveSoundcoreService is not { } svc) return;
+        if (!await svc.SetVoicePickupAsync(ScVoicePickupCheck.IsChecked == true))
+            ShowMessage(Loc.T("CommandFailed"), MessageKind.Error);
+    }
+
+    private async void ScLdac_Click(object sender, RoutedEventArgs e)
+    {
+        if (_updating || ActiveSoundcoreService is not { } svc) return;
+        if (!await svc.SetLdacAsync(ScLdacCheck.IsChecked == true))
+            ShowMessage(Loc.T("CommandFailed"), MessageKind.Error);
+    }
+
+    private async void ScAutoOffCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_updating || ActiveSoundcoreService is not { } svc || ScAutoOffCombo.SelectedItem is not Choice<int> choice) return;
+        var enabled = choice.Value >= 0;
+        var idx = enabled ? choice.Value : (svc.State.AutoPowerOffDurationIndex ?? 2);
+        if (!await svc.SetAutoPowerOffAsync(enabled, idx))
+            ShowMessage(Loc.T("CommandFailed"), MessageKind.Error);
+    }
+
+    private async void ScVolLimit_Click(object sender, RoutedEventArgs e)
+    {
+        if (_updating || ActiveSoundcoreService is not { } svc) return;
+        var enabled = ScVolLimitCheck.IsChecked == true;
+        var db = ScVolLimitDbCombo.SelectedItem is Choice<int> c ? c.Value : (svc.State.VolumeLimitDb ?? 90);
+        ScVolLimitDbCombo.IsEnabled = enabled;
+        if (!await svc.SetVolumeLimitAsync(enabled, db))
+            ShowMessage(Loc.T("CommandFailed"), MessageKind.Error);
+    }
+
+    private async void ScVolLimitDbCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_updating || ActiveSoundcoreService is not { } svc || ScVolLimitDbCombo.SelectedItem is not Choice<int> choice) return;
+        var enabled = ScVolLimitCheck.IsChecked == true;
+        if (!await svc.SetVolumeLimitAsync(enabled, choice.Value))
+            ShowMessage(Loc.T("CommandFailed"), MessageKind.Error);
+    }
+
+    private async void ScTouchTone_Click(object sender, RoutedEventArgs e)
+    {
+        if (_updating || ActiveSoundcoreService is not { } svc) return;
+        if (!await svc.SetTouchToneAsync(ScTouchToneCheck.IsChecked == true))
+            ShowMessage(Loc.T("CommandFailed"), MessageKind.Error);
+    }
+
+    private async void ScLowBatPrompt_Click(object sender, RoutedEventArgs e)
+    {
+        if (_updating || ActiveSoundcoreService is not { } svc) return;
+        if (!await svc.SetLowBatteryPromptAsync(ScLowBatPromptCheck.IsChecked == true))
+            ShowMessage(Loc.T("CommandFailed"), MessageKind.Error);
+    }
+
+    private async void ScInEarTone_Click(object sender, RoutedEventArgs e)
+    {
+        if (_updating || ActiveSoundcoreService is not { } svc) return;
+        if (!await svc.SetInEarToneAsync(ScInEarToneCheck.IsChecked == true))
+            ShowMessage(Loc.T("CommandFailed"), MessageKind.Error);
+    }
+
+    private async void ScFindDevice_Click(object sender, RoutedEventArgs e)
+    {
+        if (ActiveSoundcoreService is not { } svc) return;
+        var start = !svc.State.FindDeviceActive;
+        if (!await svc.SetFindDeviceAsync(start))
             ShowMessage(Loc.T("CommandFailed"), MessageKind.Error);
     }
 

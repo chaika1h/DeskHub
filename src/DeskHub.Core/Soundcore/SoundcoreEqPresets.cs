@@ -3,6 +3,12 @@ namespace DeskHub.Core.Soundcore;
 /// <summary>One built-in Soundcore EQ preset with its wire ID and 8-band curve (in tenths of a dB).</summary>
 public sealed record SoundcoreEqPreset(string Key, string Label, ushort Id, short[] Bands);
 
+/// <summary>One parametric filter entry in Soundcore's <c>03 8A</c> EQ packet (13 wire bytes).</summary>
+public readonly record struct SoundcoreParametricFilter(byte Type, float GainDb, float FrequencyHz, float Q);
+
+/// <summary>One parametric EQ preset with its command index and biquad filter definitions.</summary>
+public sealed record SoundcoreParametricPreset(string Key, string Label, ushort Id, SoundcoreParametricFilter[] Filters);
+
 public enum SoundcoreEqPresetSet
 {
     Common,
@@ -10,14 +16,18 @@ public enum SoundcoreEqPresetSet
     A3005,
     A3040,
     A3952,
+    A3956,
+    A3956Balanced,
 }
 
 /// <summary>
-/// Built-in 22-preset Soundcore EQ tables (matching OpenSCQ30 / official Soundcore app captures).
+/// Built-in Soundcore EQ tables (22-band classic tables plus Soundcore 5.0.35 parametric <c>03 8A</c> tables).
 /// </summary>
 public static class SoundcoreEqPresets
 {
     public static readonly string[] BandLabels = ["100", "200", "400", "800", "1.6k", "3.2k", "6.4k", "12.8k"];
+    public static readonly float[] CustomBandFrequenciesHz = [100f, 200f, 400f, 800f, 1600f, 3200f, 6400f, 12800f];
+    public const float CustomBandQ = 0.7f;
 
     public static readonly SoundcoreEqPreset[] Common =
     [
@@ -75,17 +85,114 @@ public static class SoundcoreEqPresets
         new("TrebleReducer", "Treble Reducer", 21, [0, 0, 0, -20, -30, -60, -40, -60]),
     ];
 
+    // ---- Soundcore 5.0.35 Parametric EQ (03 8A) tables for Liberty 5 Pro / Pro Max (D1203 / D1204) ----
+
+    private static readonly SoundcoreParametricFilter[] A3956SignatureFilters =
+    [
+        new(1, 3.0f, 30.0f, 0.3f),
+        new(1, 1.0f, 50.0f, 1.0f),
+        new(2, 1.5f, 7500.0f, 0.7f),
+    ];
+
+    private static readonly SoundcoreParametricFilter[] A3956ClearVocalsFilters =
+    [
+        new(0, -0.9f, 374.0f, 0.7f),
+        new(1, 2.4f, 607.0f, 0.3f),
+        new(2, 3.0f, 7024.0f, 0.7f),
+        new(1, 5.0f, 3200.0f, 0.7f),
+    ];
+
+    private static readonly SoundcoreParametricFilter[] A3956PowerfulBassFilters =
+    [
+        new(1, 6.0f, 80.0f, 0.5f),
+        new(1, 2.0f, 200.0f, 2.5f),
+        new(1, -1.5f, 522.0f, 1.3f),
+        new(1, 1.5f, 3900.0f, 0.5f),
+    ];
+
+    private static readonly SoundcoreParametricFilter[] A3956SoothingCalmFilters =
+    [
+        new(1, 3.0f, 75.0f, 0.7f),
+        new(1, 4.0f, 197.0f, 2.5f),
+        new(1, -5.0f, 3040.0f, 1.3f),
+        new(2, 1.0f, 5600.0f, 0.7f),
+    ];
+
+    public static readonly SoundcoreParametricPreset[] A3956Parametric =
+    [
+        new("SoundcoreSignature", "Soundcore Signature", 0, A3956SignatureFilters),
+        new("ClearVocals", "Clear Vocals", 1, A3956ClearVocalsFilters),
+        new("PowerfulBass", "Powerful Bass", 2, A3956PowerfulBassFilters),
+        new("SoothingCalm", "Soothing Calm", 3, A3956SoothingCalmFilters),
+    ];
+
+    public static readonly SoundcoreParametricPreset[] A3956BalancedParametric =
+    [
+        new("Balanced", "Balanced", 0, A3956SignatureFilters),
+        new("ClearVocals", "Clear Vocals", 1, A3956ClearVocalsFilters),
+        new("PowerfulBass", "Powerful Bass", 2, A3956PowerfulBassFilters),
+        new("SoothingCalm", "Soothing Calm", 3, A3956SoothingCalmFilters),
+        new("SoundcoreSignature", "Soundcore Signature", 4, A3956SignatureFilters),
+    ];
+
+    public static readonly SoundcoreEqPreset[] A3956 =
+    [
+        new("SoundcoreSignature", "Soundcore Signature", 0, [0, 0, 0, 0, 0, 0, 0, 0]),
+        new("ClearVocals", "Clear Vocals", 1, [-10, -10, 0, 20, 20, 50, 30, 30]),
+        new("PowerfulBass", "Powerful Bass", 2, [50, 20, -10, -10, 0, 15, 0, 0]),
+        new("SoothingCalm", "Soothing Calm", 3, [30, 40, 0, 0, -20, -50, 10, 10]),
+    ];
+
+    public static readonly SoundcoreEqPreset[] A3956Balanced =
+    [
+        new("Balanced", "Balanced", 0, [0, 0, 0, 0, 0, 0, 0, 0]),
+        new("ClearVocals", "Clear Vocals", 1, [-10, -10, 0, 20, 20, 50, 30, 30]),
+        new("PowerfulBass", "Powerful Bass", 2, [50, 20, -10, -10, 0, 15, 0, 0]),
+        new("SoothingCalm", "Soothing Calm", 3, [30, 40, 0, 0, -20, -50, 10, 10]),
+        new("SoundcoreSignature", "Soundcore Signature", 4, [0, 0, 0, 0, 0, 0, 0, 0]),
+    ];
+
+    /// <summary>
+    /// Resolves the active preset set for a model + firmware (Liberty 5 Pro / Pro Max switch to
+    /// <see cref="SoundcoreEqPresetSet.A3956Balanced"/> on firmware ranges 348..398, 448..498, 548..598, 648..698).
+    /// </summary>
+    public static SoundcoreEqPresetSet ResolvePresetSet(SoundcoreEqSpec eq, string? firmware)
+    {
+        if (eq.PresetSet == SoundcoreEqPresetSet.A3956 && !string.IsNullOrWhiteSpace(firmware))
+        {
+            var digits = firmware.Replace(".", string.Empty, StringComparison.Ordinal).Trim();
+            if (int.TryParse(digits, out var n) &&
+                ((n >= 348 && n <= 398) ||
+                 (n >= 448 && n <= 498) ||
+                 (n >= 548 && n <= 598) ||
+                 (n >= 648 && n <= 698)))
+            {
+                return SoundcoreEqPresetSet.A3956Balanced;
+            }
+        }
+        return eq.PresetSet;
+    }
+
     public static SoundcoreEqPreset[] ForSet(SoundcoreEqPresetSet set) => set switch
     {
         SoundcoreEqPresetSet.Type2 => Type2,
         SoundcoreEqPresetSet.A3005 => A3005,
         SoundcoreEqPresetSet.A3040 => A3040,
         SoundcoreEqPresetSet.A3952 => A3952,
+        SoundcoreEqPresetSet.A3956 => A3956,
+        SoundcoreEqPresetSet.A3956Balanced => A3956Balanced,
         _ => Common,
     };
 
     public static SoundcoreEqPreset? Find(SoundcoreEqPresetSet set, ushort id) =>
         Array.Find(ForSet(set), p => p.Id == id);
+
+    public static SoundcoreParametricPreset? FindParametric(SoundcoreEqPresetSet set, ushort id) => set switch
+    {
+        SoundcoreEqPresetSet.A3956Balanced => Array.Find(A3956BalancedParametric, p => p.Id == id),
+        SoundcoreEqPresetSet.A3956 => Array.Find(A3956Parametric, p => p.Id == id),
+        _ => null,
+    };
 
     private static SoundcoreEqPreset[] BuildType2()
     {

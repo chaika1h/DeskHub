@@ -1477,7 +1477,11 @@
 
                                     <StackPanel Grid.Column="0">
                                         <Grid Margin="0,0,0,5">
-                                            <TextBlock Text="{DynamicResource S.LeftBud}" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" VerticalAlignment="Bottom" />
+                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Bottom">
+                                                <TextBlock Text="{DynamicResource S.LeftBud}" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                                <TextBlock x:Name="ScLeftChargingText" Text=" ⚡" FontSize="11.5"
+                                                           Foreground="{DynamicResource SystemFillColorSuccessBrush}" Visibility="Collapsed" />
+                                            </StackPanel>
                                             <TextBlock x:Name="ScLeftBatteryText" Text="—" FontSize="18" FontWeight="SemiBold" HorizontalAlignment="Right" />
                                         </Grid>
                                         <ProgressBar x:Name="ScLeftBar" Height="4" Minimum="0" Maximum="100" Value="0" />
@@ -1485,7 +1489,11 @@
 
                                     <StackPanel Grid.Column="2">
                                         <Grid Margin="0,0,0,5">
-                                            <TextBlock Text="{DynamicResource S.RightBud}" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" VerticalAlignment="Bottom" />
+                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Bottom">
+                                                <TextBlock Text="{DynamicResource S.RightBud}" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                                <TextBlock x:Name="ScRightChargingText" Text=" ⚡" FontSize="11.5"
+                                                           Foreground="{DynamicResource SystemFillColorSuccessBrush}" Visibility="Collapsed" />
+                                            </StackPanel>
                                             <TextBlock x:Name="ScRightBatteryText" Text="—" FontSize="18" FontWeight="SemiBold" HorizontalAlignment="Right" />
                                         </Grid>
                                         <ProgressBar x:Name="ScRightBar" Height="4" Minimum="0" Maximum="100" Value="0" />
@@ -1493,7 +1501,11 @@
 
                                     <StackPanel x:Name="ScCasePanel" Grid.Column="4">
                                         <Grid Margin="0,0,0,5">
-                                            <TextBlock Text="{DynamicResource S.CaseBattery}" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" VerticalAlignment="Bottom" />
+                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Bottom">
+                                                <TextBlock Text="{DynamicResource S.CaseBattery}" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                                <TextBlock x:Name="ScCaseChargingText" Text=" ⚡" FontSize="11.5"
+                                                           Foreground="{DynamicResource SystemFillColorSuccessBrush}" Visibility="Collapsed" />
+                                            </StackPanel>
                                             <TextBlock x:Name="ScCaseBatteryText" Text="—" FontSize="18" FontWeight="SemiBold" HorizontalAlignment="Right" />
                                         </Grid>
                                         <ProgressBar x:Name="ScCaseBar" Height="4" Minimum="0" Maximum="100" Value="0" />
@@ -1538,7 +1550,7 @@
                                                     </UniformGrid>
                                                 </StackPanel>
 
-                                                <!-- V2 Manual vs Adaptive ANC -->
+                                                <!-- V2 / TLV Manual vs Adaptive ANC -->
                                                 <StackPanel x:Name="ScAncKindRow" Visibility="Collapsed">
                                                     <Border Style="{StaticResource CardDivider}" />
                                                     <TextBlock Text="{DynamicResource S.SoundcoreAncMode}" Style="{StaticResource RowDescription}" Margin="0,0,0,8" />
@@ -1550,17 +1562,33 @@
                                                     </UniformGrid>
                                                 </StackPanel>
 
-                                                <!-- ANC Strength Slider (1..3 or 1..5) -->
+                                                <!-- Transparency Sub-mode (Fully Transparent vs Vocal Mode) -->
+                                                <StackPanel x:Name="ScTransparencyModeRow" Visibility="Collapsed">
+                                                    <Border Style="{StaticResource CardDivider}" />
+                                                    <TextBlock Text="{DynamicResource S.SoundcoreTransparencyMode}" Style="{StaticResource RowDescription}" Margin="0,0,0,8" />
+                                                    <UniformGrid Columns="2">
+                                                        <RadioButton x:Name="ScTransFullBtn" GroupName="ScTransMode" Style="{StaticResource SegmentPill}"
+                                                                     Content="{DynamicResource S.FullyTransparent}" Click="ScTransMode_Click" Margin="0,0,6,0" />
+                                                        <RadioButton x:Name="ScTransVocalBtn" GroupName="ScTransMode" Style="{StaticResource SegmentPill}"
+                                                                     Content="{DynamicResource S.VocalMode}" Click="ScTransMode_Click" Margin="6,0,0,0" />
+                                                    </UniformGrid>
+                                                </StackPanel>
+
+                                                <!-- Stepped Dotted ANC Strength Track (1..3 or 1..5) -->
                                                 <StackPanel x:Name="ScAncLevelRow" Visibility="Collapsed">
                                                     <Border Style="{StaticResource CardDivider}" />
-                                                    <Grid Margin="0,0,0,6">
+                                                    <Grid Margin="0,0,0,8">
                                                         <TextBlock Text="{DynamicResource S.AncStrength}" Style="{StaticResource RowTitle}" VerticalAlignment="Center" />
                                                         <Border Style="{StaticResource ValuePill}" HorizontalAlignment="Right">
                                                             <TextBlock x:Name="ScAncLevelText" Text="Level 5" FontSize="11.5" FontWeight="SemiBold" />
                                                         </Border>
                                                     </Grid>
-                                                    <Slider x:Name="ScAncLevelSlider" Minimum="1" Maximum="5" TickFrequency="1"
-                                                            IsSnapToTickEnabled="True" Value="5" ValueChanged="ScAncLevelSlider_ValueChanged" />
+                                                    <Canvas x:Name="ScAncDotCanvas" Height="46" Margin="2,2,2,0"
+                                                            Background="Transparent" Cursor="Hand"
+                                                            SizeChanged="ScAncDotCanvas_SizeChanged"
+                                                            MouseLeftButtonDown="ScAncDotCanvas_MouseDown"
+                                                            MouseMove="ScAncDotCanvas_MouseMove"
+                                                            MouseLeftButtonUp="ScAncDotCanvas_MouseUp" />
                                                 </StackPanel>
 
                                                 <!-- Wind Noise Reduction -->
@@ -1584,11 +1612,11 @@
                                         </Border>
                                     </StackPanel>
 
-                                    <!-- Extras: Gaming Mode & Dual Connection -->
+                                    <!-- Features Card (capability- & state-gated rows with automatic dividers) -->
                                     <StackPanel x:Name="ScExtrasSection" Visibility="Collapsed">
                                         <TextBlock Text="{DynamicResource S.Features}" Style="{StaticResource SectionHeader}" />
                                         <Border Style="{StaticResource Card}">
-                                            <StackPanel>
+                                            <StackPanel x:Name="ScExtrasStack">
                                                 <Grid x:Name="ScGamingRow" Style="{StaticResource RowGrid}" Visibility="Collapsed">
                                                     <Grid.ColumnDefinitions>
                                                         <ColumnDefinition Width="Auto" />
@@ -1598,11 +1626,11 @@
                                                     <TextBlock Text="&#xE7FC;" Style="{StaticResource RowIcon}" />
                                                     <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,10,0">
                                                         <TextBlock Text="{DynamicResource S.GamingMode}" Style="{StaticResource RowTitle}" />
-                                                        <TextBlock Text="{DynamicResource S.GamingModeHint}" Style="{StaticResource RowDescription}" />
+                                                        <TextBlock Text="{DynamicResource S.SoundcoreGamingHint}" Style="{StaticResource RowDescription}" />
                                                     </StackPanel>
                                                     <CheckBox x:Name="ScGamingCheck" Grid.Column="2" Style="{StaticResource FluentToggle}" Click="ScGaming_Click" />
                                                 </Grid>
-                                                <Border x:Name="ScExtrasDivider" Style="{StaticResource CardDivider}" Visibility="Collapsed" />
+                                                <Border Tag="divider" Style="{StaticResource CardDivider}" Visibility="Collapsed" />
                                                 <Grid x:Name="ScDualRow" Style="{StaticResource RowGrid}" Visibility="Collapsed">
                                                     <Grid.ColumnDefinitions>
                                                         <ColumnDefinition Width="Auto" />
@@ -1616,87 +1644,254 @@
                                                     </StackPanel>
                                                     <CheckBox x:Name="ScDualCheck" Grid.Column="2" Style="{StaticResource FluentToggle}" Click="ScDual_Click" />
                                                 </Grid>
+                                                <Border Tag="divider" Style="{StaticResource CardDivider}" Visibility="Collapsed" />
+                                                <Grid x:Name="ScWearingRow" Style="{StaticResource RowGrid}" Visibility="Collapsed">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Text="&#xE7F6;" Style="{StaticResource RowIcon}" />
+                                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,10,0">
+                                                        <TextBlock Text="{DynamicResource S.WearingDetection}" Style="{StaticResource RowTitle}" />
+                                                        <TextBlock Text="{DynamicResource S.WearingDetectionHint}" Style="{StaticResource RowDescription}" />
+                                                    </StackPanel>
+                                                    <CheckBox x:Name="ScWearingCheck" Grid.Column="2" Style="{StaticResource FluentToggle}" Click="ScWearing_Click" />
+                                                </Grid>
+                                                <Border Tag="divider" Style="{StaticResource CardDivider}" Visibility="Collapsed" />
+                                                <Grid x:Name="ScSoundFieldRow" Style="{StaticResource RowGrid}" Visibility="Collapsed">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Text="&#xE7F5;" Style="{StaticResource RowIcon}" />
+                                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,10,0">
+                                                        <TextBlock Text="{DynamicResource S.SoundField}" Style="{StaticResource RowTitle}" />
+                                                        <TextBlock Text="{DynamicResource S.SoundFieldHint}" Style="{StaticResource RowDescription}" />
+                                                    </StackPanel>
+                                                    <CheckBox x:Name="ScSoundFieldCheck" Grid.Column="2" Style="{StaticResource FluentToggle}" Click="ScSoundField_Click" />
+                                                </Grid>
+                                                <Border Tag="divider" Style="{StaticResource CardDivider}" Visibility="Collapsed" />
+                                                <Grid x:Name="ScEasyChatRow" Style="{StaticResource RowGrid}" Visibility="Collapsed">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Text="&#xE8BD;" Style="{StaticResource RowIcon}" />
+                                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,10,0">
+                                                        <TextBlock Text="{DynamicResource S.EasyChat}" Style="{StaticResource RowTitle}" />
+                                                        <TextBlock Text="{DynamicResource S.EasyChatHint}" Style="{StaticResource RowDescription}" />
+                                                    </StackPanel>
+                                                    <CheckBox x:Name="ScEasyChatCheck" Grid.Column="2" Style="{StaticResource FluentToggle}" Click="ScEasyChat_Click" />
+                                                </Grid>
+                                                <Border Tag="divider" Style="{StaticResource CardDivider}" Visibility="Collapsed" />
+                                                <Grid x:Name="ScVoicePickupRow" Style="{StaticResource RowGrid}" Visibility="Collapsed">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Text="&#xE720;" Style="{StaticResource RowIcon}" />
+                                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,10,0">
+                                                        <TextBlock Text="{DynamicResource S.VoicePickup}" Style="{StaticResource RowTitle}" />
+                                                        <TextBlock Text="{DynamicResource S.VoicePickupHint}" Style="{StaticResource RowDescription}" />
+                                                    </StackPanel>
+                                                    <CheckBox x:Name="ScVoicePickupCheck" Grid.Column="2" Style="{StaticResource FluentToggle}" Click="ScVoicePickup_Click" />
+                                                </Grid>
+                                                <Border Tag="divider" Style="{StaticResource CardDivider}" Visibility="Collapsed" />
+                                                <Grid x:Name="ScLdacRow" Style="{StaticResource RowGrid}" Visibility="Collapsed">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Text="&#xEC4F;" Style="{StaticResource RowIcon}" />
+                                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,10,0">
+                                                        <TextBlock Text="{DynamicResource S.LdacAudio}" Style="{StaticResource RowTitle}" />
+                                                        <TextBlock Text="{DynamicResource S.LdacAudioHint}" Style="{StaticResource RowDescription}" />
+                                                    </StackPanel>
+                                                    <CheckBox x:Name="ScLdacCheck" Grid.Column="2" Style="{StaticResource FluentToggle}" Click="ScLdac_Click" />
+                                                </Grid>
                                             </StackPanel>
                                         </Border>
                                     </StackPanel>
                                 </StackPanel>
 
-                                <!-- Right Column: 22-Preset + 8-Band Custom Equalizer -->
-                                <StackPanel x:Name="ScEqSection" Grid.Column="2">
-                                    <TextBlock Text="{DynamicResource S.Sound}" Style="{StaticResource SectionHeader}" />
-                                    <Border Style="{StaticResource Card}">
-                                        <StackPanel>
-                                            <Grid Style="{StaticResource RowGrid}">
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="Auto" />
-                                                    <ColumnDefinition Width="*" />
-                                                    <ColumnDefinition Width="Auto" />
-                                                </Grid.ColumnDefinitions>
-                                                <TextBlock Text="&#xE9E9;" Style="{StaticResource RowIcon}" />
-                                                <TextBlock Grid.Column="1" Text="{DynamicResource S.Equalizer}" Style="{StaticResource RowTitle}" VerticalAlignment="Center" />
-                                                <ComboBox x:Name="ScEqCombo" Grid.Column="2" MinWidth="170" DisplayMemberPath="Label" SelectionChanged="ScEqCombo_SelectionChanged" />
-                                            </Grid>
+                                <!-- Right Column: Equalizer + Device Preferences & Alerts -->
+                                <StackPanel Grid.Column="2">
+                                    <StackPanel x:Name="ScEqSection">
+                                        <TextBlock Text="{DynamicResource S.Sound}" Style="{StaticResource SectionHeader}" />
+                                        <Border Style="{StaticResource Card}">
+                                            <StackPanel>
+                                                <Grid Style="{StaticResource RowGrid}">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Text="&#xE9E9;" Style="{StaticResource RowIcon}" />
+                                                    <TextBlock Grid.Column="1" Text="{DynamicResource S.Equalizer}" Style="{StaticResource RowTitle}" VerticalAlignment="Center" />
+                                                    <ComboBox x:Name="ScEqCombo" Grid.Column="2" MinWidth="170" DisplayMemberPath="Label" SelectionChanged="ScEqCombo_SelectionChanged" />
+                                                </Grid>
 
-                                            <Border Style="{StaticResource CardDivider}" />
+                                                <Border Style="{StaticResource CardDivider}" />
 
-                                            <Grid Margin="0,0,0,8">
-                                                <TextBlock Text="{DynamicResource S.CustomEq8Band}" Style="{StaticResource RowDescription}" VerticalAlignment="Center" />
-                                                <Button HorizontalAlignment="Right" Padding="9,3" FontSize="11.5"
-                                                        Content="{DynamicResource S.ResetFlat}" Click="ScEqResetFlat_Click" />
-                                            </Grid>
+                                                <Grid Margin="0,0,0,8">
+                                                    <TextBlock Text="{DynamicResource S.CustomEq8Band}" Style="{StaticResource RowDescription}" VerticalAlignment="Center" />
+                                                    <Button HorizontalAlignment="Right" Padding="9,3" FontSize="11.5"
+                                                            Content="{DynamicResource S.ResetFlat}" Click="ScEqResetFlat_Click" />
+                                                </Grid>
 
-                                            <!-- 8-Band Sliders (-6.0 dB to +6.0 dB in 0.5 dB steps) -->
-                                            <Grid Margin="0,2,0,0">
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="38" />
-                                                    <ColumnDefinition Width="*" />
-                                                    <ColumnDefinition Width="46" />
-                                                </Grid.ColumnDefinitions>
-                                                <Grid.RowDefinitions>
-                                                    <RowDefinition Height="26" />
-                                                    <RowDefinition Height="26" />
-                                                    <RowDefinition Height="26" />
-                                                    <RowDefinition Height="26" />
-                                                    <RowDefinition Height="26" />
-                                                    <RowDefinition Height="26" />
-                                                    <RowDefinition Height="26" />
-                                                    <RowDefinition Height="26" />
-                                                </Grid.RowDefinitions>
+                                                <!-- 8-Band Sliders (-6.0 dB to +6.0 dB in 0.5 dB steps) -->
+                                                <Grid Margin="0,2,0,0">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="38" />
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="46" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <Grid.RowDefinitions>
+                                                        <RowDefinition Height="26" />
+                                                        <RowDefinition Height="26" />
+                                                        <RowDefinition Height="26" />
+                                                        <RowDefinition Height="26" />
+                                                        <RowDefinition Height="26" />
+                                                        <RowDefinition Height="26" />
+                                                        <RowDefinition Height="26" />
+                                                        <RowDefinition Height="26" />
+                                                    </Grid.RowDefinitions>
 
-                                                <TextBlock Grid.Row="0" Grid.Column="0" Text="100" FontSize="11.5" Foreground="{DynamicResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
-                                                <Slider x:Name="ScBand0" Grid.Row="0" Grid.Column="1" Minimum="-6" Maximum="6" TickFrequency="0.5" IsSnapToTickEnabled="True" VerticalAlignment="Center" ValueChanged="ScBandSlider_ValueChanged" />
-                                                <TextBlock x:Name="ScBandVal0" Grid.Row="0" Grid.Column="2" Text="0 dB" FontSize="11.5" HorizontalAlignment="Right" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                                    <TextBlock Grid.Row="0" Grid.Column="0" Text="100" FontSize="11.5" Foreground="{DynamicResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
+                                                    <Slider x:Name="ScBand0" Grid.Row="0" Grid.Column="1" Minimum="-6" Maximum="6" TickFrequency="0.5" IsSnapToTickEnabled="True" VerticalAlignment="Center" ValueChanged="ScBandSlider_ValueChanged" />
+                                                    <TextBlock x:Name="ScBandVal0" Grid.Row="0" Grid.Column="2" Text="0 dB" FontSize="11.5" HorizontalAlignment="Right" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
 
-                                                <TextBlock Grid.Row="1" Grid.Column="0" Text="200" FontSize="11.5" Foreground="{DynamicResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
-                                                <Slider x:Name="ScBand1" Grid.Row="1" Grid.Column="1" Minimum="-6" Maximum="6" TickFrequency="0.5" IsSnapToTickEnabled="True" VerticalAlignment="Center" ValueChanged="ScBandSlider_ValueChanged" />
-                                                <TextBlock x:Name="ScBandVal1" Grid.Row="1" Grid.Column="2" Text="0 dB" FontSize="11.5" HorizontalAlignment="Right" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                                    <TextBlock Grid.Row="1" Grid.Column="0" Text="200" FontSize="11.5" Foreground="{DynamicResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
+                                                    <Slider x:Name="ScBand1" Grid.Row="1" Grid.Column="1" Minimum="-6" Maximum="6" TickFrequency="0.5" IsSnapToTickEnabled="True" VerticalAlignment="Center" ValueChanged="ScBandSlider_ValueChanged" />
+                                                    <TextBlock x:Name="ScBandVal1" Grid.Row="1" Grid.Column="2" Text="0 dB" FontSize="11.5" HorizontalAlignment="Right" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
 
-                                                <TextBlock Grid.Row="2" Grid.Column="0" Text="400" FontSize="11.5" Foreground="{DynamicResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
-                                                <Slider x:Name="ScBand2" Grid.Row="2" Grid.Column="1" Minimum="-6" Maximum="6" TickFrequency="0.5" IsSnapToTickEnabled="True" VerticalAlignment="Center" ValueChanged="ScBandSlider_ValueChanged" />
-                                                <TextBlock x:Name="ScBandVal2" Grid.Row="2" Grid.Column="2" Text="0 dB" FontSize="11.5" HorizontalAlignment="Right" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                                    <TextBlock Grid.Row="2" Grid.Column="0" Text="400" FontSize="11.5" Foreground="{DynamicResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
+                                                    <Slider x:Name="ScBand2" Grid.Row="2" Grid.Column="1" Minimum="-6" Maximum="6" TickFrequency="0.5" IsSnapToTickEnabled="True" VerticalAlignment="Center" ValueChanged="ScBandSlider_ValueChanged" />
+                                                    <TextBlock x:Name="ScBandVal2" Grid.Row="2" Grid.Column="2" Text="0 dB" FontSize="11.5" HorizontalAlignment="Right" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
 
-                                                <TextBlock Grid.Row="3" Grid.Column="0" Text="800" FontSize="11.5" Foreground="{DynamicResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
-                                                <Slider x:Name="ScBand3" Grid.Row="3" Grid.Column="1" Minimum="-6" Maximum="6" TickFrequency="0.5" IsSnapToTickEnabled="True" VerticalAlignment="Center" ValueChanged="ScBandSlider_ValueChanged" />
-                                                <TextBlock x:Name="ScBandVal3" Grid.Row="3" Grid.Column="2" Text="0 dB" FontSize="11.5" HorizontalAlignment="Right" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                                    <TextBlock Grid.Row="3" Grid.Column="0" Text="800" FontSize="11.5" Foreground="{DynamicResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
+                                                    <Slider x:Name="ScBand3" Grid.Row="3" Grid.Column="1" Minimum="-6" Maximum="6" TickFrequency="0.5" IsSnapToTickEnabled="True" VerticalAlignment="Center" ValueChanged="ScBandSlider_ValueChanged" />
+                                                    <TextBlock x:Name="ScBandVal3" Grid.Row="3" Grid.Column="2" Text="0 dB" FontSize="11.5" HorizontalAlignment="Right" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
 
-                                                <TextBlock Grid.Row="4" Grid.Column="0" Text="1.6k" FontSize="11.5" Foreground="{DynamicResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
-                                                <Slider x:Name="ScBand4" Grid.Row="4" Grid.Column="1" Minimum="-6" Maximum="6" TickFrequency="0.5" IsSnapToTickEnabled="True" VerticalAlignment="Center" ValueChanged="ScBandSlider_ValueChanged" />
-                                                <TextBlock x:Name="ScBandVal4" Grid.Row="4" Grid.Column="2" Text="0 dB" FontSize="11.5" HorizontalAlignment="Right" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                                    <TextBlock Grid.Row="4" Grid.Column="0" Text="1.6k" FontSize="11.5" Foreground="{DynamicResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
+                                                    <Slider x:Name="ScBand4" Grid.Row="4" Grid.Column="1" Minimum="-6" Maximum="6" TickFrequency="0.5" IsSnapToTickEnabled="True" VerticalAlignment="Center" ValueChanged="ScBandSlider_ValueChanged" />
+                                                    <TextBlock x:Name="ScBandVal4" Grid.Row="4" Grid.Column="2" Text="0 dB" FontSize="11.5" HorizontalAlignment="Right" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
 
-                                                <TextBlock Grid.Row="5" Grid.Column="0" Text="3.2k" FontSize="11.5" Foreground="{DynamicResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
-                                                <Slider x:Name="ScBand5" Grid.Row="5" Grid.Column="1" Minimum="-6" Maximum="6" TickFrequency="0.5" IsSnapToTickEnabled="True" VerticalAlignment="Center" ValueChanged="ScBandSlider_ValueChanged" />
-                                                <TextBlock x:Name="ScBandVal5" Grid.Row="5" Grid.Column="2" Text="0 dB" FontSize="11.5" HorizontalAlignment="Right" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                                    <TextBlock Grid.Row="5" Grid.Column="0" Text="3.2k" FontSize="11.5" Foreground="{DynamicResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
+                                                    <Slider x:Name="ScBand5" Grid.Row="5" Grid.Column="1" Minimum="-6" Maximum="6" TickFrequency="0.5" IsSnapToTickEnabled="True" VerticalAlignment="Center" ValueChanged="ScBandSlider_ValueChanged" />
+                                                    <TextBlock x:Name="ScBandVal5" Grid.Row="5" Grid.Column="2" Text="0 dB" FontSize="11.5" HorizontalAlignment="Right" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
 
-                                                <TextBlock Grid.Row="6" Grid.Column="0" Text="6.4k" FontSize="11.5" Foreground="{DynamicResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
-                                                <Slider x:Name="ScBand6" Grid.Row="6" Grid.Column="1" Minimum="-6" Maximum="6" TickFrequency="0.5" IsSnapToTickEnabled="True" VerticalAlignment="Center" ValueChanged="ScBandSlider_ValueChanged" />
-                                                <TextBlock x:Name="ScBandVal6" Grid.Row="6" Grid.Column="2" Text="0 dB" FontSize="11.5" HorizontalAlignment="Right" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                                    <TextBlock Grid.Row="6" Grid.Column="0" Text="6.4k" FontSize="11.5" Foreground="{DynamicResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
+                                                    <Slider x:Name="ScBand6" Grid.Row="6" Grid.Column="1" Minimum="-6" Maximum="6" TickFrequency="0.5" IsSnapToTickEnabled="True" VerticalAlignment="Center" ValueChanged="ScBandSlider_ValueChanged" />
+                                                    <TextBlock x:Name="ScBandVal6" Grid.Row="6" Grid.Column="2" Text="0 dB" FontSize="11.5" HorizontalAlignment="Right" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
 
-                                                <TextBlock Grid.Row="7" Grid.Column="0" Text="12.8k" FontSize="11.5" Foreground="{DynamicResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
-                                                <Slider x:Name="ScBand7" Grid.Row="7" Grid.Column="1" Minimum="-6" Maximum="6" TickFrequency="0.5" IsSnapToTickEnabled="True" VerticalAlignment="Center" ValueChanged="ScBandSlider_ValueChanged" />
-                                                <TextBlock x:Name="ScBandVal7" Grid.Row="7" Grid.Column="2" Text="0 dB" FontSize="11.5" HorizontalAlignment="Right" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
-                                            </Grid>
-                                        </StackPanel>
-                                    </Border>
+                                                    <TextBlock Grid.Row="7" Grid.Column="0" Text="12.8k" FontSize="11.5" Foreground="{DynamicResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
+                                                    <Slider x:Name="ScBand7" Grid.Row="7" Grid.Column="1" Minimum="-6" Maximum="6" TickFrequency="0.5" IsSnapToTickEnabled="True" VerticalAlignment="Center" ValueChanged="ScBandSlider_ValueChanged" />
+                                                    <TextBlock x:Name="ScBandVal7" Grid.Row="7" Grid.Column="2" Text="0 dB" FontSize="11.5" HorizontalAlignment="Right" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                                </Grid>
+                                            </StackPanel>
+                                        </Border>
+                                    </StackPanel>
+
+                                    <!-- Device Settings & Prompts Card -->
+                                    <StackPanel x:Name="ScDevicePrefsSection" Visibility="Collapsed">
+                                        <TextBlock Text="{DynamicResource S.Settings}" Style="{StaticResource SectionHeader}" />
+                                        <Border Style="{StaticResource Card}">
+                                            <StackPanel x:Name="ScDevicePrefsStack">
+                                                <Grid x:Name="ScAutoOffRow" Style="{StaticResource RowGrid}" Visibility="Collapsed">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Text="&#xE7E8;" Style="{StaticResource RowIcon}" />
+                                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,10,0">
+                                                        <TextBlock Text="{DynamicResource S.AutoPowerOff}" Style="{StaticResource RowTitle}" />
+                                                        <TextBlock Text="{DynamicResource S.AutoPowerOffHint}" Style="{StaticResource RowDescription}" />
+                                                    </StackPanel>
+                                                    <ComboBox x:Name="ScAutoOffCombo" Grid.Column="2" MinWidth="106" DisplayMemberPath="Label" SelectionChanged="ScAutoOffCombo_SelectionChanged" />
+                                                </Grid>
+                                                <Border Tag="divider" Style="{StaticResource CardDivider}" Visibility="Collapsed" />
+                                                <Grid x:Name="ScVolLimitRow" Style="{StaticResource RowGrid}" Visibility="Collapsed">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Text="&#xE995;" Style="{StaticResource RowIcon}" />
+                                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,10,0">
+                                                        <TextBlock Text="{DynamicResource S.VolumeLimit}" Style="{StaticResource RowTitle}" />
+                                                        <TextBlock Text="{DynamicResource S.VolumeLimitHint}" Style="{StaticResource RowDescription}" />
+                                                    </StackPanel>
+                                                    <ComboBox x:Name="ScVolLimitDbCombo" Grid.Column="2" MinWidth="78" Margin="0,0,8,0" DisplayMemberPath="Label" SelectionChanged="ScVolLimitDbCombo_SelectionChanged" />
+                                                    <CheckBox x:Name="ScVolLimitCheck" Grid.Column="3" Style="{StaticResource FluentToggle}" Click="ScVolLimit_Click" />
+                                                </Grid>
+                                                <Border Tag="divider" Style="{StaticResource CardDivider}" Visibility="Collapsed" />
+                                                <Grid x:Name="ScTouchToneRow" Style="{StaticResource RowGrid}" Visibility="Collapsed">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Text="&#xE8D6;" Style="{StaticResource RowIcon}" />
+                                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,10,0">
+                                                        <TextBlock Text="{DynamicResource S.TouchTone}" Style="{StaticResource RowTitle}" />
+                                                        <TextBlock Text="{DynamicResource S.TouchToneHint}" Style="{StaticResource RowDescription}" />
+                                                    </StackPanel>
+                                                    <CheckBox x:Name="ScTouchToneCheck" Grid.Column="2" Style="{StaticResource FluentToggle}" Click="ScTouchTone_Click" />
+                                                </Grid>
+                                                <Border Tag="divider" Style="{StaticResource CardDivider}" Visibility="Collapsed" />
+                                                <Grid x:Name="ScLowBatPromptRow" Style="{StaticResource RowGrid}" Visibility="Collapsed">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Text="&#xE851;" Style="{StaticResource RowIcon}" />
+                                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,10,0">
+                                                        <TextBlock Text="{DynamicResource S.LowBatteryPrompt}" Style="{StaticResource RowTitle}" />
+                                                        <TextBlock Text="{DynamicResource S.LowBatteryPromptHint}" Style="{StaticResource RowDescription}" />
+                                                    </StackPanel>
+                                                    <CheckBox x:Name="ScLowBatPromptCheck" Grid.Column="2" Style="{StaticResource FluentToggle}" Click="ScLowBatPrompt_Click" />
+                                                </Grid>
+                                                <Border Tag="divider" Style="{StaticResource CardDivider}" Visibility="Collapsed" />
+                                                <Grid x:Name="ScInEarToneRow" Style="{StaticResource RowGrid}" Visibility="Collapsed">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Text="&#xEA8F;" Style="{StaticResource RowIcon}" />
+                                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,10,0">
+                                                        <TextBlock Text="{DynamicResource S.InEarTone}" Style="{StaticResource RowTitle}" />
+                                                        <TextBlock Text="{DynamicResource S.InEarToneHint}" Style="{StaticResource RowDescription}" />
+                                                    </StackPanel>
+                                                    <CheckBox x:Name="ScInEarToneCheck" Grid.Column="2" Style="{StaticResource FluentToggle}" Click="ScInEarTone_Click" />
+                                                </Grid>
+                                                <Border Tag="divider" Style="{StaticResource CardDivider}" Visibility="Collapsed" />
+                                                <Grid x:Name="ScFindDeviceRow" Style="{StaticResource RowGrid}" Visibility="Collapsed">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Text="&#xE773;" Style="{StaticResource RowIcon}" />
+                                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,10,0">
+                                                        <TextBlock Text="{DynamicResource S.FindSoundcore}" Style="{StaticResource RowTitle}" />
+                                                        <TextBlock Text="{DynamicResource S.FindSoundcoreHint}" Style="{StaticResource RowDescription}" />
+                                                    </StackPanel>
+                                                    <Button x:Name="ScFindDeviceBtn" Grid.Column="2" Padding="12,5"
+                                                            Content="{DynamicResource S.Start}" Click="ScFindDevice_Click" />
+                                                </Grid>
+                                            </StackPanel>
+                                        </Border>
+                                    </StackPanel>
                                 </StackPanel>
                             </Grid>
                         </StackPanel>

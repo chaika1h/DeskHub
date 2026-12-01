@@ -16,11 +16,18 @@ public enum SoundcoreAncSubMode : byte
     Indoor = 2,
 }
 
-/// <summary>V2 ANC mode kind (Space One, Space Q45, Space One Pro, Liberty 3 Pro/4 NC/5, Space A40, P30i/P40i, Sport X20).</summary>
+/// <summary>V2 ANC mode kind (Space One, Space Q45, Space One Pro, Liberty 3 Pro/4 NC/5/5 Pro, Space A40, P30i/P40i, Sport X20).</summary>
 public enum SoundcoreAncModeKind : byte
 {
     Manual = 0,
     Adaptive = 1,
+}
+
+/// <summary>Transparency sub-mode for Soundcore earbuds that support Vocal Mode (e.g. Liberty 5 Pro).</summary>
+public enum SoundcoreTransparencyMode : byte
+{
+    FullyTransparent = 0,
+    VocalMode = 1,
 }
 
 /// <summary>One decoded inbound or outbound Soundcore RFCOMM packet.</summary>
@@ -53,21 +60,52 @@ public static class SoundcoreProtocol
     public const byte GroupSoundMode = 0x06;
     public const byte GroupDual = 0x0B;
     public const byte GroupExtended = 0x10;
+    public const byte GroupHearing = 0x20;
+    public const byte GroupIndexed = 0x41;
 
     public const byte CmdStateUpdate = 0x01;
     public const byte CmdTwsStatus = 0x02;
     public const byte CmdBatteryLevel = 0x03;
     public const byte CmdBatteryCharging = 0x04;
     public const byte CmdFirmware = 0x05;
+    public const byte CmdFindDevicePush = 0x09;
     public const byte CmdGamingPush = 0x11;
+    public const byte CmdSetWearingDetection = 0x81;
+    public const byte CmdSetTouchTone = 0x83;
+    public const byte CmdSetAutoPowerOff = 0x86;
     public const byte CmdSetGaming01 = 0x87;
-    public const byte CmdSetGaming10 = 0x85;
+    public const byte CmdSetInEarTone = 0x8C;
+
     public const byte CmdSetSoundModes = 0x81;
     public const byte CmdSetEqPlain = 0x81;
     public const byte CmdSetEqDrc = 0x83;
     public const byte CmdSetEqHearIdBasic = 0x86;
     public const byte CmdSetEqHearId = 0x87;
+    public const byte CmdSetEqParametric = 0x8A;
     public const byte CmdSetDual = 0x84;
+
+    public const byte CmdSetLowBatteryPrompt = 0x82;
+    public const byte CmdSetGaming10 = 0x85;
+    public const byte CmdFindDevice = 0x89;
+
+    public const byte CmdSetVolumeLimit = 0x82;
+
+    public const byte CmdSetPromptSwitch = 0x87;
+    public const byte CmdSetFunctionSwitch = 0x88;
+
+    // Indexed prompt switch bits (41 87 [bit] [0/1], TLV tag 26)
+    public const byte PromptBitTouchTone = 0;
+    public const byte PromptBitLowBattery = 1;
+    public const byte PromptBitInEarTone = 3;
+
+    // Indexed function switch bits (41 88 [bit] [0/1], TLV tag 27)
+    public const byte FuncBitGameMode = 1;
+    public const byte FuncBitLdac = 2;
+    public const byte FuncBitDualConnection = 3;
+    public const byte FuncBitWearingDetection = 8;
+    public const byte FuncBitEasyChat = 14;
+    public const byte FuncBitSoundField = 29;
+    public const byte FuncBitVoicePickup = 57;
 
     private static readonly double[,] DrcMatrix =
     {

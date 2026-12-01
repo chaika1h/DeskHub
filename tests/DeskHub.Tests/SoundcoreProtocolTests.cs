@@ -135,4 +135,131 @@ public class SoundcoreProtocolTests
             [0x08, 0xEE, 0x00, 0x00, 0x00, 0x02, 0x81, 0x14, 0x00, 0xFE, 0xFE, 0x3C, 0xB4, 0x8F, 0xA0, 0x8E, 0xB4, 0x74, 0x88, 0xE6],
             customFrame);
     }
+
+    [Fact]
+    public void Parses_real_liberty_5_pro_d1203_tlv_capture_and_auto_upgrades_from_a3957()
+    {
+        // Real Soundcore Liberty 5 Pro (D1203, FW 06.52) 01 01 TLV state payload from OpenSCQ30 #413.
+        byte[] realD1203Body =
+        [
+            1, 1, 1, 2, 1, 1, 3, 2, 0, 97, 4, 2, 0, 95,
+            5, 5, 48, 54, 46, 53, 50, 6, 5, 48, 54, 46, 53, 50,
+            7, 17, 49, 50, 48, 51, 48, 48, 55, 70, 49, 68, 55, 53, 69, 66, 55, 52, 0,
+            8, 2, 0, 97, 9, 5, 48, 49, 46, 53, 52, 10, 1, 49,
+            11, 2, 254, 254,
+            12, 32,
+                0, 0, 64, 64,       // +3.0 dB
+                0, 0, 0, 0,         //  0.0 dB
+                102, 102, 230, 191, // -1.8 dB
+                0, 0, 0, 0,         //  0.0 dB
+                0, 0, 0, 0,         //  0.0 dB
+                0, 0, 0, 0,         //  0.0 dB
+                102, 102, 38, 192,  // -2.6 dB
+                0, 0, 128, 63,      // +1.0 dB
+            13, 2, 15, 15, 15, 2, 3, 6, 17, 2, 15, 15, 19, 2, 4, 4, 21, 2, 0, 0, 23, 2, 1, 1,
+            14, 2, 15, 15, 16, 2, 6, 6, 18, 2, 15, 15, 20, 2, 4, 4, 22, 2, 0, 0, 24, 2, 1, 1,
+            25, 2, 1, 2, 42, 1, 1, 26, 1, 255, 27, 4, 8, 9, 0, 32, 28, 1, 1,
+            35, 92,
+                0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+            36, 3, 1, 0, 0,
+            37, 2, 5, 1,
+            38, 2, 0, 0,
+            39, 3, 0, 90, 0,
+            41, 6, 0, 127, 29, 108, 93, 246,
+            44, 3, 0, 1, 1,
+            46, 1, 99, 48, 1, 2, 49, 1, 0, 50, 2, 0, 3,
+            51, 6, 0, 1, 242, 254, 212, 106,
+            52, 1, 0,
+            53, 1, 255, 54, 2, 0, 1, 68, 1, 0, 58, 1, 2, 92, 2, 0, 0,
+        ];
+
+        // Start from sc-a3957 (simulates an existing v0.6.0 config that mis-matched Liberty 5 Pro as Liberty 5).
+        var session = new SoundcoreSession(SoundcoreModels.FindByModelId("sc-a3957"));
+        var res = session.ProcessPacket(new SoundcorePacket(0x01, 0x01, realD1203Body));
+
+        Assert.True(res.StateChanged);
+        Assert.True(res.ModelAutoDetected);
+        Assert.Equal("sc-d1203", session.Model.ModelId);
+
+        var st = session.State;
+        Assert.Equal(97, st.BatteryLeft);
+        Assert.Equal(95, st.BatteryRight);
+        Assert.Equal(97, st.BatteryCase);
+        Assert.False(st.IsChargingLeft);
+        Assert.False(st.IsChargingRight);
+        Assert.False(st.IsChargingCase);
+        Assert.Equal("06.52", st.FirmwareVersion);
+        Assert.Equal("1203007F1D75EB74", st.SerialNumber);
+
+        Assert.Equal(SoundcoreAmbientMode.Transparency, st.AmbientMode);
+        Assert.Equal(SoundcoreAncModeKind.Manual, st.AncModeKind);
+        Assert.Equal(SoundcoreTransparencyMode.FullyTransparent, st.TransparencyMode);
+        Assert.Equal(5, st.AncLevel);
+
+        Assert.Equal(SoundcoreProtocol.CustomEqPresetId, st.EqPresetId);
+        Assert.Equal([30, 0, -18, 0, 0, 0, -26, 10], st.EqBands);
+
+        Assert.True(st.DualConnection);
+        Assert.True(st.WearingDetection);
+        Assert.True(st.SoundField);
+        Assert.False(st.Ldac);
+        Assert.False(st.EasyChat);
+        Assert.Null(st.VoicePickup); // Tag 27 is 4 bytes -> bit 57 (byte 7) not present
+
+        Assert.True(st.TouchTone);
+        Assert.True(st.LowBatteryPrompt);
+        Assert.True(st.InEarTone);
+        Assert.True(st.AutoPowerOffEnabled);
+        Assert.Equal(2, st.AutoPowerOffDurationIndex);
+        Assert.False(st.VolumeLimitEnabled);
+        Assert.Equal(90, st.VolumeLimitDb);
+
+        // Verify indexed switch frames (41 88 / 41 87)
+        static byte[] CmdAndBody(byte[] frame) => [frame[5], frame[6], .. frame[9..^1]];
+        Assert.Equal([0x41, 0x88, 0x03, 0x00], CmdAndBody(session.BuildSetDualConnection(false)!));
+        Assert.Equal([0x41, 0x88, 0x08, 0x00], CmdAndBody(session.BuildSetWearingDetection(false)!));
+        Assert.Equal([0x41, 0x88, 0x0E, 0x01], CmdAndBody(session.BuildSetEasyChat(true)!));
+        Assert.Equal([0x41, 0x88, 0x1D, 0x00], CmdAndBody(session.BuildSetSoundField(false)!));
+        Assert.Equal([0x41, 0x88, 0x02, 0x01], CmdAndBody(session.BuildSetLdac(true)!));
+        Assert.Equal([0x41, 0x87, 0x00, 0x00], CmdAndBody(session.BuildSetTouchTone(false)!));
+        Assert.Equal([0x41, 0x87, 0x01, 0x00], CmdAndBody(session.BuildSetLowBatteryPrompt(false)!));
+        Assert.Equal([0x41, 0x87, 0x03, 0x00], CmdAndBody(session.BuildSetInEarTone(false)!));
+        Assert.Equal([0x01, 0x86, 0x01, 0x03], CmdAndBody(session.BuildSetAutoPowerOff(true, 3)!));
+        Assert.Equal([0x20, 0x82, 0x01, 0x55], CmdAndBody(session.BuildSetVolumeLimit(true, 85)!));
+        Assert.Equal([0x10, 0x89, 0x01, 0x01, 0x00], CmdAndBody(session.BuildSetFindDevice(true)!));
+
+        // Verify 7-byte D1203 sound mode writes (06 81)
+        Assert.Equal([0x06, 0x81, 0x00, 0x00, 0x00, 0x03, 0x01, 0x00, 0x00], CmdAndBody(session.BuildSetAncLevel(3)!));
+        Assert.Equal([0x06, 0x81, 0x01, 0x00, 0x01, 0x03, 0x01, 0x00, 0x00], CmdAndBody(session.BuildSetTransparencyMode(SoundcoreTransparencyMode.VocalMode)!));
+
+        // Verify 03 8A Parametric EQ write carries Tag 51 HearID state/time and 3 filters for Balanced (preset 0 on FW 06.52)
+        var eqPresetFrame = session.BuildSetEqPreset(0)!;
+        var eqPresetPayload = CmdAndBody(eqPresetFrame);
+        Assert.Equal(0x03, eqPresetPayload[0]);
+        Assert.Equal(0x8A, eqPresetPayload[1]);
+        Assert.Equal([0x00, 0x00, 0x00, 0x01, 242, 254, 212, 106, 3], eqPresetPayload[2..11]);
+        Assert.Equal(2 + 9 + 3 * 13, eqPresetPayload.Length);
+
+        // Verify 03 8A Custom EQ write sends 0xFEFE with 8 peaking filters
+        var customEqPayload = CmdAndBody(session.BuildSetCustomEq([20, 0, -10, 0, 0, 0, 0, 15])!);
+        Assert.Equal([0x03, 0x8A, 0xFE, 0xFE, 0x00, 0x01, 242, 254, 212, 106, 8], customEqPayload[..11]);
+        Assert.Equal(2 + 9 + 8 * 13, customEqPayload.Length);
+    }
+
+    [Fact]
+    public void Classifies_liberty_5_pro_and_pro_max_separately_from_liberty_5()
+    {
+        var l5 = DeviceCatalog.ClassifyBluetooth("soundcore Liberty 5", [SoundcoreProtocol.SppUuid]);
+        var l5Pro = DeviceCatalog.ClassifyBluetooth("soundcore Liberty 5 Pro", [SoundcoreProtocol.SppUuid]);
+        var l5ProMax = DeviceCatalog.ClassifyBluetooth("soundcore Liberty 5 Pro Max", [SoundcoreProtocol.SppUuid]);
+
+        Assert.Equal("sc-a3957", l5.ModelId);
+        Assert.Equal("sc-d1203", l5Pro.ModelId);
+        Assert.Equal("sc_d1203", l5Pro.BuiltInArtKey);
+        Assert.Equal("sc-d1204", l5ProMax.ModelId);
+        Assert.Equal("sc_d1204", l5ProMax.BuiltInArtKey);
+    }
 }

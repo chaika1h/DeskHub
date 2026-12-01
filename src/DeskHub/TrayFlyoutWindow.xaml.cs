@@ -87,6 +87,10 @@ public partial class TrayFlyoutWindow : Window
 
     internal void ShowAt(int cursorScreenX, int cursorScreenY)
     {
+        foreach (var dev in _devices.Devices)
+        {
+            if (dev.Connected) dev.Soundcore?.RequestQuickSync();
+        }
         RefreshAudioEndpoints();
         RefreshActiveProfileBanner();
         RebuildCards();
@@ -269,7 +273,8 @@ public partial class TrayFlyoutWindow : Window
             return;
         }
 
-        foreach (var dev in _devices.Devices)
+        // Keep active/connected peripherals at the top for immediate accessibility (stable sort preserves user order within each group).
+        foreach (var dev in _devices.Devices.OrderByDescending(d => d.Connected))
         {
             DevicesPanel.Children.Add(BuildDeviceCard(dev));
         }

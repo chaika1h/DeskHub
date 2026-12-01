@@ -24,10 +24,10 @@ public readonly record struct SoundcoreBatteryScale(byte Max, byte Offset = 0)
 
 public enum SoundcoreEqWriteKind
 {
-    Plain,       // 02 81: id + bands
-    Drc,         // 02 83: id + bands + drc
-    HearId,      // 03 86 / 03 87 (depending on age != 0xFF)
-    HearIdForce, // always 03 87
+    Plain,          // 02 81: id + bands
+    Drc,            // 02 83: id + bands + drc
+    HearId,         // 03 86 / 03 87 (depending on age != 0xFF)
+    HearIdForce,    // always 03 87
     A3035,
     A3040,
     A3062,
@@ -35,6 +35,7 @@ public enum SoundcoreEqWriteKind
     A3953,
     A3954,
     D1402,
+    Parametric038A, // 03 8A: parametric filters (Liberty 5 Pro / Pro Max)
 }
 
 public sealed record SoundcoreHearIdLayout(
@@ -69,6 +70,7 @@ public enum SoundcoreModeStyle
     V2LevelOnly,      // 6 bytes (Space 2): byte 0 noise, byte 1 hi-nibble level 1..5
     V2WindOnly,       // 6 bytes (Liberty 4): byte 0 noise, byte 4 wind byte
     Slider10,         // 4 bytes (Liberty 4 Pro): byte 0 noise, byte 1 slider (6-level for ANC, 6+level for Trans), byte 3 bit0 wind
+    TlvA3956,         // 7 bytes (Liberty 5 Pro / Pro Max): [mode, ancKind, transOption, manualLevel(1..5), adaptiveLevel, scene0, scene1]
 }
 
 public sealed record SoundcoreModesSpec(
@@ -80,7 +82,8 @@ public sealed record SoundcoreModesSpec(
     int WindByteIndex = 4,
     int? MirrorByteIndex = null,
     int? FixedByteIndex = null,
-    byte FixedByteValue = 0)
+    byte FixedByteValue = 0,
+    bool HasTransparencyMode = false)
 {
     public static readonly SoundcoreModesSpec None = new(SoundcoreModeStyle.None, 0);
     public static readonly SoundcoreModesSpec V1Noise = new(SoundcoreModeStyle.V1NoiseOnly, 4);
@@ -95,6 +98,7 @@ public sealed record SoundcoreModesSpec(
     public static readonly SoundcoreModesSpec Liberty4 = new(SoundcoreModeStyle.V2WindOnly, 6, HasWindNoise: true, WindIsBit0: false, WindByteIndex: 4);
     public static readonly SoundcoreModesSpec Liberty4Pro = new(SoundcoreModeStyle.Slider10, 4, MaxAncLevel: 5, HasWindNoise: true, WindIsBit0: true, WindByteIndex: 3);
     public static readonly SoundcoreModesSpec SportX20 = new(SoundcoreModeStyle.V2ManualAdaptive, 6, MaxAncLevel: 3, HasWindNoise: true, WindIsBit0: true, WindByteIndex: 4, FixedByteIndex: 5, FixedByteValue: 0xFF);
+    public static readonly SoundcoreModesSpec TlvA3956 = new(SoundcoreModeStyle.TlvA3956, 7, MaxAncLevel: 5, HasTransparencyMode: true);
 }
 
 /// <summary>One field in a Soundcore <c>01 01</c> state packet (<c>Length == -1</c> marks Liberty 4's dynamic gap).</summary>
@@ -115,20 +119,37 @@ public sealed record SoundcoreModelProfile(
     SoundcoreModesSpec Modes,
     SoundcoreEqSpec? Eq,
     byte[]? GamingWriteCmd = null,
-    bool SupportsDualConnection = false)
+    bool SupportsDualConnection = false,
+    bool IsTlv = false,
+    bool UsesIndexedSwitches = false,
+    bool UsesIndexedDualConnection = false,
+    bool SupportsFindDevice = false)
 {
+    private bool HasField(string key) => Fields.Any(f => string.Equals(f.Key, key, StringComparison.Ordinal));
+
     public bool SupportsNoiseControl => Modes.Style != SoundcoreModeStyle.None;
     public bool SupportsAncSubModes => Modes.Style == SoundcoreModeStyle.V1AncSubModes;
-    public bool SupportsAncModeKind => Modes.Style == SoundcoreModeStyle.V2ManualAdaptive;
+    public bool SupportsAncModeKind => Modes.Style is SoundcoreModeStyle.V2ManualAdaptive or SoundcoreModeStyle.TlvA3956;
     public bool SupportsAncLevel => Modes.MaxAncLevel > 0;
     public bool SupportsWindNoise => Modes.HasWindNoise;
+    public bool SupportsTransparencyMode => Modes.HasTransparencyMode;
     public bool SupportsEq => Eq is not null;
     public bool SupportsGamingMode => GamingWriteCmd is { Length: 2 };
+    public bool SupportsWearingDetection => IsTlv || HasField("wearDetection");
+    public bool SupportsAutoPowerOff => IsTlv || HasField("autoOff");
+    public bool SupportsVolumeLimit => IsTlv || HasField("volumeLimit");
+    public bool SupportsTouchTone => IsTlv || HasField("touchTone");
+    public bool SupportsLowBatteryPrompt => IsTlv || HasField("lowBattery");
+    public bool SupportsInEarTone => IsTlv || HasField("wearingTone");
+    public bool SupportsLdac => UsesIndexedSwitches;
+    public bool SupportsEasyChat => IsTlv;
+    public bool SupportsSoundField => IsTlv;
+    public bool SupportsVoicePickup => IsTlv;
 }
 
 /// <summary>
-/// Declarative table of 18 popular Soundcore headphones &amp; earbuds plus a safe generic fallback.
-/// Offsets and capabilities match OpenSCQ30 / PairFree real-device captures.
+/// Declarative table of 20 popular Soundcore headphones &amp; earbuds plus a safe generic fallback.
+/// Offsets and capabilities match OpenSCQ30 / PairFree real-device captures and Soundcore 5.0.35.
 /// </summary>
 public static class SoundcoreModels
 {
@@ -434,6 +455,46 @@ public static class SoundcoreModels
             Eq: new(2, 10, SoundcoreEqPresetSet.Type2, SoundcoreEqWriteKind.A3954, SoundcoreHearIdLayout.End(20)),
             GamingWriteCmd: Gaming10,
             SupportsDualConnection: true),
+
+        new(
+            ModelId: "sc-d1203",
+            Code: "D1203",
+            DefaultName: "Soundcore Liberty 5 Pro",
+            SerialPrefixes: ["1203"],
+            MatchNames: ["Liberty 5 Pro", "D1203"],
+            IsEarbuds: true,
+            ArtKey: "sc_d1203",
+            Fields: [],
+            BatteryKind: SoundcoreBatteryKind.Dual,
+            BatteryScale: SoundcoreBatteryScale.Scale100,
+            CaseScale: SoundcoreBatteryScale.Scale100,
+            Modes: SoundcoreModesSpec.TlvA3956,
+            Eq: new(1, 8, SoundcoreEqPresetSet.A3956, SoundcoreEqWriteKind.Parametric038A),
+            SupportsDualConnection: true,
+            IsTlv: true,
+            UsesIndexedSwitches: true,
+            UsesIndexedDualConnection: true,
+            SupportsFindDevice: true),
+
+        new(
+            ModelId: "sc-d1204",
+            Code: "D1204",
+            DefaultName: "Soundcore Liberty 5 Pro Max",
+            SerialPrefixes: ["1204"],
+            MatchNames: ["Liberty 5 Pro Max", "D1204"],
+            IsEarbuds: true,
+            ArtKey: "sc_d1204",
+            Fields: [],
+            BatteryKind: SoundcoreBatteryKind.Dual,
+            BatteryScale: SoundcoreBatteryScale.Scale100,
+            CaseScale: SoundcoreBatteryScale.Scale100,
+            Modes: SoundcoreModesSpec.TlvA3956,
+            Eq: new(1, 8, SoundcoreEqPresetSet.A3956, SoundcoreEqWriteKind.Parametric038A),
+            SupportsDualConnection: true,
+            IsTlv: true,
+            UsesIndexedSwitches: true,
+            UsesIndexedDualConnection: true,
+            SupportsFindDevice: true),
 
         new(
             ModelId: "sc-a3949",
