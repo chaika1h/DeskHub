@@ -49,10 +49,10 @@ public class SoundcoreProtocolTests
     }
 
     [Fact]
-    public void Parses_real_q20i_q21i_a3004_state_packet_and_auto_detects_model()
+    public void Parses_synthetic_q20i_a3004_state_packet_and_auto_detects_model()
     {
-        // Real A3004 (Q20i / Q21i NC) state layout:
-        // battery(2) [level=4 (80%), charging=0] + fw(5) "05.08" + serial(16) "3004ABCDEF012345"
+        // Synthetic A3004 (Q20i / Q21i NC) state fixture matching the OpenSCQ30 layout:
+        // battery(2) [level=4 (80%), charging=0] + fw(5) "05.08" + synthetic serial(16) "3004ABCDEF012345"
         // + eq(12) [preset=0x0000, 10x0x78] + modes(4) [Normal=2, 0, 0, 0]
         var payload = new List<byte>();
         payload.AddRange([0x04, 0x00]);
@@ -261,5 +261,78 @@ public class SoundcoreProtocolTests
         Assert.Equal("sc_d1203", l5Pro.BuiltInArtKey);
         Assert.Equal("sc-d1204", l5ProMax.ModelId);
         Assert.Equal("sc_d1204", l5ProMax.BuiltInArtKey);
+    }
+
+    [Fact]
+    public void Parses_real_liberty_5_pro_d1203_fw0533_capture_from_openscq30_342()
+    {
+        // Real Soundcore Liberty 5 Pro (D1203, FW 05.33) 01 01 TLV state payload from OpenSCQ30 #342.
+        byte[] realD1203Fw0533Body =
+        [
+            1, 1, 0, 2, 1, 1, 3, 2, 0, 60, 4, 2, 0, 58,
+            5, 5, 48, 53, 46, 51, 51, 6, 5, 48, 53, 46, 51, 51,
+            7, 17, 49, 50, 48, 51, 48, 48, 55, 70, 49, 68, 49, 52, 48, 70, 70, 69, 0,
+            8, 2, 0, 99, 9, 5, 48, 49, 46, 52, 54, 10, 1, 51,
+            11, 2, 1, 0,
+            12, 32,
+                0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+            13, 2, 15, 15, 15, 2, 3, 6, 17, 2, 15, 15, 19, 2, 4, 4, 21, 2, 0, 0, 23, 2, 1, 1,
+            14, 2, 15, 15, 16, 2, 6, 6, 18, 2, 15, 15, 20, 2, 4, 4, 22, 2, 0, 0, 24, 2, 1, 1,
+            25, 2, 1, 2, 42, 1, 1, 26, 1, 255, 27, 3, 8, 1, 0, 28, 1, 1,
+            35, 92,
+                0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+            36, 3, 0, 0, 0,
+            37, 2, 5, 1,
+            38, 2, 0, 0,
+            39, 3, 0, 90, 0,
+            41, 6, 124, 233, 19, 174, 127, 78,
+            44, 3, 0, 0, 0,
+            46, 1, 99, 48, 1, 2, 49, 1, 0, 50, 2, 0, 0,
+            51, 6, 0, 0, 0, 0, 0, 0,
+            52, 1, 0, 53, 1, 255, 54, 2, 1, 0, 68, 1, 0,
+        ];
+
+        var session = new SoundcoreSession(SoundcoreModels.GenericFallback);
+        var res = session.ProcessPacket(new SoundcorePacket(0x01, 0x01, realD1203Fw0533Body));
+
+        Assert.True(res.StateChanged);
+        Assert.True(res.ModelAutoDetected);
+        Assert.Equal("sc-d1203", session.Model.ModelId);
+
+        var st = session.State;
+        Assert.Equal(60, st.BatteryLeft);
+        Assert.Equal(58, st.BatteryRight);
+        Assert.Equal(99, st.BatteryCase);
+        Assert.Equal("05.33", st.FirmwareVersion);
+        Assert.Equal("1203007F1D140FFE", st.SerialNumber);
+        Assert.Equal((ushort)1, st.EqPresetId);
+        Assert.Equal(SoundcoreAmbientMode.NoiseCanceling, st.AmbientMode);
+        Assert.Equal(SoundcoreAncModeKind.Manual, st.AncModeKind);
+        Assert.Equal(5, st.AncLevel);
+        Assert.True(st.DualConnection);
+        Assert.True(st.WearingDetection);
+        Assert.False(st.Ldac);
+        Assert.False(st.EasyChat);
+        Assert.Null(st.SoundField); // FW 05.33 Tag 27 is 3 bytes -> bit 29 (byte 3) absent
+    }
+
+    [Fact]
+    public void DeviceCatalog_marks_only_hardware_verified_models_as_verified()
+    {
+        var verifiedRazer = DeviceCatalog.RazerMice.Where(m => m.IsVerified).Select(m => m.ModelId).ToArray();
+        var verifiedLogitech = DeskHub.Core.Logitech.LogitechModels.Models.Where(m => m.IsVerified).Select(m => m.ModelId).ToArray();
+        var verifiedNothing = DeviceCatalog.NothingAudioModels.Where(m => m.IsVerified).Select(m => m.ModelId).ToArray();
+        var verifiedBuds = DeviceCatalog.SamsungBudsModels.Where(m => m.IsVerified).Select(m => m.ModelId).ToArray();
+        var verifiedSoundcore = SoundcoreModels.All.Where(m => m.IsVerified).Select(m => m.ModelId).ToArray();
+
+        Assert.Equal(["viper-v3-hyperspeed"], verifiedRazer);
+        Assert.Empty(verifiedLogitech);
+        Assert.Equal(["cmf-headphone-pro"], verifiedNothing);
+        Assert.Equal(["buds2"], verifiedBuds);
+        Assert.Equal(["sc-d1203"], verifiedSoundcore);
     }
 }
