@@ -66,9 +66,17 @@ public partial class MainWindow : Window
 
     internal MainWindow(AppSettings settings, DeviceManager devices)
     {
-        InitializeComponent();
         _settings = settings;
         _devices = devices;
+        _updating = true;
+        try
+        {
+            InitializeComponent();
+        }
+        finally
+        {
+            _updating = false;
+        }
 
         SourceInitialized += (_, _) => ApplyBackdrop();
         StateChanged += (_, _) => UpdateWindowChromeState();
@@ -161,7 +169,7 @@ public partial class MainWindow : Window
         Loaded += async (_, _) => await RefreshActiveRazerIfSelectedAsync();
     }
 
-    private DeskDevice? ActiveDevice => _devices.FindById(_activeDeviceId);
+    private DeskDevice? ActiveDevice => _devices?.FindById(_activeDeviceId);
     private MouseService? ActiveMouseService => ActiveDevice?.Kind == DeviceKind.RazerMouse ? ActiveDevice.Mouse : null;
     private CmfHeadphoneService? ActiveNothingService => ActiveDevice?.Kind == DeviceKind.NothingAudio ? ActiveDevice.Nothing : null;
     private GalaxyBudsService? ActiveBudsService => ActiveDevice?.Kind == DeviceKind.SamsungBuds ? ActiveDevice.Buds : null;

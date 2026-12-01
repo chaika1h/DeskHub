@@ -1595,7 +1595,7 @@
                                                 </Grid.ColumnDefinitions>
                                                 <TextBlock Text="&#xE9E9;" Style="{StaticResource RowIcon}" />
                                                 <TextBlock Grid.Column="1" Text="{DynamicResource S.Equalizer}" Style="{StaticResource RowTitle}" VerticalAlignment="Center" />
-                                                <ComboBox x:Name="ScEqCombo" Grid.Column="2" MinWidth="170" SelectionChanged="ScEqCombo_SelectionChanged" />
+                                                <ComboBox x:Name="ScEqCombo" Grid.Column="2" MinWidth="170" DisplayMemberPath="Label" SelectionChanged="ScEqCombo_SelectionChanged" />
                                             </Grid>
 
                                             <Border Style="{StaticResource CardDivider}" />
