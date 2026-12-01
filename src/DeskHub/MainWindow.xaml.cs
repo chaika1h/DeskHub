@@ -11,6 +11,7 @@ using System.Windows.Threading;
 using Microsoft.Win32;
 using DeskHub.Core.Devices;
 using DeskHub.Core.Nothing;
+using DeskHub.Core.Profiles;
 using DeskHub.Core.Razer;
 using DeskHub.Core.Samsung;
 using DeskHub.Core.Soundcore;
@@ -87,6 +88,7 @@ public partial class MainWindow : Window, IPageHost
         AddDevicePage.Initialize(_devices, this);
         LogitechPage.Initialize(_settings, this);
         ProfilesPage.Initialize(_settings, this);
+        SettingsPage.Initialize(_settings, _devices, this);
         StagesList.ItemsSource = _stages;
         _stages.CollectionChanged += (_, _) => OnStagesEdited();
 
@@ -129,19 +131,18 @@ public partial class MainWindow : Window, IPageHost
         };
 
         PopulateChoices();
-        UpdateInstallCard();
+        SettingsPage.UpdateInstallCard();
 
         foreach (var combo in new[]
         {
             PollingCombo, ChemistryCombo, SleepCombo, LowBatteryCombo,
             CmfEqCombo, BudsEqCombo, ScEqCombo, ScAutoOffCombo, ScVolLimitDbCombo,
-            ThemeCombo, LanguageCombo, TrayPinCombo, AudioLowBatteryCombo,
         })
         {
             combo.PreviewMouseWheel += ClosedComboBox_PreviewMouseWheel;
         }
 
-        LoadSettingsControls();
+        SettingsPage.LoadSettingsControls();
 
         var app = (App)Application.Current;
         _devices.RosterChanged += OnRosterChanged;
@@ -402,16 +403,72 @@ public partial class MainWindow : Window, IPageHost
 
     void IPageHost.OpenCustomizeDeviceMenu(Button anchor) => OpenCustomizeDeviceMenuCore(anchor);
     void IPageHost.RefreshAllViews() => UpdateAllViews();
+    void IPageHost.RefreshDeviceTiles() => RefreshDeviceVms();
     Task IPageHost.ConnectActiveDeviceAsync(Button button) => ConnectActiveDeviceCoreAsync(button);
     Task IPageHost.RefreshAllAsync() => RefreshAllCoreAsync();
     Task IPageHost.DownloadAndApplyUpdateAsync() => RunUpdateActionAsync();
+
+    internal void NavigateToProfiles()
+    {
+        SwitchPage(PageMode.Profiles, null);
+        UpdateProfilesPage();
+    }
+
+    private void NavProfiles_Click(object sender, RoutedEventArgs e) => NavigateToProfiles();
+
+    private void OnActiveProfileChanged(object? sender, AutoProfile? active)
+    {
+        Dispatcher.BeginInvoke(() =>
+        {
+            NavProfilesDot.Visibility = active is not null ? Visibility.Visible : Visibility.Collapsed;
+            if (_currentMode == PageMode.Profiles)
+            {
+                ProfilesPage.UpdateView();
+            }
+        });
+    }
+
+    private void UpdateProfilesPage()
+    {
+        var active = ((App)Application.Current).Profiles.ActiveProfile;
+        NavProfilesDot.Visibility = active is not null ? Visibility.Visible : Visibility.Collapsed;
+        ProfilesPage.UpdateView();
+    }
+
+    private async void ConnectActiveDevice_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button btn)
+        {
+            await ConnectActiveDeviceCoreAsync(btn);
+        }
+    }
+
+    private async Task ConnectActiveDeviceCoreAsync(Button btn)
+    {
+        if (ActiveDevice is not { } dev) return;
+        btn.IsEnabled = false;
+        btn.Content = Loc.T("Connecting");
+        try
+        {
+            var ok = await dev.ConnectAsync();
+            if (!ok)
+            {
+                ShowMessage(Loc.T("CommandFailed"), MessageKind.Warning);
+            }
+        }
+        finally
+        {
+            btn.Content = Loc.T("Connect");
+            btn.IsEnabled = true;
+        }
+    }
 
     // ---- roster & live updates -----------------------------------------------
 
     private void OnRosterChanged(object? sender, EventArgs e)
     {
         RebuildDeviceVms();
-        PopulateTrayPinChoices();
+        SettingsPage.PopulateTrayPinChoices();
         if (_currentMode == PageMode.Device && ActiveDevice is null)
         {
             NavigateToHome();
@@ -659,27 +716,6 @@ public partial class MainWindow : Window, IPageHost
 
     // ---- choices & localization ----------------------------------------------
 
-    private void LoadSettingsControls()
-    {
-        _updating = true;
-        NotifyCheck.IsChecked = _settings.NotifyOnLowBattery;
-        OsdCheck.IsChecked = _settings.ShowDpiOsd;
-        AncOsdCheck.IsChecked = _settings.ShowAncOsd;
-        ConnectOsdCheck.IsChecked = _settings.ShowConnectOsd;
-        LeftClickFlyoutCheck.IsChecked = _settings.LeftClickOpensFlyout;
-        AutoUpdateCheck.IsChecked = _settings.AutoCheckUpdates;
-        try
-        {
-            StartupCheck.IsChecked = StartupRegistration.IsEnabled;
-        }
-        catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException)
-        {
-            StartupCheck.IsEnabled = false;
-        }
-        _updating = false;
-        UpdateHotkeyButtons();
-    }
-
     private void PopulateChoices()
     {
         _updating = true;
@@ -727,64 +763,17 @@ public partial class MainWindow : Window, IPageHost
             .Select(db => new Choice<int>(db, $"{db} dB"))
             .ToList();
 
-        var themes = new List<Choice<AppTheme>>
-        {
-            new(AppTheme.System, Loc.T("UseSystemSetting")),
-            new(AppTheme.Light, Loc.T("Light")),
-            new(AppTheme.Dark, Loc.T("Dark")),
-        };
-        ThemeCombo.ItemsSource = themes;
-        ThemeCombo.SelectedItem = themes.First(t => t.Value == _settings.Theme);
-
-        var languages = new List<Choice<AppLanguage>>
-        {
-            new(AppLanguage.System, Loc.T("UseSystemSetting")),
-            new(AppLanguage.English, "English"),
-            new(AppLanguage.Turkish, "Türkçe"),
-        };
-        LanguageCombo.ItemsSource = languages;
-        LanguageCombo.SelectedItem = languages.First(l => l.Value == _settings.Language);
-
-        var audioLow = LowBatteryLevels.Select(p => new Choice<int>(p, Loc.Percent(p))).ToList();
-        AudioLowBatteryCombo.ItemsSource = audioLow;
-        AudioLowBatteryCombo.SelectedItem = audioLow.FirstOrDefault(c => c.Value == _settings.AudioLowBatteryPercent) ?? audioLow[3];
-
         _updating = false;
-        PopulateTrayPinChoices();
+        SettingsPage.PopulateChoices();
         UpdateAllViews();
-    }
-
-    private void PopulateTrayPinChoices()
-    {
-        var wasUpdating = _updating;
-        _updating = true;
-        try
-        {
-            var pins = new List<Choice<string?>>
-            {
-                new(null, Loc.T("TrayPinNone")),
-                new(AppSettings.LowestBatteryPinId, Loc.T("TrayPinLowest")),
-            };
-            foreach (var d in _devices.Devices)
-            {
-                pins.Add(new(d.Id, d.DisplayName));
-            }
-            TrayPinCombo.ItemsSource = pins;
-            TrayPinCombo.SelectedItem = pins.FirstOrDefault(p => string.Equals(p.Value, _settings.TrayPinnedDeviceId, StringComparison.Ordinal))
-                ?? pins[0];
-        }
-        finally
-        {
-            _updating = wasUpdating;
-        }
     }
 
     private void OnLanguageChanged(object? sender, EventArgs e)
     {
         _scLoadedPresetSet = null;
-        UpdateInstallCard();
+        SettingsPage.UpdateInstallCard();
         PopulateChoices();
-        UpdateHotkeyButtons();
+        SettingsPage.UpdateHotkeyButtons();
         if (_currentMode == PageMode.Profiles)
         {
             UpdateProfilesPage();
@@ -797,13 +786,6 @@ public partial class MainWindow : Window, IPageHost
             _ = AddDevicePage.ScanAsync();
         }
         MessageBar.Visibility = Visibility.Collapsed;
-    }
-
-    private void UpdateInstallCard()
-    {
-        InstallCard.Visibility = Installer.IsRunningInstalled ? Visibility.Collapsed : Visibility.Visible;
-        InstallTitle.Text = Loc.T(Installer.IsInstalled ? "UpdateTitle" : "InstallTitle");
-        InstallButton.Content = Loc.T(Installer.IsInstalled ? "UpdateButton" : "InstallButton");
     }
 
     private static void SetBarBrush(ProgressBar bar, int? pct, int warnAt, bool live)
@@ -2168,56 +2150,31 @@ public partial class MainWindow : Window, IPageHost
             ShowMessage(Loc.T("CommandFailed"), MessageKind.Error);
     }
 
-    // ======================== APP SETTINGS & UPDATES ==========================
-
-    private void Install_Click(object sender, RoutedEventArgs e)
-    {
-        InstallButton.IsEnabled = false;
-        ((App)Application.Current).InstallAndRelaunch();
-        InstallButton.IsEnabled = true;
-    }
+    // ======================== APP UPDATES =====================================
 
     private void OnAvailableUpdateChanged(object? sender, EventArgs e) => UpdateUpdateView();
 
     private void UpdateUpdateView()
     {
         var available = ((App)Application.Current).AvailableUpdate;
-        VersionText.Text = $"DeskHub · {Loc.F("CurrentVersion", UpdateService.CurrentVersionString)}";
-
+        NavSettingsDot.Visibility = available is not null ? Visibility.Visible : Visibility.Collapsed;
         HomePage.SetUpdateBanner(available);
-        if (available is not null)
-        {
-            var msg = Loc.F("UpdateAvailable", available.TagName);
-            NavSettingsDot.Visibility = Visibility.Visible;
-
-            UpdateStatusText.Text = msg;
-            UpdateActionButton.Content = Loc.T("DownloadUpdate");
-            UpdateActionButton.IsEnabled = true;
-        }
-        else
-        {
-            NavSettingsDot.Visibility = Visibility.Collapsed;
-            UpdateStatusText.Text = Loc.T("UpToDate");
-            UpdateActionButton.Content = Loc.T("CheckForUpdates");
-            UpdateActionButton.IsEnabled = true;
-        }
+        SettingsPage.SetUpdateState(available);
     }
-
-    private async void UpdateAction_Click(object sender, RoutedEventArgs e) => await RunUpdateActionAsync();
 
     private async Task RunUpdateActionAsync()
     {
         var app = (App)Application.Current;
         if (app.AvailableUpdate is not null)
         {
-            UpdateActionButton.IsEnabled = false;
+            SettingsPage.SetUpdateDownloading(null);
             HomePage.SetUpdateDownloading(null);
             try
             {
                 var progress = new Progress<int>(pct =>
                 {
                     var label = Loc.F("DownloadingUpdate", pct);
-                    UpdateActionButton.Content = label;
+                    SettingsPage.SetUpdateDownloading(label);
                     HomePage.SetUpdateDownloading(label);
                 });
                 await app.DownloadAndApplyUpdateAsync(progress);
@@ -2235,8 +2192,7 @@ public partial class MainWindow : Window, IPageHost
             return;
         }
 
-        UpdateActionButton.IsEnabled = false;
-        UpdateStatusText.Text = Loc.T("CheckingUpdates");
+        SettingsPage.SetUpdateChecking();
         try
         {
             var release = await app.CheckForUpdatesInteractiveAsync();
@@ -2253,217 +2209,7 @@ public partial class MainWindow : Window, IPageHost
         }
     }
 
-    private void AutoUpdateCheck_Click(object sender, RoutedEventArgs e)
-    {
-        _settings.AutoCheckUpdates = AutoUpdateCheck.IsChecked == true;
-        _settings.Save();
-    }
-
-    private void DebugLog_Click(object sender, RoutedEventArgs e) => ShowDebugLogPreviewDialog();
-
-    private void ShowDebugLogPreviewDialog()
-    {
-        var dialog = new Window
-        {
-            Title = Loc.T("DebugLog"),
-            Owner = this,
-            Width = 680,
-            Height = 490,
-            MinWidth = 520,
-            MinHeight = 360,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            ShowInTaskbar = false,
-            ResizeMode = ResizeMode.CanResize,
-        };
-        dialog.SetResourceReference(BackgroundProperty, "ApplicationPageBackgroundThemeBrush");
-        dialog.SetResourceReference(ForegroundProperty, "TextFillColorPrimaryBrush");
-
-        var root = new Grid { Margin = new Thickness(18) };
-        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-
-        var subtitle = new TextBlock
-        {
-            Text = Loc.T("DebugLogHint"),
-            FontSize = 12.5,
-            TextWrapping = TextWrapping.Wrap,
-            Margin = new Thickness(0, 0, 0, 10),
-        };
-        subtitle.SetResourceReference(TextBlock.ForegroundProperty, "TextFillColorSecondaryBrush");
-        Grid.SetRow(subtitle, 0);
-        root.Children.Add(subtitle);
-
-        var previewBox = new TextBox
-        {
-            IsReadOnly = true,
-            AcceptsReturn = true,
-            FontFamily = new FontFamily("Cascadia Mono, Consolas, Courier New"),
-            FontSize = 11.5,
-            TextWrapping = TextWrapping.NoWrap,
-            HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
-            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-            Padding = new Thickness(10, 8, 10, 8),
-        };
-        Grid.SetRow(previewBox, 1);
-        root.Children.Add(previewBox);
-
-        var rawPanel = new StackPanel { Margin = new Thickness(0, 10, 0, 12) };
-        var rawCheck = new CheckBox
-        {
-            Content = Loc.T("IncludeRawFrames"),
-            IsChecked = false,
-            FontSize = 12.5,
-            VerticalAlignment = VerticalAlignment.Center,
-        };
-        var rawWarning = new TextBlock
-        {
-            Text = Loc.T("IncludeRawFramesWarning"),
-            FontSize = 11.5,
-            TextWrapping = TextWrapping.Wrap,
-            Margin = new Thickness(24, 3, 0, 0),
-        };
-        rawWarning.SetResourceReference(TextBlock.ForegroundProperty, "SystemFillColorCautionBrush");
-        rawPanel.Children.Add(rawCheck);
-        rawPanel.Children.Add(rawWarning);
-        Grid.SetRow(rawPanel, 2);
-        root.Children.Add(rawPanel);
-
-        void RefreshPreview() =>
-            previewBox.Text = DeviceLog.BuildDiagnosticReport(_settings, _devices.Devices, rawCheck.IsChecked == true);
-
-        rawCheck.Checked += (_, _) => RefreshPreview();
-        rawCheck.Unchecked += (_, _) => RefreshPreview();
-        RefreshPreview();
-
-        var btnRow = new StackPanel
-        {
-            Orientation = Orientation.Horizontal,
-            HorizontalAlignment = HorizontalAlignment.Right,
-        };
-        var copyBtn = new Button
-        {
-            Content = Loc.T("CopyToClipboard"),
-            Padding = new Thickness(14, 6, 14, 6),
-            Margin = new Thickness(0, 0, 8, 0),
-        };
-        copyBtn.Click += (_, _) =>
-        {
-            try
-            {
-                Clipboard.SetText(previewBox.Text);
-                ShowMessage(Loc.T("CopiedDebugLog"), MessageKind.Success);
-            }
-            catch (Exception ex)
-            {
-                ShowMessage(ex.Message, MessageKind.Warning);
-            }
-        };
-        var closeBtn = new Button
-        {
-            Content = Loc.T("Close"),
-            Padding = new Thickness(14, 6, 14, 6),
-            IsCancel = true,
-        };
-        closeBtn.Click += (_, _) => dialog.Close();
-
-        btnRow.Children.Add(copyBtn);
-        btnRow.Children.Add(closeBtn);
-        Grid.SetRow(btnRow, 3);
-        root.Children.Add(btnRow);
-
-        dialog.Content = root;
-        dialog.ShowDialog();
-    }
-
-    private void ThemeCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (_updating || ThemeCombo.SelectedItem is not Choice<AppTheme> choice) return;
-        _settings.Theme = choice.Value;
-        _settings.Save();
-        ThemeManager.Apply(choice.Value);
-        RefreshDeviceVms();
-    }
-
-    private void LanguageCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (_updating || LanguageCombo.SelectedItem is not Choice<AppLanguage> choice || choice.Value == _settings.Language) return;
-        _settings.Language = choice.Value;
-        _settings.Save();
-        Dispatcher.BeginInvoke(() => Loc.Apply(choice.Value));
-    }
-
-    private void TrayPinCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (_updating || TrayPinCombo.SelectedItem is not Choice<string?> choice) return;
-        _settings.TrayPinnedDeviceId = choice.Value;
-        _settings.TrayPinnedDevice = TrayPinnedDevice.None;
-        _settings.Save();
-        ((App)Application.Current).ApplySettingsChanged();
-    }
-
-    private void NotifyCheck_Click(object sender, RoutedEventArgs e)
-    {
-        _settings.NotifyOnLowBattery = NotifyCheck.IsChecked == true;
-        _settings.Save();
-    }
-
-    private void AudioLowBatteryCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (_updating || AudioLowBatteryCombo.SelectedItem is not Choice<int> choice) return;
-        _settings.AudioLowBatteryPercent = choice.Value;
-        _settings.Save();
-        ((App)Application.Current).ApplySettingsChanged();
-        UpdateAllViews();
-    }
-
-    private void OsdCheck_Click(object sender, RoutedEventArgs e)
-    {
-        _settings.ShowDpiOsd = OsdCheck.IsChecked == true;
-        _settings.Save();
-    }
-
-    private void AncOsdCheck_Click(object sender, RoutedEventArgs e)
-    {
-        _settings.ShowAncOsd = AncOsdCheck.IsChecked == true;
-        _settings.Save();
-    }
-
-    private void ConnectOsdCheck_Click(object sender, RoutedEventArgs e)
-    {
-        _settings.ShowConnectOsd = ConnectOsdCheck.IsChecked == true;
-        _settings.Save();
-    }
-
-    private void OpenEventLog_Click(object sender, RoutedEventArgs e) =>
-        OpenLogFile(HidEventListener.LogPath, "NoEventsYet");
-
-    private void OpenDeviceLog_Click(object sender, RoutedEventArgs e) =>
-        OpenLogFile(DeviceLog.FilePath, "NoDeviceLogYet");
-
-    private void OpenLogFile(string path, string missingKey)
-    {
-        if (!System.IO.File.Exists(path))
-        {
-            ShowMessage(Loc.T(missingKey), MessageKind.Warning);
-            return;
-        }
-        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("notepad.exe", $"\"{path}\"") { UseShellExecute = false });
-    }
-
-    private void StartupCheck_Click(object sender, RoutedEventArgs e)
-    {
-        try
-        {
-            StartupRegistration.Set(StartupCheck.IsChecked == true);
-        }
-        catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or System.IO.IOException)
-        {
-            ShowMessage(Loc.F("StartupFailed", ex.Message), MessageKind.Error);
-            StartupCheck.IsChecked = StartupRegistration.IsEnabled;
-        }
-    }
+    private void DebugLog_Click(object sender, RoutedEventArgs e) => SettingsPage.ShowDebugLogPreviewDialog();
 
     // ---- helpers -------------------------------------------------------------
 
