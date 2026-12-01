@@ -6,6 +6,7 @@
         WindowStyle="None" ResizeMode="NoResize" ShowInTaskbar="False" Topmost="True"
         ShowActivated="False" Focusable="False" WindowStartupLocation="Manual"
         Background="Transparent"
+        Foreground="{DynamicResource TextFillColorPrimaryBrush}"
         TextOptions.TextFormattingMode="Ideal" TextOptions.TextRenderingMode="ClearType">
     <!-- Same window setup as MicaWPF's MicaWindow (used by FluentFlyout): a borderless
          window whose whole area is glass, so Windows draws real Mica, rounded corners,

@@ -53,6 +53,7 @@ internal static class ThemeManager
             {
                 window.ThemeMode = mode;
                 (window as OsdWindow)?.ApplyBackdrop();
+                (window as MainWindow)?.ApplyBackdrop();
             }
         }
 

@@ -4,11 +4,14 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using DeskHub.Core.Nothing;
 using DeskHub.Core.Razer;
 using DeskHub.Core.Samsung;
+using DeskHub.Native;
 using DeskHub.Services;
 using DeskHub.Tray;
 
@@ -18,6 +21,17 @@ public partial class MainWindow : Window
 {
     private static readonly int[] SleepMinutes = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
     private static readonly int[] LowBatteryLevels = [5, 10, 15, 20, 25, 30, 35, 40, 45, 50];
+    private static readonly NothingAncMode[] CmfStrengthOrder =
+    [
+        NothingAncMode.Low,
+        NothingAncMode.Mid,
+        NothingAncMode.High,
+        NothingAncMode.Adaptive,
+    ];
+
+    private static readonly Duration PageDuration = TimeSpan.FromMilliseconds(200);
+    private static readonly Duration RevealDuration = TimeSpan.FromMilliseconds(170);
+    private static readonly Duration BarDuration = TimeSpan.FromMilliseconds(240);
 
     private readonly AppSettings _settings;
     private readonly MouseService _mouseService;
@@ -27,6 +41,7 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer _messageTimer;
     private readonly DispatcherTimer _customEqDebounce;
     private DpiStages? _deviceStages;
+    private NothingAncMode _lastCmfAncStrength = NothingAncMode.Adaptive;
     private TrayPageTarget _currentPage = TrayPageTarget.Home;
     private bool _updating;
     private bool _busy;
@@ -44,6 +59,11 @@ public partial class MainWindow : Window
         _cmfService = cmfService;
         _budsService = budsService;
 
+        SourceInitialized += (_, _) => ApplyBackdrop();
+        StateChanged += (_, _) => UpdateWindowChromeState();
+        Activated += (_, _) => TitleCaption.SetResourceReference(TextBlock.ForegroundProperty, "TextFillColorPrimaryBrush");
+        Deactivated += (_, _) => TitleCaption.SetResourceReference(TextBlock.ForegroundProperty, "TextFillColorDisabledBrush");
+
         StagesList.ItemsSource = _stages;
         _stages.CollectionChanged += (_, _) => OnStagesEdited();
 
@@ -54,7 +74,6 @@ public partial class MainWindow : Window
             MessageBar.Visibility = Visibility.Collapsed;
         };
 
-        // Debounce 3-band custom EQ slider drags so Bluetooth stays snappy.
         _customEqDebounce = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(140) };
         _customEqDebounce.Tick += async (_, _) =>
         {
@@ -69,12 +88,10 @@ public partial class MainWindow : Window
         PopulateChoices();
         UpdateInstallCard();
 
-        // Closed drop-downs must scroll the page instead of accidentally changing values.
         foreach (var combo in new[]
         {
             PollingCombo, ChemistryCombo, SleepCombo, LowBatteryCombo,
-            CmfAncCombo, CmfEqCombo, CmfSpatialCombo,
-            BudsNoiseCombo, BudsAmbientVolCombo, BudsEqCombo,
+            CmfEqCombo, BudsEqCombo,
             ThemeCombo, LanguageCombo, TrayPinCombo, AudioLowBatteryCombo,
         })
         {
@@ -98,27 +115,159 @@ public partial class MainWindow : Window
 
         ShowMouseSnapshot(_mouseService.Snapshot, replaceStages: true);
         UpdateAllViews();
+        UpdateWindowChromeState();
         Loaded += async (_, _) => await RefreshViperAsync();
     }
 
-    // ---- navigation ----------------------------------------------------------
+    // ---- WinUI 3 backdrop & caption controls ---------------------------------
+
+    internal void ApplyBackdrop()
+    {
+        var hwnd = new WindowInteropHelper(this).Handle;
+        if (hwnd == IntPtr.Zero)
+        {
+            return;
+        }
+
+        var corner = NativeMethods.DWMWCP_ROUND;
+        NativeMethods.DwmSetWindowAttribute(hwnd, NativeMethods.DWMWA_WINDOW_CORNER_PREFERENCE, ref corner, sizeof(int));
+
+        var dark = ThemeManager.Current == ThemeMode.Dark ? 1 : 0;
+        NativeMethods.DwmSetWindowAttribute(hwnd, NativeMethods.DWMWA_USE_IMMERSIVE_DARK_MODE, ref dark, sizeof(int));
+
+        if (Environment.OSVersion.Version.Build >= 22523)
+        {
+            var mica = NativeMethods.DWMSBT_MAINWINDOW;
+            if (NativeMethods.DwmSetWindowAttribute(hwnd, NativeMethods.DWMWA_SYSTEMBACKDROP_TYPE, ref mica, sizeof(int)) == 0)
+            {
+                RootGrid.Background = Brushes.Transparent;
+                return;
+            }
+        }
+
+        RootGrid.SetResourceReference(Panel.BackgroundProperty, "SolidBackgroundFillColorBaseBrush");
+    }
+
+    private void UpdateWindowChromeState()
+    {
+        var maximized = WindowState == WindowState.Maximized;
+        // Under WindowChrome, maximized windows slightly overhang the monitor edge by ~7px.
+        RootGrid.Margin = maximized ? new Thickness(7) : new Thickness(0);
+        MaxRestoreGlyph.Text = maximized ? "\uE923" : "\uE922";
+    }
+
+    private void Minimize_Click(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
+
+    private void MaximizeRestore_Click(object sender, RoutedEventArgs e) =>
+        WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+
+    private void Close_Click(object sender, RoutedEventArgs e) => Close();
+
+    // ---- navigation & Fluent motion ------------------------------------------
 
     internal void NavigateTo(TrayPageTarget target)
     {
+        var changed = _currentPage != target;
         _currentPage = target;
+
+        var targetPanel = target switch
+        {
+            TrayPageTarget.Viper => ViperPage,
+            TrayPageTarget.CmfHeadphonePro => CmfPage,
+            TrayPageTarget.GalaxyBuds2 => BudsPage,
+            TrayPageTarget.Settings => SettingsPage,
+            _ => HomePage,
+        };
+
         HomePage.Visibility = target == TrayPageTarget.Home ? Visibility.Visible : Visibility.Collapsed;
         ViperPage.Visibility = target == TrayPageTarget.Viper ? Visibility.Visible : Visibility.Collapsed;
         CmfPage.Visibility = target == TrayPageTarget.CmfHeadphonePro ? Visibility.Visible : Visibility.Collapsed;
         BudsPage.Visibility = target == TrayPageTarget.GalaxyBuds2 ? Visibility.Visible : Visibility.Collapsed;
         SettingsPage.Visibility = target == TrayPageTarget.Settings ? Visibility.Visible : Visibility.Collapsed;
 
-        NavHomeIndicator.Visibility = target == TrayPageTarget.Home ? Visibility.Visible : Visibility.Collapsed;
-        NavViperIndicator.Visibility = target == TrayPageTarget.Viper ? Visibility.Visible : Visibility.Collapsed;
-        NavCmfIndicator.Visibility = target == TrayPageTarget.CmfHeadphonePro ? Visibility.Visible : Visibility.Collapsed;
-        NavBudsIndicator.Visibility = target == TrayPageTarget.GalaxyBuds2 ? Visibility.Visible : Visibility.Collapsed;
-        NavSettingsIndicator.Visibility = target == TrayPageTarget.Settings ? Visibility.Visible : Visibility.Collapsed;
+        TitleBackButton.Visibility = target == TrayPageTarget.Home ? Visibility.Collapsed : Visibility.Visible;
+
+        SetNavActive(NavHomeButton, NavHomeIndicator, target == TrayPageTarget.Home, changed);
+        SetNavActive(NavViperButton, NavViperIndicator, target == TrayPageTarget.Viper, changed);
+        SetNavActive(NavCmfButton, NavCmfIndicator, target == TrayPageTarget.CmfHeadphonePro, changed);
+        SetNavActive(NavBudsButton, NavBudsIndicator, target == TrayPageTarget.GalaxyBuds2, changed);
+        SetNavActive(NavSettingsButton, NavSettingsIndicator, target == TrayPageTarget.Settings, changed);
 
         PageScroll.ScrollToTop();
+        if (changed)
+        {
+            AnimatePageEntrance(targetPanel);
+        }
+    }
+
+    private static void SetNavActive(Button button, Border indicator, bool active, bool animate)
+    {
+        button.Tag = active ? "Active" : null;
+        indicator.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
+        if (active && animate && indicator.RenderTransform is ScaleTransform scale)
+        {
+            scale.BeginAnimation(ScaleTransform.ScaleYProperty,
+                new DoubleAnimation(0.35, 1.0, RevealDuration) { EasingFunction = EaseOut() });
+        }
+    }
+
+    private static void AnimatePageEntrance(UIElement page)
+    {
+        page.BeginAnimation(OpacityProperty,
+            new DoubleAnimation(0, 1, PageDuration) { EasingFunction = EaseOut() });
+        if (page.RenderTransform is TranslateTransform transform)
+        {
+            transform.BeginAnimation(TranslateTransform.YProperty,
+                new DoubleAnimation(14, 0, PageDuration) { EasingFunction = EaseOut() });
+        }
+    }
+
+    private static void SetPanelRevealed(UIElement panel, bool show)
+    {
+        var wasVisible = panel.Visibility == Visibility.Visible;
+        if (show && !wasVisible)
+        {
+            panel.Visibility = Visibility.Visible;
+            panel.BeginAnimation(OpacityProperty,
+                new DoubleAnimation(0, 1, RevealDuration) { EasingFunction = EaseOut() });
+            if (panel.RenderTransform is TranslateTransform transform)
+            {
+                transform.BeginAnimation(TranslateTransform.YProperty,
+                    new DoubleAnimation(6, 0, RevealDuration) { EasingFunction = EaseOut() });
+            }
+        }
+        else if (!show && wasVisible)
+        {
+            panel.Visibility = Visibility.Collapsed;
+        }
+    }
+
+    private static void AnimateBar(ProgressBar bar, double target)
+    {
+        if (Math.Abs(bar.Value - target) < 0.1)
+        {
+            return;
+        }
+        bar.BeginAnimation(RangeBase.ValueProperty,
+            new DoubleAnimation(target, BarDuration) { EasingFunction = EaseOut() });
+    }
+
+    private static IEasingFunction EaseOut() => new CubicEase { EasingMode = EasingMode.EaseOut };
+
+    private void DeviceCard_MouseEnter(object sender, MouseEventArgs e) => NudgeChevron(sender, 3);
+    private void DeviceCard_MouseLeave(object sender, MouseEventArgs e) => NudgeChevron(sender, 0);
+
+    private void NudgeChevron(object sender, double offset)
+    {
+        var chevron = ReferenceEquals(sender, HomeViperCard) ? HomeViperChevron
+            : ReferenceEquals(sender, HomeCmfCard) ? HomeCmfChevron
+            : ReferenceEquals(sender, HomeBudsCard) ? HomeBudsChevron
+            : null;
+        if (chevron?.RenderTransform is TranslateTransform tx)
+        {
+            tx.BeginAnimation(TranslateTransform.XProperty,
+                new DoubleAnimation(offset, TimeSpan.FromMilliseconds(140)) { EasingFunction = EaseOut() });
+        }
     }
 
     private void NavHome_Click(object sender, RoutedEventArgs e) => NavigateTo(TrayPageTarget.Home);
@@ -152,7 +301,6 @@ public partial class MainWindow : Window
     {
         _updating = true;
 
-        // Mouse choices
         PollingCombo.ItemsSource = ViperCommands.SupportedPollingRates.Select(hz => new Choice<int>(hz, $"{hz} Hz")).ToList();
         SleepCombo.ItemsSource = SleepMinutes.Select(m => new Choice<int>(m * 60, Loc.Minutes(m))).ToList();
         LowBatteryCombo.ItemsSource = LowBatteryLevels.Select(p => new Choice<int>(p, Loc.Percent(p))).ToList();
@@ -163,16 +311,6 @@ public partial class MainWindow : Window
             new(BatteryChemistry.Lithium, Loc.T("Lithium")),
         };
 
-        // CMF Headphone Pro choices
-        CmfAncCombo.ItemsSource = new List<Choice<NothingAncMode>>
-        {
-            new(NothingAncMode.Adaptive, Loc.T("AncAdaptive")),
-            new(NothingAncMode.High, Loc.T("AncHigh")),
-            new(NothingAncMode.Mid, Loc.T("AncMid")),
-            new(NothingAncMode.Low, Loc.T("AncLow")),
-            new(NothingAncMode.Transparency, Loc.T("AncTransparency")),
-            new(NothingAncMode.Off, Loc.T("AncOff")),
-        };
         CmfEqCombo.ItemsSource = new List<Choice<NothingEqPreset>>
         {
             new(NothingEqPreset.Pop, Loc.T("EqPop")),
@@ -182,26 +320,7 @@ public partial class MainWindow : Window
             new(NothingEqPreset.Classical, Loc.T("EqClassical")),
             new(NothingEqPreset.Custom, Loc.T("EqCustom")),
         };
-        CmfSpatialCombo.ItemsSource = new List<Choice<NothingSpatialMode>>
-        {
-            new(NothingSpatialMode.Off, Loc.T("Off")),
-            new(NothingSpatialMode.Concert, Loc.T("SpatialConcert")),
-            new(NothingSpatialMode.Cinema, Loc.T("SpatialCinema")),
-        };
 
-        // Galaxy Buds 2 choices
-        BudsNoiseCombo.ItemsSource = new List<Choice<BudsNoiseMode>>
-        {
-            new(BudsNoiseMode.Anc, Loc.T("AncOn")),
-            new(BudsNoiseMode.Ambient, Loc.T("AncAmbient")),
-            new(BudsNoiseMode.Off, Loc.T("AncOff")),
-        };
-        BudsAmbientVolCombo.ItemsSource = new List<Choice<int>>
-        {
-            new(0, Loc.T("LevelLow")),
-            new(1, Loc.T("LevelMedium")),
-            new(2, Loc.T("LevelHigh")),
-        };
         BudsEqCombo.ItemsSource = new List<Choice<BudsEqPreset>>
         {
             new(BudsEqPreset.Normal, Loc.T("EqNormal")),
@@ -212,7 +331,6 @@ public partial class MainWindow : Window
             new(BudsEqPreset.TrebleBoost, Loc.T("EqTrebleBoost")),
         };
 
-        // App settings choices
         var themes = new List<Choice<AppTheme>>
         {
             new(AppTheme.System, Loc.T("UseSystemSetting")),
@@ -279,7 +397,6 @@ public partial class MainWindow : Window
 
     private void UpdateHomeAndNav()
     {
-        // Nav status dots
         SetStatusDot(NavViperDot, _mouseService.Connected);
         SetStatusDot(NavCmfDot, _cmfService.Connected);
         SetStatusDot(NavBudsDot, _budsService.Connected);
@@ -289,7 +406,7 @@ public partial class MainWindow : Window
         var mousePct = _mouseService.Battery;
         HomeViperCard.Opacity = _mouseService.Connected ? 1.0 : 0.72;
         HomeViperBattery.Text = mousePct is { } mp ? Loc.Percent(mp) : "—";
-        HomeViperBar.Value = mousePct ?? 0;
+        AnimateBar(HomeViperBar, mousePct ?? 0);
         var dpiSuffix = _mouseService.Connected && _mouseService.Snapshot?.CurrentDpi is { } dpi
             ? $" · {StageRow.Format(dpi)} DPI"
             : string.Empty;
@@ -302,7 +419,7 @@ public partial class MainWindow : Window
         HomeCmfName.Text = _cmfService.DeviceName;
         HomeCmfCard.Opacity = _cmfService.Connected ? 1.0 : 0.65;
         HomeCmfBattery.Text = cmfPct is { } cp ? Loc.Percent(cp) : "—";
-        HomeCmfBar.Value = cmfPct ?? 0;
+        AnimateBar(HomeCmfBar, cmfPct ?? 0);
         var cmfAncSuffix = _cmfService.Connected && _cmfService.State.AncMode is { } anc
             ? $" · {Loc.NothingAncName(anc)}"
             : string.Empty;
@@ -326,7 +443,7 @@ public partial class MainWindow : Window
             HomeBudsBattery.Text = "—";
         }
         var budsMin = _budsService.Connected ? bs.LowestBudBattery : null;
-        HomeBudsBar.Value = budsMin ?? 0;
+        AnimateBar(HomeBudsBar, budsMin ?? 0);
         var budsModeSuffix = _budsService.Connected && bs.NoiseMode is { } nm
             ? $" · {Loc.BudsNoiseName(nm)}"
             : string.Empty;
@@ -419,7 +536,7 @@ public partial class MainWindow : Window
         BatteryText.Text = battery?.ToString() ?? "—";
         BatteryUnit.Visibility = battery is null || Loc.IsTurkish ? Visibility.Collapsed : Visibility.Visible;
         BatteryPrefix.Visibility = battery is not null && Loc.IsTurkish ? Visibility.Visible : Visibility.Collapsed;
-        BatteryBar.Value = battery ?? 0;
+        AnimateBar(BatteryBar, battery ?? 0);
         BatteryText.Opacity = live ? 1.0 : 0.5;
         BatteryGlyph.Text = BatteryGlyphFor(battery);
 
@@ -437,10 +554,7 @@ public partial class MainWindow : Window
         _updating = true;
         try
         {
-            if (snapshot is null)
-            {
-                return;
-            }
+            if (snapshot is null) return;
 
             SelectInt(PollingCombo, snapshot.PollingRateHz, hz => $"{hz} Hz");
             SelectInt(SleepCombo, snapshot.SleepSeconds, s => Loc.Minutes(s / 60));
@@ -493,10 +607,7 @@ public partial class MainWindow : Window
 
     private void LoadStages(DpiStages stages)
     {
-        foreach (var row in _stages)
-        {
-            row.PropertyChanged -= Row_PropertyChanged;
-        }
+        foreach (var row in _stages) row.PropertyChanged -= Row_PropertyChanged;
         _stages.Clear();
         for (var i = 0; i < stages.Stages.Count; i++)
         {
@@ -509,10 +620,7 @@ public partial class MainWindow : Window
 
     private void Row_PropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is nameof(StageRow.Text) or nameof(StageRow.IsActive))
-        {
-            OnStagesEdited();
-        }
+        if (e.PropertyName is nameof(StageRow.Text) or nameof(StageRow.IsActive)) OnStagesEdited();
     }
 
     private void Renumber()
@@ -540,10 +648,7 @@ public partial class MainWindow : Window
                 return null;
             }
             list.Add(stage);
-            if (_stages[i].IsActive)
-            {
-                active = i + 1;
-            }
+            if (_stages[i].IsActive) active = i + 1;
         }
         if (list.Count == 0)
         {
@@ -555,20 +660,14 @@ public partial class MainWindow : Window
 
     private bool StagesDirty()
     {
-        if (_deviceStages is null)
-        {
-            return false;
-        }
+        if (_deviceStages is null) return false;
         var built = BuildStages(out var problem);
         return problem is not null || !built!.SameAs(_deviceStages);
     }
 
     private void OnStagesEdited()
     {
-        if (_updating)
-        {
-            return;
-        }
+        if (_updating) return;
         var dirty = StagesDirty();
         ApplyStagesButton.IsEnabled = dirty;
         RevertStagesButton.IsEnabled = dirty;
@@ -695,7 +794,7 @@ public partial class MainWindow : Window
         var bat = connected ? s.BatteryPercent : null;
         CmfBatteryText.Text = bat is { } p ? Loc.Percent(p) : "—";
         CmfBatteryText.Opacity = bat is not null ? 1.0 : 0.5;
-        CmfBatteryBar.Value = bat ?? 0;
+        AnimateBar(CmfBatteryBar, bat ?? 0);
         CmfBatteryGlyph.Text = BatteryGlyphFor(bat);
         CmfChargingBadge.Visibility = connected && s.IsCharging ? Visibility.Visible : Visibility.Collapsed;
         SetBarBrush(CmfBatteryBar, bat, _settings.AudioLowBatteryPercent, connected);
@@ -703,15 +802,32 @@ public partial class MainWindow : Window
         _updating = true;
         try
         {
-            SelectEnum(CmfAncCombo, s.AncMode);
-            SelectEnum(CmfEqCombo, s.EqPreset);
-            SelectEnum(CmfSpatialCombo, s.SpatialMode);
+            var isAnc = s.AncMode is { } am && NothingProtocol.IsNoiseCancelling(am);
+            if (isAnc)
+            {
+                _lastCmfAncStrength = s.AncMode!.Value;
+            }
 
-            CmfCustomEqPanel.Visibility = s.EqPreset == NothingEqPreset.Custom ? Visibility.Visible : Visibility.Collapsed;
+            CmfAncOnPill.IsChecked = isAnc;
+            CmfAncOffPill.IsChecked = s.AncMode == NothingAncMode.Off;
+            CmfAncTransparencyPill.IsChecked = s.AncMode == NothingAncMode.Transparency;
+
+            SetPanelRevealed(CmfAncStrengthPanel, connected && isAnc);
+            var strengthIndex = Array.IndexOf(CmfStrengthOrder, _lastCmfAncStrength);
+            if (strengthIndex < 0) strengthIndex = 3;
+            CmfAncStrengthSlider.Value = strengthIndex;
+            UpdateCmfStrengthTicks(strengthIndex);
+
+            SelectEnum(CmfEqCombo, s.EqPreset);
+            SetPanelRevealed(CmfCustomEqPanel, connected && s.EqPreset == NothingEqPreset.Custom);
             CmfBassSlider.Value = s.CustomEq.Bass;
             CmfMidSlider.Value = s.CustomEq.Mid;
             CmfTrebleSlider.Value = s.CustomEq.Treble;
             UpdateCustomEqLabels();
+
+            CmfSpatialOffPill.IsChecked = s.SpatialMode == NothingSpatialMode.Off;
+            CmfSpatialConcertPill.IsChecked = s.SpatialMode == NothingSpatialMode.Concert;
+            CmfSpatialCinemaPill.IsChecked = s.SpatialMode == NothingSpatialMode.Cinema;
 
             CmfPersonalSoundCheck.IsChecked = s.PersonalSound == true;
             CmfLatencyCheck.IsChecked = s.LowLatency == true;
@@ -722,6 +838,26 @@ public partial class MainWindow : Window
         }
     }
 
+    private void UpdateCmfStrengthTicks(int index)
+    {
+        var labelKey = index switch
+        {
+            0 => "StrengthLow",
+            1 => "StrengthMid",
+            2 => "StrengthHigh",
+            _ => "StrengthAdaptive",
+        };
+        CmfAncStrengthBadge.Text = Loc.T(labelKey);
+
+        TextBlock[] ticks = [CmfTickLow, CmfTickMid, CmfTickHigh, CmfTickAdaptive];
+        for (var i = 0; i < ticks.Length; i++)
+        {
+            ticks[i].FontWeight = i == index ? FontWeights.SemiBold : FontWeights.Normal;
+            ticks[i].SetResourceReference(TextBlock.ForegroundProperty,
+                i == index ? "AccentTextFillColorPrimaryBrush" : "TextFillColorSecondaryBrush");
+        }
+    }
+
     private void UpdateCustomEqLabels()
     {
         CmfBassValue.Text = FormatDb((int)Math.Round(CmfBassSlider.Value));
@@ -729,7 +865,7 @@ public partial class MainWindow : Window
         CmfTrebleValue.Text = FormatDb((int)Math.Round(CmfTrebleSlider.Value));
     }
 
-    private static string FormatDb(int value) => value > 0 ? $"+{value}" : value.ToString();
+    private static string FormatDb(int value) => value > 0 ? $"+{value} dB" : $"{value} dB";
 
     private async void RefreshCmf_Click(object sender, RoutedEventArgs e) => await _cmfService.RefreshAsync();
 
@@ -739,11 +875,29 @@ public partial class MainWindow : Window
         ShowMessage(Loc.T(ok ? "DisconnectedToast" : "DisconnectFailed"), ok ? MessageKind.Info : MessageKind.Warning);
     }
 
-    private async void CmfAncCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private async void CmfAncPill_Click(object sender, RoutedEventArgs e)
     {
-        if (!_updating && CmfAncCombo.SelectedItem is Choice<NothingAncMode> choice && choice.Value != _cmfService.State.AncMode)
+        if (_updating) return;
+        NothingAncMode mode;
+        if (ReferenceEquals(sender, CmfAncOnPill)) mode = _lastCmfAncStrength;
+        else if (ReferenceEquals(sender, CmfAncTransparencyPill)) mode = NothingAncMode.Transparency;
+        else mode = NothingAncMode.Off;
+
+        if (!await _cmfService.SetAncModeAsync(mode))
+            ShowMessage(Loc.T("CommandFailed"), MessageKind.Error);
+    }
+
+    private async void CmfAncStrengthSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        var index = Math.Clamp((int)Math.Round(e.NewValue), 0, CmfStrengthOrder.Length - 1);
+        UpdateCmfStrengthTicks(index);
+        if (_updating) return;
+
+        var mode = CmfStrengthOrder[index];
+        _lastCmfAncStrength = mode;
+        if (mode != _cmfService.State.AncMode)
         {
-            if (!await _cmfService.SetAncModeAsync(choice.Value))
+            if (!await _cmfService.SetAncModeAsync(mode))
                 ShowMessage(Loc.T("CommandFailed"), MessageKind.Error);
         }
     }
@@ -765,11 +919,16 @@ public partial class MainWindow : Window
         _customEqDebounce.Start();
     }
 
-    private async void CmfSpatialCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private async void CmfSpatialPill_Click(object sender, RoutedEventArgs e)
     {
-        if (!_updating && CmfSpatialCombo.SelectedItem is Choice<NothingSpatialMode> choice && choice.Value != _cmfService.State.SpatialMode)
+        if (_updating) return;
+        var mode = ReferenceEquals(sender, CmfSpatialConcertPill) ? NothingSpatialMode.Concert
+            : ReferenceEquals(sender, CmfSpatialCinemaPill) ? NothingSpatialMode.Cinema
+            : NothingSpatialMode.Off;
+
+        if (mode != _cmfService.State.SpatialMode)
         {
-            if (!await _cmfService.SetSpatialModeAsync(choice.Value))
+            if (!await _cmfService.SetSpatialModeAsync(mode))
                 ShowMessage(Loc.T("CommandFailed"), MessageKind.Error);
         }
     }
@@ -811,24 +970,30 @@ public partial class MainWindow : Window
 
         BudsLeftBattery.Text = leftBat is { } lb ? Loc.Percent(lb) : "—";
         BudsLeftPlacement.Text = connected ? Loc.BudsPlacementName(s.PlacementLeft) : "—";
-        BudsLeftBar.Value = leftBat ?? 0;
+        AnimateBar(BudsLeftBar, leftBat ?? 0);
         SetBarBrush(BudsLeftBar, leftBat, _settings.AudioLowBatteryPercent, connected);
 
         BudsRightBattery.Text = rightBat is { } rb ? Loc.Percent(rb) : "—";
         BudsRightPlacement.Text = connected ? Loc.BudsPlacementName(s.PlacementRight) : "—";
-        BudsRightBar.Value = rightBat ?? 0;
+        AnimateBar(BudsRightBar, rightBat ?? 0);
         SetBarBrush(BudsRightBar, rightBat, _settings.AudioLowBatteryPercent, connected);
 
         BudsCaseBattery.Text = caseBat is { } cb ? Loc.Percent(cb) : "—";
         BudsCaseStatus.Text = connected && s.IsCaseCharging ? Loc.T("Charging") : " ";
-        BudsCaseBar.Value = caseBat ?? 0;
+        AnimateBar(BudsCaseBar, caseBat ?? 0);
         SetBarBrush(BudsCaseBar, caseBat, _settings.AudioLowBatteryPercent, connected);
 
         _updating = true;
         try
         {
-            SelectEnum(BudsNoiseCombo, s.NoiseMode);
-            SelectInt(BudsAmbientVolCombo, s.AmbientVolume, v => v.ToString());
+            BudsNoiseAncPill.IsChecked = s.NoiseMode == BudsNoiseMode.Anc;
+            BudsNoiseOffPill.IsChecked = s.NoiseMode == BudsNoiseMode.Off;
+            BudsNoiseAmbientPill.IsChecked = s.NoiseMode == BudsNoiseMode.Ambient;
+
+            SetPanelRevealed(BudsAmbientVolPanel, connected && s.NoiseMode == BudsNoiseMode.Ambient);
+            BudsAmbientVolSlider.Value = s.AmbientVolume;
+            UpdateBudsAmbientTicks(s.AmbientVolume);
+
             SelectEnum(BudsEqCombo, (BudsEqPreset?)s.EqPreset);
             BudsGamingCheck.IsChecked = s.GamingMode;
             BudsTouchLockCheck.IsChecked = s.Touch.Locked;
@@ -841,6 +1006,25 @@ public partial class MainWindow : Window
         }
     }
 
+    private void UpdateBudsAmbientTicks(int level)
+    {
+        var key = level switch
+        {
+            0 => "LevelLow",
+            2 => "LevelHigh",
+            _ => "LevelMedium",
+        };
+        BudsAmbientVolBadge.Text = Loc.T(key);
+
+        TextBlock[] ticks = [BudsTickLow, BudsTickMed, BudsTickHigh];
+        for (var i = 0; i < ticks.Length; i++)
+        {
+            ticks[i].FontWeight = i == level ? FontWeights.SemiBold : FontWeights.Normal;
+            ticks[i].SetResourceReference(TextBlock.ForegroundProperty,
+                i == level ? "AccentTextFillColorPrimaryBrush" : "TextFillColorSecondaryBrush");
+        }
+    }
+
     private async void RefreshBuds_Click(object sender, RoutedEventArgs e) => await _budsService.RefreshAsync();
 
     private async void BudsDisconnect_Click(object sender, RoutedEventArgs e)
@@ -849,20 +1033,26 @@ public partial class MainWindow : Window
         ShowMessage(Loc.T(ok ? "DisconnectedToast" : "DisconnectFailed"), ok ? MessageKind.Info : MessageKind.Warning);
     }
 
-    private async void BudsNoiseCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private async void BudsNoisePill_Click(object sender, RoutedEventArgs e)
     {
-        if (!_updating && BudsNoiseCombo.SelectedItem is Choice<BudsNoiseMode> choice && choice.Value != _budsService.State.NoiseMode)
-        {
-            if (!await _budsService.SetNoiseModeAsync(choice.Value))
-                ShowMessage(Loc.T("CommandFailed"), MessageKind.Error);
-        }
+        if (_updating) return;
+        var mode = ReferenceEquals(sender, BudsNoiseAncPill) ? BudsNoiseMode.Anc
+            : ReferenceEquals(sender, BudsNoiseAmbientPill) ? BudsNoiseMode.Ambient
+            : BudsNoiseMode.Off;
+
+        if (!await _budsService.SetNoiseModeAsync(mode))
+            ShowMessage(Loc.T("CommandFailed"), MessageKind.Error);
     }
 
-    private async void BudsAmbientVolCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private async void BudsAmbientVolSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
-        if (!_updating && BudsAmbientVolCombo.SelectedItem is Choice<int> choice && choice.Value != _budsService.State.AmbientVolume)
+        var level = Math.Clamp((int)Math.Round(e.NewValue), 0, 2);
+        UpdateBudsAmbientTicks(level);
+        if (_updating) return;
+
+        if (level != _budsService.State.AmbientVolume)
         {
-            if (!await _budsService.SetAmbientVolumeAsync(choice.Value))
+            if (!await _budsService.SetAmbientVolumeAsync(level))
                 ShowMessage(Loc.T("CommandFailed"), MessageKind.Error);
         }
     }
