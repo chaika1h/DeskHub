@@ -527,11 +527,25 @@ internal sealed class DeviceManager : IDisposable
         RosterChanged?.Invoke(this, EventArgs.Empty);
     }
 
+    internal DeskDevice SeedAdapterForTests(SavedDevice saved, Devices.IDeviceAdapter adapter)
+    {
+        var device = new DeskDevice(saved, adapter);
+        WireAndAddDevice(device, start: false);
+        RosterChanged?.Invoke(this, EventArgs.Empty);
+        return device;
+    }
+
     private DeskDevice AttachAndStart(SavedDevice saved) => AttachDevice(saved, start: true);
 
     private DeskDevice AttachDevice(SavedDevice saved, bool start)
     {
         var device = new DeskDevice(saved, _settings);
+        WireAndAddDevice(device, start);
+        return device;
+    }
+
+    private void WireAndAddDevice(DeskDevice device, bool start)
+    {
         device.Changed += (_, _) => DeviceUpdated?.Invoke(this, device);
         device.DpiChanged += (_, dpi) => DpiChanged?.Invoke(this, (device, dpi));
         device.AncModeChanged += (_, change) => AncModeChanged?.Invoke(this, (device, change));
@@ -552,7 +566,6 @@ internal sealed class DeviceManager : IDisposable
         {
             device.Start();
         }
-        return device;
     }
 
     public void Dispose()

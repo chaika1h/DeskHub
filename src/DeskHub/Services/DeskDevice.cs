@@ -22,7 +22,18 @@ internal sealed class DeskDevice : IDisposable
     {
         Config = config;
         _adapter = CreateAdapter(config, settings, () => DisplayName);
+        WireAdapterEvents();
+    }
 
+    internal DeskDevice(SavedDevice config, IDeviceAdapter adapter)
+    {
+        Config = config;
+        _adapter = adapter;
+        WireAdapterEvents();
+    }
+
+    private void WireAdapterEvents()
+    {
         _adapter.Changed += (_, _) => Changed?.Invoke(this, EventArgs.Empty);
         _adapter.ModelIdDetected += (_, modelId) => ModelIdDetected?.Invoke(this, modelId);
         _adapter.ConnectedToastRequested += (_, toast) => ConnectedToastRequested?.Invoke(this, toast);

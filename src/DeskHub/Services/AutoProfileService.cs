@@ -161,6 +161,9 @@ internal sealed class AutoProfileService : IDisposable
         }
     }
 
+    internal Task ActivateProfileForTestsAsync(AutoProfile profile) => ActivateProfileAsync(profile);
+    internal Task DeactivateProfileForTestsAsync() => DeactivateCurrentAsync(showToast: false);
+
     private async Task ActivateProfileAsync(AutoProfile profile)
     {
         await _applyGate.WaitAsync();
