@@ -181,7 +181,7 @@ public sealed class WpfSmokeTests
     private static SavedDevice[] CreateAllDeviceKinds() =>
     [
         new() { Id = "test-razer", Kind = DeviceKind.RazerMouse, ModelId = "viper-v3-hyperspeed", DisplayName = "Viper V3 HyperSpeed", UsbPid = 0x00B8 },
-        new() { Id = "test-logi", Kind = DeviceKind.LogitechMouse, ModelId = "logi-g-pro-superlight-2", DisplayName = "PRO X SUPERLIGHT 2", UsbPid = 0xC54D },
+        new() { Id = "test-logi", Kind = DeviceKind.LogitechMouse, ModelId = "g-pro-x-superlight-2", DisplayName = "PRO X SUPERLIGHT 2", UsbPid = 0xC54D },
         new() { Id = "test-nothing", Kind = DeviceKind.NothingAudio, ModelId = "cmf-headphone-pro", DisplayName = "CMF Headphone Pro", BluetoothAddress = 0x112233445566 },
         new() { Id = "test-buds", Kind = DeviceKind.SamsungBuds, ModelId = "buds2", DisplayName = "Galaxy Buds 2", BluetoothAddress = 0x223344556677 },
         new() { Id = "test-sc-d1203", Kind = DeviceKind.SoundcoreAudio, ModelId = "sc-d1203", DisplayName = "Liberty 5 Pro", BluetoothAddress = 0x334455667788 },
