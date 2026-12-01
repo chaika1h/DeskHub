@@ -47,10 +47,31 @@ internal sealed class DeviceTileVm : INotifyPropertyChanged
     public double BatteryBarValue { get; private set; }
     public Brush BatteryBarBrush { get; private set; } = Brushes.DodgerBlue;
 
+    // ---- Editable Home Bento ----
+    public bool IsHiddenOnHome { get; private set; }
+    public double HomeCardContentOpacity => IsHiddenOnHome ? 0.45 : 1.0;
+    public Visibility HiddenOnHomeBadgeVis => IsHiddenOnHome ? Visibility.Visible : Visibility.Collapsed;
+    /// <summary>Eye when shown on Home, crossed-out eye when hidden (Segoe Fluent Icons View / Hide).</summary>
+    public string HomeVisibilityGlyph => IsHiddenOnHome ? "" : "";
+    public string HomeVisibilityTooltip { get; private set; } = string.Empty;
+    public bool CanMoveEarlier { get; private set; }
+    public bool CanMoveLater { get; private set; }
+
     public event PropertyChangedEventHandler? PropertyChanged;
+
+    /// <summary>Records this tile's position in the device list so Home edit mode can disable moves at the ends.</summary>
+    public void SetListPosition(int index, int count)
+    {
+        CanMoveEarlier = index > 0;
+        CanMoveLater = index >= 0 && index < count - 1;
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CanMoveEarlier)));
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CanMoveLater)));
+    }
 
     public void Refresh(bool isActive, bool sidebarExpanded)
     {
+        IsHiddenOnHome = Device.HiddenOnHome;
+        HomeVisibilityTooltip = Loc.T(IsHiddenOnHome ? "ShowOnHome" : "HideFromHome");
         DisplayName = Device.DisplayName;
         StatusText = Device.StatusText;
         MetaText = Device.MetaText;

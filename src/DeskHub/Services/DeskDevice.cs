@@ -66,6 +66,7 @@ internal sealed class DeskDevice : IDisposable
     public string ModelId => Config.ModelId;
     public string DisplayName => string.IsNullOrWhiteSpace(Config.DisplayName) ? DefaultModelName : Config.DisplayName;
     public string? CustomArtFile => Config.CustomArtFile;
+    public bool HiddenOnHome => Config.HiddenOnHome;
 
     // Typed per-feature capabilities (non-null only when the hardware/model actually supports the capability)
     public IBatteryReporter? Battery => _adapter as IBatteryReporter;

@@ -11,12 +11,21 @@
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <StackPanel>
                 <TextBlock Text="{DynamicResource S.HomeTitle}" FontSize="22" FontWeight="SemiBold" />
                 <TextBlock Text="{DynamicResource S.HomeSubtitle}" Style="{StaticResource RowDescription}" />
             </StackPanel>
-            <Button Grid.Column="1" VerticalAlignment="Center" Margin="0,0,8,0" Padding="12,5"
+            <Button x:Name="HomeEditButton" Grid.Column="1" VerticalAlignment="Center" Margin="0,0,8,0" Padding="12,5"
+                    Click="HomeEdit_Click" ToolTip="{DynamicResource S.EditHomeTooltip}" Visibility="Collapsed">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock x:Name="HomeEditIcon" Text="&#xE70F;" FontFamily="{StaticResource IconFont}" FontSize="12"
+                               Margin="0,0,7,0" VerticalAlignment="Center" />
+                    <TextBlock x:Name="HomeEditLabel" Text="{DynamicResource S.EditHome}" VerticalAlignment="Center" />
+                </StackPanel>
+            </Button>
+            <Button Grid.Column="2" VerticalAlignment="Center" Margin="0,0,8,0" Padding="12,5"
                     Click="AddDevice_Click">
                 <StackPanel Orientation="Horizontal">
                     <TextBlock Text="&#xE710;" FontFamily="{StaticResource IconFont}" FontSize="12"
@@ -24,7 +33,7 @@
                     <TextBlock Text="{DynamicResource S.AddDevice}" VerticalAlignment="Center" />
                 </StackPanel>
             </Button>
-            <Button Grid.Column="2" VerticalAlignment="Center" Width="36" Height="32" Padding="0"
+            <Button Grid.Column="3" VerticalAlignment="Center" Width="36" Height="32" Padding="0"
                     Click="RefreshAll_Click" ToolTip="{DynamicResource S.Refresh}">
                 <TextBlock Text="&#xE72C;" FontFamily="{StaticResource IconFont}" FontSize="14" />
             </Button>
@@ -102,13 +111,36 @@
                                     </Ellipse>
                                     <TextBlock Text="{Binding StatusText}" FontSize="11.5"
                                                Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                    <TextBlock Text="{DynamicResource S.HiddenOnHomeBadge}" FontSize="11.5" FontWeight="SemiBold"
+                                               Margin="8,0,0,0" Visibility="{Binding HiddenOnHomeBadgeVis}"
+                                               Foreground="{DynamicResource SystemFillColorCautionBrush}" />
                                 </StackPanel>
                                 <TextBlock Text="&#xE76C;" FontFamily="{StaticResource IconFont}"
                                            FontSize="11" HorizontalAlignment="Right" VerticalAlignment="Center"
-                                           Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                           Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                           Visibility="{Binding NormalModeVisibility, RelativeSource={RelativeSource AncestorType=UserControl}}" />
+                                <!-- Home edit mode: move earlier / show-hide / move later -->
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                            Visibility="{Binding EditModeVisibility, RelativeSource={RelativeSource AncestorType=UserControl}}">
+                                    <Button Width="28" Height="26" Padding="0" Margin="0,0,4,0"
+                                            IsEnabled="{Binding CanMoveEarlier}" Click="HomeCardMoveEarlier_Click"
+                                            ToolTip="{DynamicResource S.MoveLeft}">
+                                        <TextBlock Text="&#xE72B;" FontFamily="{StaticResource IconFont}" FontSize="11" />
+                                    </Button>
+                                    <Button Width="28" Height="26" Padding="0" Margin="0,0,4,0"
+                                            Click="HomeCardToggleHidden_Click" ToolTip="{Binding HomeVisibilityTooltip}">
+                                        <TextBlock Text="{Binding HomeVisibilityGlyph}" FontFamily="{StaticResource IconFont}" FontSize="12" />
+                                    </Button>
+                                    <Button Width="28" Height="26" Padding="0"
+                                            IsEnabled="{Binding CanMoveLater}" Click="HomeCardMoveLater_Click"
+                                            ToolTip="{DynamicResource S.MoveRight}">
+                                        <TextBlock Text="&#xE72A;" FontFamily="{StaticResource IconFont}" FontSize="11" />
+                                    </Button>
+                                </StackPanel>
                             </Grid>
 
-                            <StackPanel Grid.Row="1" Margin="0,8,0,14" HorizontalAlignment="Center">
+                            <StackPanel Grid.Row="1" Margin="0,8,0,14" HorizontalAlignment="Center"
+                                        Opacity="{Binding HomeCardContentOpacity}">
                                 <Grid Width="136" Height="136" HorizontalAlignment="Center" Margin="0,0,0,8">
                                     <Ellipse Width="122" Height="122"
                                              Fill="{DynamicResource AccentFillColorDefaultBrush}"
@@ -147,7 +179,7 @@
                                            Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,2,0,0" />
                             </StackPanel>
 
-                            <StackPanel Grid.Row="2">
+                            <StackPanel Grid.Row="2" Opacity="{Binding HomeCardContentOpacity}">
                                 <Grid Margin="0,0,0,6">
                                     <TextBlock Text="{DynamicResource S.Battery}" FontSize="11.5"
                                                Foreground="{DynamicResource TextFillColorSecondaryBrush}" VerticalAlignment="Bottom" />
@@ -163,6 +195,17 @@
                 </DataTemplate>
             </ItemsControl.ItemTemplate>
         </ItemsControl>
+
+        <!-- Shown when some cards are hidden from Home (outside edit mode) so they're easy to bring back -->
+        <StackPanel x:Name="HomeHiddenHint" Orientation="Horizontal" Margin="0,0,0,14" Visibility="Collapsed">
+            <TextBlock VerticalAlignment="Center" FontSize="12.5"
+                       Foreground="{DynamicResource TextFillColorSecondaryBrush}">
+                <Run Text="{DynamicResource S.HomeHiddenLabel}" />
+                <Run x:Name="HomeHiddenCountRun" FontWeight="SemiBold" />
+            </TextBlock>
+            <Button Margin="10,0,0,0" Padding="10,3" VerticalAlignment="Center"
+                    Click="HomeEdit_Click" Content="{DynamicResource S.EditHome}" />
+        </StackPanel>
 
         <!-- Quick Audio Control Strip on Home -->
         <Border Style="{StaticResource Card}" Margin="0">

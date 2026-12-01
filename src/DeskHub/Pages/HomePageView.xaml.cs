@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Data;
 using DeskHub.Core.Devices;
 using DeskHub.Core.Nothing;
 using DeskHub.Core.Samsung;
@@ -14,8 +15,17 @@ public partial class HomePageView : UserControl
     public static readonly DependencyProperty HomeColumnsProperty = DependencyProperty.Register(
         nameof(HomeColumns), typeof(int), typeof(HomePageView), new PropertyMetadata(3));
 
+    public static readonly DependencyProperty EditModeVisibilityProperty = DependencyProperty.Register(
+        nameof(EditModeVisibility), typeof(Visibility), typeof(HomePageView), new PropertyMetadata(Visibility.Collapsed));
+
+    public static readonly DependencyProperty NormalModeVisibilityProperty = DependencyProperty.Register(
+        nameof(NormalModeVisibility), typeof(Visibility), typeof(HomePageView), new PropertyMetadata(Visibility.Visible));
+
     private DeviceManager? _devices;
     private IPageHost? _host;
+    private ObservableCollection<DeviceTileVm>? _deviceVms;
+    private ListCollectionView? _homeView;
+    private int _totalCount;
     private DeskDevice? _quickAudioDevice;
     private NothingAncMode _lastCmfAncStrength = NothingAncMode.Adaptive;
     private bool _updating;
@@ -31,23 +41,103 @@ public partial class HomePageView : UserControl
         set => SetValue(HomeColumnsProperty, value);
     }
 
+    /// <summary>Visible on each card only while editing the Home layout (move / show-hide buttons).</summary>
+    public Visibility EditModeVisibility
+    {
+        get => (Visibility)GetValue(EditModeVisibilityProperty);
+        private set => SetValue(EditModeVisibilityProperty, value);
+    }
+
+    /// <summary>Visible on each card only outside edit mode (the navigation chevron).</summary>
+    public Visibility NormalModeVisibility
+    {
+        get => (Visibility)GetValue(NormalModeVisibilityProperty);
+        private set => SetValue(NormalModeVisibilityProperty, value);
+    }
+
+    internal bool IsEditMode { get; private set; }
+
     internal void Initialize(DeviceManager devices, IPageHost host, ObservableCollection<DeviceTileVm> deviceVms)
     {
         _devices = devices;
         _host = host;
-        HomeDevicesList.ItemsSource = deviceVms;
+        _deviceVms = deviceVms;
+
+        // The sidebar shares deviceVms, so Home filters through its own view instead of the default one:
+        // cards hidden on Home disappear here only, and reappear (dimmed) while editing.
+        _homeView = new ListCollectionView(deviceVms)
+        {
+            Filter = item => IsEditMode || item is DeviceTileVm { IsHiddenOnHome: false },
+        };
+        HomeDevicesList.ItemsSource = _homeView;
     }
 
-    internal void UpdateLayoutForCount(int count)
+    internal void UpdateLayoutForCount(int totalCount)
     {
-        HomeColumns = count switch
+        _totalCount = totalCount;
+        if (totalCount == 0 && IsEditMode)
+        {
+            SetEditMode(false);
+            return;
+        }
+        RefreshHomeLayout();
+    }
+
+    /// <summary>Enters or leaves Home edit mode, where every card (hidden ones dimmed) shows move and show/hide buttons.</summary>
+    internal void SetEditMode(bool editing)
+    {
+        IsEditMode = editing && _totalCount > 0;
+        EditModeVisibility = IsEditMode ? Visibility.Visible : Visibility.Collapsed;
+        NormalModeVisibility = IsEditMode ? Visibility.Collapsed : Visibility.Visible;
+        HomeEditIcon.Text = IsEditMode ? "" : "";
+        HomeEditLabel.SetResourceReference(TextBlock.TextProperty, IsEditMode ? "S.DoneEditingHome" : "S.EditHome");
+        _homeView?.Refresh();
+        RefreshHomeLayout();
+    }
+
+    private void RefreshHomeLayout()
+    {
+        var visibleCount = _homeView?.Count ?? _totalCount;
+        var hiddenCount = _deviceVms?.Count(vm => vm.IsHiddenOnHome) ?? 0;
+
+        HomeColumns = visibleCount switch
         {
             <= 1 => 1,
             2 => 2,
             _ => 3,
         };
-        HomeEmptyCard.Visibility = count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        HomeDevicesList.Visibility = count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        HomeEmptyCard.Visibility = _totalCount == 0 ? Visibility.Visible : Visibility.Collapsed;
+        HomeDevicesList.Visibility = visibleCount == 0 ? Visibility.Collapsed : Visibility.Visible;
+        HomeEditButton.Visibility = _totalCount > 0 ? Visibility.Visible : Visibility.Collapsed;
+
+        HomeHiddenCountRun.Text = hiddenCount.ToString(System.Globalization.CultureInfo.CurrentCulture);
+        HomeHiddenHint.Visibility = !IsEditMode && hiddenCount > 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void HomeEdit_Click(object sender, RoutedEventArgs e) => SetEditMode(!IsEditMode);
+
+    private void HomeCardMoveEarlier_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: DeviceTileVm vm })
+        {
+            _devices?.MoveDevice(vm.Id, -1);
+        }
+    }
+
+    private void HomeCardMoveLater_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: DeviceTileVm vm })
+        {
+            _devices?.MoveDevice(vm.Id, +1);
+        }
+    }
+
+    private void HomeCardToggleHidden_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: DeviceTileVm vm })
+        {
+            _devices?.SetHiddenOnHome(vm.Id, !vm.IsHiddenOnHome);
+        }
     }
 
     internal void UpdateQuickAudioStrip()
@@ -168,6 +258,11 @@ public partial class HomePageView : UserControl
 
     private void HomeDevice_Click(object sender, RoutedEventArgs e)
     {
+        if (IsEditMode)
+        {
+            // While editing, a card click would navigate away mid-edit; the card's own buttons do the work.
+            return;
+        }
         if (sender is FrameworkElement { DataContext: DeviceTileVm vm })
         {
             _host?.NavigateToDevice(vm.Id);

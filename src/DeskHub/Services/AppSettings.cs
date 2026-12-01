@@ -32,6 +32,12 @@ internal sealed class SavedDevice
     public byte HidppDeviceIndex { get; set; } = 0xFF;
     public List<int>? CustomDpiStages { get; set; }
     public string? CustomArtFile { get; set; }
+
+    /// <summary>
+    /// Hides this device's card from the Home grid only; it stays in the sidebar, tray and hotkeys.
+    /// Missing in older settings files, so it defaults to false (shown).
+    /// </summary>
+    public bool HiddenOnHome { get; set; }
 }
 
 /// <summary>Small per-user settings file in %LOCALAPPDATA%\DeskHub (auto-migrates legacy ViperControl settings).</summary>

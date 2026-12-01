@@ -41,6 +41,7 @@ DeskHub separates **Hardware-verified** devices (tested directly on real hardwar
 ## Daily workflow features
 
 - **Tray flyout & combined icon:** Single DeskHub tray icon (with optional pinned device `%` and low-battery indicator) opening a Fluent flyout with **active connected devices sorted to the top** and one-click ANC / Low Latency / Quick Disconnect controls.
+- **Editable Home:** **Home → Edit** lets you hide device cards from Home and reorder them; hidden devices stay in the sidebar, tray and hotkeys. Also available per device as **Customize → Show on Home**.
 - **Per-app Profiles:** Automatically switch mouse DPI/polling rate and headset ANC/gaming mode when specific games or apps take focus.
 - **Global Hotkeys & Fluent OSD:** Focus-free Windows 11 Mica/Acrylic toasts for mouse DPI switches, device connections, and ANC changes (via customizable global shortcuts or physical headset buttons).
 - **Redacted Debug Log:** **Settings → Debug log** generates a privacy-safe diagnostic report (salted correlatable MAC/BT hashes, redacted Windows username & custom names, raw protocol hex stripped unless explicitly opted in) with a live preview before copying.
