@@ -536,7 +536,26 @@ internal sealed class DeviceManager : IDisposable
         return null;
     }
 
-    private DeskDevice AttachAndStart(SavedDevice saved)
+    /// <summary>
+    /// Seeds synthetic devices into the roster for headless WPF UI tests without starting USB/Bluetooth
+    /// discovery threads or overwriting settings.json.
+    /// </summary>
+    internal void SeedWithoutStarting(IEnumerable<SavedDevice> devices)
+    {
+        foreach (var saved in devices)
+        {
+            if (string.IsNullOrWhiteSpace(saved.Id) || _devices.Any(d => d.Id == saved.Id))
+            {
+                continue;
+            }
+            AttachDevice(saved, start: false);
+        }
+        RosterChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private DeskDevice AttachAndStart(SavedDevice saved) => AttachDevice(saved, start: true);
+
+    private DeskDevice AttachDevice(SavedDevice saved, bool start)
     {
         var device = new DeskDevice(saved, _settings);
         device.Changed += (_, _) => DeviceUpdated?.Invoke(this, device);
@@ -567,7 +586,10 @@ internal sealed class DeviceManager : IDisposable
         device.ConnectedToastRequested += (_, toast) => ConnectedToastRequested?.Invoke(this, toast);
         device.LowBatteryNotification += (_, notif) => LowBatteryNotification?.Invoke(this, notif);
         _devices.Add(device);
-        device.Start();
+        if (start)
+        {
+            device.Start();
+        }
         return device;
     }
 

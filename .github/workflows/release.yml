@@ -23,6 +23,9 @@ jobs:
       - name: Run protocol tests
         run: dotnet test tests/DeskHub.Tests -c Release
 
+      - name: Run WPF UI smoke tests
+        run: dotnet test tests/DeskHub.UiTests -c Release
+
       - name: Determine release version
         id: ver
         shell: pwsh
@@ -39,6 +42,34 @@ jobs:
 
       - name: Publish DeskHub
         run: dotnet publish src/DeskHub -c Release -p:SelfContained=false -p:Version=${{ steps.ver.outputs.version }} -o dist
+
+      - name: Launch smoke check (DeskHub.exe --smoke-test)
+        shell: pwsh
+        run: |
+          $tmp = Join-Path $env:RUNNER_TEMP "deskhub-smoke"
+          New-Item -ItemType Directory -Force -Path $tmp | Out-Null
+          $env:DESKHUB_DATA_DIR = $tmp
+          $p = Start-Process -FilePath "dist/DeskHub.exe" -ArgumentList "--smoke-test" -PassThru
+          $null = $p.Handle
+          if (-not $p.WaitForExit(120000)) {
+            Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+            throw "DeskHub.exe --smoke-test timed out after 120s (stuck dialog?)"
+          }
+          if ($p.ExitCode -ne 0) {
+            throw "DeskHub.exe --smoke-test failed with exit code $($p.ExitCode)"
+          }
+
+      - name: Print smoke-test logs on failure
+        if: failure()
+        shell: pwsh
+        run: |
+          $tmp = Join-Path $env:RUNNER_TEMP "deskhub-smoke"
+          if (Test-Path $tmp) {
+            Get-ChildItem $tmp -File | ForEach-Object {
+              Write-Host "=== $($_.Name) ==="
+              Get-Content $_.FullName
+            }
+          }
 
       - name: Stage release asset & checksum
         shell: pwsh

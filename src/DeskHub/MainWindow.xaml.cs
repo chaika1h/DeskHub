@@ -233,15 +233,18 @@ public partial class MainWindow : Window
 
     internal void NavigateToHome() => SwitchPage(PageMode.Home, null);
 
-    internal void NavigateToAddDevice()
+    internal void NavigateToAddDevice(bool triggerScan = true)
     {
         SwitchPage(PageMode.AddDevice, null);
-        _ = ScanForAddDeviceAsync();
+        if (triggerScan)
+        {
+            _ = ScanForAddDeviceAsync();
+        }
     }
 
     internal void NavigateToSettings() => SwitchPage(PageMode.Settings, null);
 
-    internal void NavigateToDevice(string deviceId)
+    internal void NavigateToDevice(string deviceId, bool triggerIo = true)
     {
         var dev = _devices.FindById(deviceId);
         if (dev is null)
@@ -252,6 +255,10 @@ public partial class MainWindow : Window
         _deviceStages = null;
         SwitchPage(PageMode.Device, dev.Id);
         UpdateActiveDevicePage(replaceStages: true);
+        if (!triggerIo)
+        {
+            return;
+        }
         if (dev.Kind == DeviceKind.RazerMouse)
         {
             _ = RefreshActiveRazerAsync();

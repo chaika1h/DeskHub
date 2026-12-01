@@ -21,8 +21,49 @@ jobs:
       - name: Run protocol tests
         run: dotnet test tests/DeskHub.Tests -c Release
 
+      - name: Run WPF UI smoke tests
+        run: dotnet test tests/DeskHub.UiTests -c Release
+
       - name: Publish DeskHub
         run: dotnet publish src/DeskHub -c Release -p:SelfContained=false -o dist
+
+      - name: Launch smoke check (DeskHub.exe --smoke-test)
+        shell: pwsh
+        run: |
+          $tmp = Join-Path $env:RUNNER_TEMP "deskhub-smoke"
+          New-Item -ItemType Directory -Force -Path $tmp | Out-Null
+          $env:DESKHUB_DATA_DIR = $tmp
+          $p = Start-Process -FilePath "dist/DeskHub.exe" -ArgumentList "--smoke-test" -PassThru
+          $null = $p.Handle
+          if (-not $p.WaitForExit(120000)) {
+            Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+            throw "DeskHub.exe --smoke-test timed out after 120s (stuck dialog?)"
+          }
+          if ($p.ExitCode -ne 0) {
+            throw "DeskHub.exe --smoke-test failed with exit code $($p.ExitCode)"
+          }
+
+      - name: Print smoke-test logs on failure
+        if: failure()
+        shell: pwsh
+        run: |
+          $tmp = Join-Path $env:RUNNER_TEMP "deskhub-smoke"
+          if (Test-Path $tmp) {
+            Get-ChildItem $tmp -File | ForEach-Object {
+              Write-Host "=== $($_.Name) ==="
+              Get-Content $_.FullName
+            }
+          } else {
+            Write-Host "No smoke-test log directory found at $tmp"
+          }
+
+      - name: Upload smoke-test logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-test-logs
+          path: ${{ runner.temp }}/deskhub-smoke
+          if-no-files-found: ignore
 
       - name: Upload DeskHub.exe artifact
         uses: actions/upload-artifact@v4

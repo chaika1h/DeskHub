@@ -39,11 +39,10 @@ internal sealed class AppSettings
 {
     public const string LowestBatteryPinId = "__lowest__";
 
-    private static readonly string Folder = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DeskHub");
-    private static readonly string FilePath = Path.Combine(Folder, "settings.json");
+    private static string Folder => AppDataPaths.RootFolder;
+    private static string FilePath => AppDataPaths.SettingsFilePath;
 
-    public static string ArtFolder { get; } = Path.Combine(Folder, "art");
+    public static string ArtFolder => AppDataPaths.ArtFolder;
 
     private static readonly string LegacyFilePath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ViperControl", "settings.json");
@@ -131,8 +130,8 @@ internal sealed class AppSettings
                 return JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(FilePath), Json) ?? new();
             }
 
-            // One-time seamless migration from ViperControl.
-            if (File.Exists(LegacyFilePath))
+            // One-time seamless migration from ViperControl (skipped in isolated test/smoke-test data directories).
+            if (!AppDataPaths.IsOverridden && File.Exists(LegacyFilePath))
             {
                 var migrated = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(LegacyFilePath), Json) ?? new();
                 migrated.Save();

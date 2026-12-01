@@ -42,6 +42,9 @@
 
   <ItemGroup>
     <ProjectReference Include="..\DeskHub.Core\DeskHub.Core.csproj" />
+    <AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleTo">
+      <_Parameter1>DeskHub.UiTests</_Parameter1>
+    </AssemblyAttribute>
   </ItemGroup>
 
 </Project>

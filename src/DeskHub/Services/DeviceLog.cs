@@ -10,8 +10,7 @@ internal static class DeviceLog
 {
     private static readonly object Gate = new();
 
-    public static string FilePath { get; } = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DeskHub", "device.log");
+    public static string FilePath => AppDataPaths.DeviceLogPath;
 
     public static void Write(string message)
     {

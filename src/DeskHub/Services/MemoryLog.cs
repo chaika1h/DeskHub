@@ -10,8 +10,7 @@ namespace DeskHub.Services;
 /// </summary>
 internal static class MemoryLog
 {
-    public static string FilePath { get; } = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DeskHub", "memory.log");
+    public static string FilePath => AppDataPaths.MemoryLogPath;
 
     public static void Write(string moment)
     {
