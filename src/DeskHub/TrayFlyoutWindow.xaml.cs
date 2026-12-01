@@ -51,9 +51,9 @@ public partial class TrayFlyoutWindow : Window
     public event EventHandler<string>? OpenDeviceRequested;
     public event EventHandler? RefreshRequested;
     public event EventHandler? ExitRequested;
-    public event EventHandler<(DeskDevice Device, NothingAncMode Mode)>? NothingAncChanged;
-    public event EventHandler<(DeskDevice Device, BudsNoiseMode Mode)>? BudsNoiseChanged;
-    public event EventHandler<(DeskDevice Device, SoundcoreAmbientMode Mode)>? SoundcoreAmbientChanged;
+    internal event EventHandler<(DeskDevice Device, NothingAncMode Mode)>? NothingAncChanged;
+    internal event EventHandler<(DeskDevice Device, BudsNoiseMode Mode)>? BudsNoiseChanged;
+    internal event EventHandler<(DeskDevice Device, SoundcoreAmbientMode Mode)>? SoundcoreAmbientChanged;
 
     internal void ShowAt(int cursorScreenX, int cursorScreenY)
     {
