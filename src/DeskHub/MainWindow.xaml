@@ -681,7 +681,7 @@
                                                 </Grid.ColumnDefinitions>
                                                 <TextBlock Text="&#xE945;" Style="{StaticResource RowIcon}" />
                                                 <TextBlock Grid.Column="1" Text="{DynamicResource S.PollingRate}" Style="{StaticResource RowTitle}" VerticalAlignment="Center" />
-                                                <ComboBox x:Name="PollingCombo" Grid.Column="2" Width="136" VerticalAlignment="Center"
+                                                <ComboBox x:Name="PollingCombo" Grid.Column="2" MinWidth="148" VerticalAlignment="Center"
                                                           DisplayMemberPath="Label" SelectionChanged="PollingCombo_SelectionChanged" />
                                             </Grid>
 
@@ -698,7 +698,7 @@
                                                     <TextBlock Text="{DynamicResource S.BatteryType}" Style="{StaticResource RowTitle}" />
                                                     <TextBlock Text="{DynamicResource S.BatteryTypeHint}" Style="{StaticResource RowDescription}" />
                                                 </StackPanel>
-                                                <ComboBox x:Name="ChemistryCombo" Grid.Column="2" Width="156" VerticalAlignment="Center"
+                                                <ComboBox x:Name="ChemistryCombo" Grid.Column="2" MinWidth="188" VerticalAlignment="Center"
                                                           DisplayMemberPath="Label" SelectionChanged="ChemistryCombo_SelectionChanged" />
                                             </Grid>
 
@@ -712,7 +712,7 @@
                                                 </Grid.ColumnDefinitions>
                                                 <TextBlock Text="&#xE708;" Style="{StaticResource RowIcon}" />
                                                 <TextBlock Grid.Column="1" Text="{DynamicResource S.SleepAfter}" Style="{StaticResource RowTitle}" VerticalAlignment="Center" />
-                                                <ComboBox x:Name="SleepCombo" Grid.Column="2" Width="136" VerticalAlignment="Center"
+                                                <ComboBox x:Name="SleepCombo" Grid.Column="2" MinWidth="148" VerticalAlignment="Center"
                                                           DisplayMemberPath="Label" SelectionChanged="SleepCombo_SelectionChanged" />
                                             </Grid>
 
@@ -726,7 +726,7 @@
                                                 </Grid.ColumnDefinitions>
                                                 <TextBlock Text="&#xE7BA;" Style="{StaticResource RowIcon}" />
                                                 <TextBlock Grid.Column="1" Text="{DynamicResource S.LowBatteryWarning}" Style="{StaticResource RowTitle}" VerticalAlignment="Center" />
-                                                <ComboBox x:Name="LowBatteryCombo" Grid.Column="2" Width="136" VerticalAlignment="Center"
+                                                <ComboBox x:Name="LowBatteryCombo" Grid.Column="2" MinWidth="148" VerticalAlignment="Center"
                                                           DisplayMemberPath="Label" SelectionChanged="LowBatteryCombo_SelectionChanged" />
                                             </Grid>
                                         </StackPanel>
@@ -925,7 +925,7 @@
                                                 </Grid.ColumnDefinitions>
                                                 <TextBlock Text="&#xE9E9;" Style="{StaticResource RowIcon}" />
                                                 <TextBlock Grid.Column="1" Text="{DynamicResource S.Equalizer}" Style="{StaticResource RowTitle}" VerticalAlignment="Center" />
-                                                <ComboBox x:Name="CmfEqCombo" Grid.Column="2" Width="156" VerticalAlignment="Center"
+                                                <ComboBox x:Name="CmfEqCombo" Grid.Column="2" MinWidth="188" VerticalAlignment="Center"
                                                           DisplayMemberPath="Label" SelectionChanged="CmfEqCombo_SelectionChanged" />
                                             </Grid>
 
@@ -1219,7 +1219,7 @@
                                                 </Grid.ColumnDefinitions>
                                                 <TextBlock Text="&#xE9E9;" Style="{StaticResource RowIcon}" />
                                                 <TextBlock Grid.Column="1" Text="{DynamicResource S.Equalizer}" Style="{StaticResource RowTitle}" VerticalAlignment="Center" />
-                                                <ComboBox x:Name="BudsEqCombo" Grid.Column="2" Width="156" VerticalAlignment="Center"
+                                                <ComboBox x:Name="BudsEqCombo" Grid.Column="2" MinWidth="188" VerticalAlignment="Center"
                                                           DisplayMemberPath="Label" SelectionChanged="BudsEqCombo_SelectionChanged" />
                                             </Grid>
 
@@ -2157,7 +2157,7 @@
                                                 </Grid.ColumnDefinitions>
                                                 <TextBlock Text="&#xE945;" Style="{StaticResource RowIcon}" />
                                                 <TextBlock Grid.Column="1" Text="{DynamicResource S.PollingRate}" Style="{StaticResource RowTitle}" VerticalAlignment="Center" />
-                                                <ComboBox x:Name="LogiPollingCombo" Grid.Column="2" Width="126" VerticalAlignment="Center"
+                                                <ComboBox x:Name="LogiPollingCombo" Grid.Column="2" MinWidth="140" VerticalAlignment="Center"
                                                           DisplayMemberPath="Label" SelectionChanged="LogiPollingCombo_SelectionChanged" />
                                             </Grid>
 
@@ -2171,7 +2171,7 @@
                                                 </Grid.ColumnDefinitions>
                                                 <TextBlock Text="&#xE7BA;" Style="{StaticResource RowIcon}" />
                                                 <TextBlock Grid.Column="1" Text="{DynamicResource S.LowBatteryWarning}" Style="{StaticResource RowTitle}" VerticalAlignment="Center" />
-                                                <ComboBox x:Name="LogiLowBatteryCombo" Grid.Column="2" Width="126" VerticalAlignment="Center"
+                                                <ComboBox x:Name="LogiLowBatteryCombo" Grid.Column="2" MinWidth="140" VerticalAlignment="Center"
                                                           DisplayMemberPath="Label" SelectionChanged="LogiLowBatteryCombo_SelectionChanged" />
                                             </Grid>
                                         </StackPanel>
@@ -2417,7 +2417,7 @@
                                                 </Grid.ColumnDefinitions>
                                                 <TextBlock Text="&#xE790;" Style="{StaticResource RowIcon}" />
                                                 <TextBlock Grid.Column="1" Text="{DynamicResource S.Theme}" Style="{StaticResource RowTitle}" VerticalAlignment="Center" />
-                                                <ComboBox x:Name="ThemeCombo" Grid.Column="2" Width="156" VerticalAlignment="Center"
+                                                <ComboBox x:Name="ThemeCombo" Grid.Column="2" MinWidth="224" VerticalAlignment="Center"
                                                           DisplayMemberPath="Label" SelectionChanged="ThemeCombo_SelectionChanged" />
                                             </Grid>
 
@@ -2431,7 +2431,7 @@
                                                 </Grid.ColumnDefinitions>
                                                 <TextBlock Text="&#xF2B7;" Style="{StaticResource RowIcon}" />
                                                 <TextBlock Grid.Column="1" Text="{DynamicResource S.Language}" Style="{StaticResource RowTitle}" VerticalAlignment="Center" />
-                                                <ComboBox x:Name="LanguageCombo" Grid.Column="2" Width="156" VerticalAlignment="Center"
+                                                <ComboBox x:Name="LanguageCombo" Grid.Column="2" MinWidth="224" VerticalAlignment="Center"
                                                           DisplayMemberPath="Label" SelectionChanged="LanguageCombo_SelectionChanged" />
                                             </Grid>
 
@@ -2448,7 +2448,7 @@
                                                     <TextBlock Text="{DynamicResource S.TrayIconDisplay}" Style="{StaticResource RowTitle}" />
                                                     <TextBlock Text="{DynamicResource S.TrayIconDisplayHint}" Style="{StaticResource RowDescription}" />
                                                 </StackPanel>
-                                                <ComboBox x:Name="TrayPinCombo" Grid.Column="2" Width="156" VerticalAlignment="Center"
+                                                <ComboBox x:Name="TrayPinCombo" Grid.Column="2" MinWidth="224" VerticalAlignment="Center"
                                                           DisplayMemberPath="Label" SelectionChanged="TrayPinCombo_SelectionChanged" />
                                             </Grid>
 
@@ -2570,7 +2570,7 @@
                                                 </Grid.ColumnDefinitions>
                                                 <TextBlock Text="&#xE7BA;" Style="{StaticResource RowIcon}" />
                                                 <TextBlock Grid.Column="1" Text="{DynamicResource S.AudioLowBattery}" Style="{StaticResource RowTitle}" VerticalAlignment="Center" />
-                                                <ComboBox x:Name="AudioLowBatteryCombo" Grid.Column="2" Width="110" VerticalAlignment="Center"
+                                                <ComboBox x:Name="AudioLowBatteryCombo" Grid.Column="2" MinWidth="120" VerticalAlignment="Center"
                                                           DisplayMemberPath="Label" SelectionChanged="AudioLowBatteryCombo_SelectionChanged" />
                                             </Grid>
 
