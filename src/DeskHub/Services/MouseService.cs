@@ -1,4 +1,5 @@
 using System.Windows.Threading;
+using DeskHub.Core.Devices;
 using DeskHub.Core.Razer;
 using DeskHub.Native;
 
@@ -9,9 +10,6 @@ namespace DeskHub.Services;
 /// and keeps the battery level fresh: every 30 s while the window is open,
 /// every 5 minutes otherwise.
 /// </summary>
-/// <param name="Stage">1-based stage that now matches, when known.</param>
-internal sealed record DpiChange(DpiStage Dpi, int? Stage, int? StageCount);
-
 internal sealed class MouseService : IDisposable
 {
     private static readonly TimeSpan FastInterval = TimeSpan.FromSeconds(30);

@@ -62,9 +62,7 @@ internal sealed class DeviceManager : IDisposable
     public event EventHandler? RosterChanged;
     public event EventHandler<DeskDevice>? DeviceUpdated;
     public event EventHandler<(DeskDevice Device, DpiChange Change)>? DpiChanged;
-    public event EventHandler<(DeskDevice Device, NothingAncMode Mode)>? NothingAncChanged;
-    public event EventHandler<(DeskDevice Device, BudsNoiseMode Mode)>? BudsNoiseChanged;
-    public event EventHandler<(DeskDevice Device, SoundcoreAmbientMode Mode)>? SoundcoreAmbientChanged;
+    public event EventHandler<(DeskDevice Device, NoiseControlChange Change)>? AncModeChanged;
     public event EventHandler<(string Glyph, string Text)>? ConnectedToastRequested;
     public event EventHandler<(string Title, string Body)>? LowBatteryNotification;
 
@@ -484,29 +482,16 @@ internal sealed class DeviceManager : IDisposable
         return true;
     }
 
-    public async Task<(DeskDevice Device, NothingAncMode? NothingMode, BudsNoiseMode? BudsMode, SoundcoreAmbientMode? SoundcoreMode)?> CycleActiveAncAsync()
+    public async Task<(DeskDevice Device, NoiseControlChange Change)?> CycleActiveAncAsync()
     {
         foreach (var d in _devices)
         {
-            if (!d.Connected || !d.SupportsAncCycle)
+            if (!d.Connected || d.Anc is not { } anc)
             {
                 continue;
             }
-            if (d.Kind == DeviceKind.NothingAudio && d.Nothing is not null)
-            {
-                var mode = await d.Nothing.CycleAncModeAsync();
-                return mode is not null ? (d, mode, null, null) : null;
-            }
-            if (d.Kind == DeviceKind.SamsungBuds && d.Buds is not null)
-            {
-                var mode = await d.Buds.CycleNoiseModeAsync();
-                return mode is not null ? (d, null, mode, null) : null;
-            }
-            if (d.Kind == DeviceKind.SoundcoreAudio && d.Soundcore is not null)
-            {
-                var mode = await d.Soundcore.CycleAmbientModeAsync();
-                return mode is not null ? (d, null, null, mode) : null;
-            }
+            var change = await anc.CycleModeAsync();
+            return change is not null ? (d, change) : null;
         }
         return null;
     }
@@ -515,25 +500,12 @@ internal sealed class DeviceManager : IDisposable
     {
         foreach (var d in _devices)
         {
-            if (!d.Connected || !d.SupportsGamingToggle)
+            if (!d.Connected || d.GamingMode is not { } gaming)
             {
                 continue;
             }
-            if (d.Kind == DeviceKind.NothingAudio && d.Nothing is { } cmf)
-            {
-                var next = cmf.State.LowLatency != true;
-                return await cmf.SetLowLatencyAsync(next) ? (d, next) : null;
-            }
-            if (d.Kind == DeviceKind.SamsungBuds && d.Buds is { } buds)
-            {
-                var next = !buds.State.GamingMode;
-                return await buds.SetGamingModeAsync(next) ? (d, next) : null;
-            }
-            if (d.Kind == DeviceKind.SoundcoreAudio && d.Soundcore is { } sc && d.SoundcoreSpec?.SupportsGamingMode == true)
-            {
-                var next = sc.State.GamingMode != true;
-                return await sc.SetGamingModeAsync(next) ? (d, next) : null;
-            }
+            var next = gaming.IsGamingModeEnabled != true;
+            return await gaming.SetGamingModeAsync(next) ? (d, next) : null;
         }
         return null;
     }
@@ -555,31 +527,33 @@ internal sealed class DeviceManager : IDisposable
         RosterChanged?.Invoke(this, EventArgs.Empty);
     }
 
+    internal DeskDevice SeedAdapterForTests(SavedDevice saved, Devices.IDeviceAdapter adapter)
+    {
+        var device = new DeskDevice(saved, adapter);
+        WireAndAddDevice(device, start: false);
+        RosterChanged?.Invoke(this, EventArgs.Empty);
+        return device;
+    }
+
     private DeskDevice AttachAndStart(SavedDevice saved) => AttachDevice(saved, start: true);
 
     private DeskDevice AttachDevice(SavedDevice saved, bool start)
     {
         var device = new DeskDevice(saved, _settings);
+        WireAndAddDevice(device, start);
+        return device;
+    }
+
+    private void WireAndAddDevice(DeskDevice device, bool start)
+    {
         device.Changed += (_, _) => DeviceUpdated?.Invoke(this, device);
         device.DpiChanged += (_, dpi) => DpiChanged?.Invoke(this, (device, dpi));
-        device.NothingAncChanged += (_, mode) => NothingAncChanged?.Invoke(this, (device, mode));
-        device.BudsNoiseChanged += (_, mode) => BudsNoiseChanged?.Invoke(this, (device, mode));
-        device.SoundcoreAmbientChanged += (_, mode) => SoundcoreAmbientChanged?.Invoke(this, (device, mode));
-        device.SoundcoreModelDetected += (_, model) =>
+        device.AncModeChanged += (_, change) => AncModeChanged?.Invoke(this, (device, change));
+        device.ModelIdDetected += (_, modelId) =>
         {
-            if (!string.Equals(device.Config.ModelId, model.ModelId, StringComparison.Ordinal))
+            if (!string.Equals(device.Config.ModelId, modelId, StringComparison.Ordinal))
             {
-                device.Config.ModelId = model.ModelId;
-                _settings.Save();
-                RosterChanged?.Invoke(this, EventArgs.Empty);
-            }
-            DeviceUpdated?.Invoke(this, device);
-        };
-        device.LogitechModelDetected += (_, spec) =>
-        {
-            if (!string.Equals(device.Config.ModelId, spec.ModelId, StringComparison.Ordinal))
-            {
-                device.Config.ModelId = spec.ModelId;
+                device.Config.ModelId = modelId;
                 _settings.Save();
                 RosterChanged?.Invoke(this, EventArgs.Empty);
             }
@@ -592,7 +566,6 @@ internal sealed class DeviceManager : IDisposable
         {
             device.Start();
         }
-        return device;
     }
 
     public void Dispose()

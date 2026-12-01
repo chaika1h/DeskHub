@@ -2,30 +2,24 @@ using System.Runtime.InteropServices;
 using System.Windows.Interop;
 using DeskHub.Core.Devices;
 using DeskHub.Core.Input;
-using DeskHub.Core.Nothing;
-using DeskHub.Core.Samsung;
-using DeskHub.Core.Soundcore;
 using DeskHub.Native;
 using DeskHub.Services;
 
 namespace DeskHub.Tray;
 
-/// <summary>One device's live summary &amp; quick controls rendered in the tray right-click menu.</summary>
+/// <summary>One device's live summary &amp; capability-driven quick controls rendered in the tray menu.</summary>
 internal sealed record TrayDeviceEntry(
     string DeviceId,
     string DisplayName,
-    DeviceKind Kind,
     string SummaryLine,
     bool Connected,
-    NothingAncMode? NothingAnc = null,
-    bool NothingLowLatency = false,
-    BudsNoiseMode? BudsNoise = null,
-    bool BudsGamingMode = false,
-    bool BudsTouchLocked = false,
-    bool SoundcoreSupportsNoise = false,
-    SoundcoreAmbientMode? SoundcoreAmbient = null,
-    bool SoundcoreSupportsGaming = false,
-    bool SoundcoreGamingMode = false);
+    bool SupportsDisconnect,
+    IReadOnlyList<AncMenuOption> AncOptions,
+    bool SupportsGamingMode,
+    string? GamingLabel,
+    bool IsGamingModeEnabled,
+    bool SupportsTouchpadLock,
+    bool IsTouchpadLocked);
 
 /// <summary>Live snapshot passed to <see cref="TrayIcon"/> to render its tooltip and right-click menu.</summary>
 internal sealed record TrayMenuState(
@@ -71,22 +65,10 @@ internal sealed class TrayIcon : IDisposable
     private const int DeviceCmdStride = 20;
     private const int OffOpen = 0;
     private const int OffDisconnect = 1;
-    private const int OffNothingAncOff = 2;
-    private const int OffNothingAncTransparency = 3;
-    private const int OffNothingAncLow = 4;
-    private const int OffNothingAncMid = 5;
-    private const int OffNothingAncHigh = 6;
-    private const int OffNothingAncAdaptive = 7;
-    private const int OffNothingLowLatency = 8;
-    private const int OffBudsNoiseOff = 10;
-    private const int OffBudsNoiseAnc = 11;
-    private const int OffBudsNoiseAmbient = 12;
-    private const int OffBudsGaming = 13;
-    private const int OffBudsTouchLock = 14;
-    private const int OffSoundcoreAnc = 15;
-    private const int OffSoundcoreTransparency = 16;
-    private const int OffSoundcoreNormal = 17;
-    private const int OffSoundcoreGaming = 18;
+    private const int OffGaming = 2;
+    private const int OffTouchLock = 3;
+    private const int OffAncBase = 4;
+    private const int MaxAncOptions = 12;
 
     private readonly HwndSource _window;
     private readonly int _taskbarCreated;
@@ -130,13 +112,9 @@ internal sealed class TrayIcon : IDisposable
     public event EventHandler? RefreshRequested;
     public event EventHandler? ExitRequested;
 
-    public event EventHandler<(string DeviceId, NothingAncMode Mode)>? NothingAncSelected;
-    public event EventHandler<(string DeviceId, bool Enabled)>? NothingLowLatencyToggled;
-    public event EventHandler<(string DeviceId, BudsNoiseMode Mode)>? BudsNoiseSelected;
-    public event EventHandler<(string DeviceId, bool Enabled)>? BudsGamingToggled;
-    public event EventHandler<(string DeviceId, bool Locked)>? BudsTouchLockToggled;
-    public event EventHandler<(string DeviceId, SoundcoreAmbientMode Mode)>? SoundcoreAmbientSelected;
-    public event EventHandler<(string DeviceId, bool Enabled)>? SoundcoreGamingToggled;
+    public event EventHandler<(string DeviceId, string OptionId)>? DeviceAncOptionSelected;
+    public event EventHandler<(string DeviceId, bool Enabled)>? DeviceGamingToggled;
+    public event EventHandler<(string DeviceId, bool Locked)>? DeviceTouchLockToggled;
     public event EventHandler<string>? DeviceDisconnectRequested;
 
     public (bool AncOk, bool GamingOk, bool FlyoutOk) SetHotkeys(
@@ -338,64 +316,53 @@ internal sealed class TrayIcon : IDisposable
                 }
             }
 
-            // 2. Quick-control submenus for connected Bluetooth devices.
-            var hasSubmenus = snapshot.Any(d => d.Connected && d.Kind != DeviceKind.RazerMouse);
-            if (hasSubmenus)
+            // 2. Quick-control submenus for connected devices exposing tray actions.
+            static bool HasQuickControls(TrayDeviceEntry d) =>
+                d.Connected && (d.AncOptions.Count > 0 || d.SupportsGamingMode || d.SupportsTouchpadLock || d.SupportsDisconnect);
+
+            if (snapshot.Any(HasQuickControls))
             {
                 NativeMethods.AppendMenu(menu, NativeMethods.MF_SEPARATOR, 0, null);
                 for (var i = 0; i < snapshot.Count; i++)
                 {
                     var dev = snapshot[i];
-                    if (!dev.Connected || dev.Kind == DeviceKind.RazerMouse)
+                    if (!HasQuickControls(dev))
                     {
                         continue;
                     }
 
                     var baseId = DeviceCmdBase + i * DeviceCmdStride;
                     var sub = NativeMethods.CreatePopupMenu();
+                    var needsSep = false;
 
-                    if (dev.Kind == DeviceKind.NothingAudio)
+                    if (dev.AncOptions.Count > 0)
                     {
-                        AddRadio(sub, (nuint)(baseId + OffNothingAncAdaptive), Loc.T("AncAdaptive"), dev.NothingAnc == NothingAncMode.Adaptive);
-                        AddRadio(sub, (nuint)(baseId + OffNothingAncHigh), Loc.T("AncHigh"), dev.NothingAnc == NothingAncMode.High);
-                        AddRadio(sub, (nuint)(baseId + OffNothingAncMid), Loc.T("AncMid"), dev.NothingAnc == NothingAncMode.Mid);
-                        AddRadio(sub, (nuint)(baseId + OffNothingAncLow), Loc.T("AncLow"), dev.NothingAnc == NothingAncMode.Low);
-                        AddRadio(sub, (nuint)(baseId + OffNothingAncTransparency), Loc.T("AncTransparency"), dev.NothingAnc == NothingAncMode.Transparency);
-                        AddRadio(sub, (nuint)(baseId + OffNothingAncOff), Loc.T("AncOff"), dev.NothingAnc == NothingAncMode.Off);
-                        NativeMethods.AppendMenu(sub, NativeMethods.MF_SEPARATOR, 0, null);
-                        AddCheck(sub, (nuint)(baseId + OffNothingLowLatency), Loc.T("LowLatency"), dev.NothingLowLatency);
-                        NativeMethods.AppendMenu(sub, NativeMethods.MF_SEPARATOR, 0, null);
-                        NativeMethods.AppendMenu(sub, NativeMethods.MF_STRING, (nuint)(baseId + OffDisconnect), Loc.T("Disconnect"));
-                    }
-                    else if (dev.Kind == DeviceKind.SamsungBuds)
-                    {
-                        AddRadio(sub, (nuint)(baseId + OffBudsNoiseAnc), Loc.T("AncOn"), dev.BudsNoise == BudsNoiseMode.Anc);
-                        AddRadio(sub, (nuint)(baseId + OffBudsNoiseAmbient), Loc.T("AncAmbient"), dev.BudsNoise == BudsNoiseMode.Ambient);
-                        AddRadio(sub, (nuint)(baseId + OffBudsNoiseOff), Loc.T("AncOff"), dev.BudsNoise == BudsNoiseMode.Off);
-                        NativeMethods.AppendMenu(sub, NativeMethods.MF_SEPARATOR, 0, null);
-                        AddCheck(sub, (nuint)(baseId + OffBudsGaming), Loc.T("GamingMode"), dev.BudsGamingMode);
-                        AddCheck(sub, (nuint)(baseId + OffBudsTouchLock), Loc.T("TouchpadLock"), dev.BudsTouchLocked);
-                        NativeMethods.AppendMenu(sub, NativeMethods.MF_SEPARATOR, 0, null);
-                        NativeMethods.AppendMenu(sub, NativeMethods.MF_STRING, (nuint)(baseId + OffDisconnect), Loc.T("Disconnect"));
-                    }
-                    else if (dev.Kind == DeviceKind.SoundcoreAudio)
-                    {
-                        if (dev.SoundcoreSupportsNoise)
+                        var count = Math.Min(dev.AncOptions.Count, MaxAncOptions);
+                        for (var k = 0; k < count; k++)
                         {
-                            AddRadio(sub, (nuint)(baseId + OffSoundcoreAnc), Loc.T("AncOn"), dev.SoundcoreAmbient == SoundcoreAmbientMode.NoiseCanceling);
-                            AddRadio(sub, (nuint)(baseId + OffSoundcoreTransparency), Loc.T("AncTransparency"), dev.SoundcoreAmbient == SoundcoreAmbientMode.Transparency);
-                            AddRadio(sub, (nuint)(baseId + OffSoundcoreNormal), Loc.T("AncOff"), dev.SoundcoreAmbient == SoundcoreAmbientMode.Normal);
-                            NativeMethods.AppendMenu(sub, NativeMethods.MF_SEPARATOR, 0, null);
+                            var opt = dev.AncOptions[k];
+                            AddRadio(sub, (nuint)(baseId + OffAncBase + k), opt.Label, opt.IsSelected);
                         }
-                        if (dev.SoundcoreSupportsGaming)
-                        {
-                            AddCheck(sub, (nuint)(baseId + OffSoundcoreGaming), Loc.T("GamingMode"), dev.SoundcoreGamingMode);
-                            NativeMethods.AppendMenu(sub, NativeMethods.MF_SEPARATOR, 0, null);
-                        }
-                        NativeMethods.AppendMenu(sub, NativeMethods.MF_STRING, (nuint)(baseId + OffDisconnect), Loc.T("Disconnect"));
+                        needsSep = true;
                     }
-                    else
+
+                    if (dev.SupportsGamingMode || dev.SupportsTouchpadLock)
                     {
+                        if (needsSep) NativeMethods.AppendMenu(sub, NativeMethods.MF_SEPARATOR, 0, null);
+                        if (dev.SupportsGamingMode)
+                        {
+                            AddCheck(sub, (nuint)(baseId + OffGaming), dev.GamingLabel ?? Loc.T("GamingMode"), dev.IsGamingModeEnabled);
+                        }
+                        if (dev.SupportsTouchpadLock)
+                        {
+                            AddCheck(sub, (nuint)(baseId + OffTouchLock), Loc.T("TouchpadLock"), dev.IsTouchpadLocked);
+                        }
+                        needsSep = true;
+                    }
+
+                    if (dev.SupportsDisconnect)
+                    {
+                        if (needsSep) NativeMethods.AppendMenu(sub, NativeMethods.MF_SEPARATOR, 0, null);
                         NativeMethods.AppendMenu(sub, NativeMethods.MF_STRING, (nuint)(baseId + OffDisconnect), Loc.T("Disconnect"));
                     }
 
@@ -459,22 +426,15 @@ internal sealed class TrayIcon : IDisposable
         {
             case OffOpen: OpenDeviceRequested?.Invoke(this, dev.DeviceId); break;
             case OffDisconnect: DeviceDisconnectRequested?.Invoke(this, dev.DeviceId); break;
-            case OffNothingAncOff: NothingAncSelected?.Invoke(this, (dev.DeviceId, NothingAncMode.Off)); break;
-            case OffNothingAncTransparency: NothingAncSelected?.Invoke(this, (dev.DeviceId, NothingAncMode.Transparency)); break;
-            case OffNothingAncLow: NothingAncSelected?.Invoke(this, (dev.DeviceId, NothingAncMode.Low)); break;
-            case OffNothingAncMid: NothingAncSelected?.Invoke(this, (dev.DeviceId, NothingAncMode.Mid)); break;
-            case OffNothingAncHigh: NothingAncSelected?.Invoke(this, (dev.DeviceId, NothingAncMode.High)); break;
-            case OffNothingAncAdaptive: NothingAncSelected?.Invoke(this, (dev.DeviceId, NothingAncMode.Adaptive)); break;
-            case OffNothingLowLatency: NothingLowLatencyToggled?.Invoke(this, (dev.DeviceId, !dev.NothingLowLatency)); break;
-            case OffBudsNoiseOff: BudsNoiseSelected?.Invoke(this, (dev.DeviceId, BudsNoiseMode.Off)); break;
-            case OffBudsNoiseAnc: BudsNoiseSelected?.Invoke(this, (dev.DeviceId, BudsNoiseMode.Anc)); break;
-            case OffBudsNoiseAmbient: BudsNoiseSelected?.Invoke(this, (dev.DeviceId, BudsNoiseMode.Ambient)); break;
-            case OffBudsGaming: BudsGamingToggled?.Invoke(this, (dev.DeviceId, !dev.BudsGamingMode)); break;
-            case OffBudsTouchLock: BudsTouchLockToggled?.Invoke(this, (dev.DeviceId, !dev.BudsTouchLocked)); break;
-            case OffSoundcoreAnc: SoundcoreAmbientSelected?.Invoke(this, (dev.DeviceId, SoundcoreAmbientMode.NoiseCanceling)); break;
-            case OffSoundcoreTransparency: SoundcoreAmbientSelected?.Invoke(this, (dev.DeviceId, SoundcoreAmbientMode.Transparency)); break;
-            case OffSoundcoreNormal: SoundcoreAmbientSelected?.Invoke(this, (dev.DeviceId, SoundcoreAmbientMode.Normal)); break;
-            case OffSoundcoreGaming: SoundcoreGamingToggled?.Invoke(this, (dev.DeviceId, !dev.SoundcoreGamingMode)); break;
+            case OffGaming: DeviceGamingToggled?.Invoke(this, (dev.DeviceId, !dev.IsGamingModeEnabled)); break;
+            case OffTouchLock: DeviceTouchLockToggled?.Invoke(this, (dev.DeviceId, !dev.IsTouchpadLocked)); break;
+            default:
+                var optIdx = offset - OffAncBase;
+                if (optIdx >= 0 && optIdx < dev.AncOptions.Count)
+                {
+                    DeviceAncOptionSelected?.Invoke(this, (dev.DeviceId, dev.AncOptions[optIdx].Id));
+                }
+                break;
         }
     }
 

@@ -57,12 +57,7 @@ internal static class DeviceLog
             foreach (var d in deviceList)
             {
                 var safeId = DeskHub.Core.Diagnostics.LogRedactor.SanitizeDeviceId(d.Id, salt);
-                var fw = d.Kind switch
-                {
-                    DeskHub.Core.Devices.DeviceKind.NothingAudio => d.Nothing?.State.FirmwareVersion,
-                    DeskHub.Core.Devices.DeviceKind.SoundcoreAudio => d.Soundcore?.State.FirmwareVersion,
-                    _ => null,
-                };
+                var fw = d.FirmwareVersion;
                 var fwPart = string.IsNullOrWhiteSpace(fw) ? "" : $", fw={fw}";
                 var verPart = d.IsVerified ? "verified" : "experimental";
                 sb.AppendLine($"  - {d.SafeModelName} [{d.Kind}, model={d.Config.ModelId}, {verPart}, id={safeId}, connected={d.Connected}{fwPart}]");

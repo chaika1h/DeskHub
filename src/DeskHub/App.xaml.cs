@@ -3,9 +3,6 @@ using System.Windows;
 using System.Windows.Media;
 using System.Windows.Threading;
 using DeskHub.Core.Devices;
-using DeskHub.Core.Nothing;
-using DeskHub.Core.Samsung;
-using DeskHub.Core.Soundcore;
 using DeskHub.Native;
 using DeskHub.Services;
 using DeskHub.Tray;
@@ -216,57 +213,28 @@ public partial class App : Application
         _tray.GamingHotkeyPressed += async (_, _) => await ToggleActiveGamingModeAsync();
         _tray.FlyoutHotkeyPressed += (_, _) => ToggleTrayFlyoutAtHotkey();
 
-        // Dynamic per-device tray quick-control actions
-        _tray.NothingAncSelected += async (_, args) =>
+        // Dynamic per-device tray quick-control actions (capability-driven)
+        _tray.DeviceAncOptionSelected += async (_, args) =>
         {
-            var dev = _devices.FindById(args.DeviceId);
-            if (dev?.Nothing is { } svc && await svc.SetAncModeAsync(args.Mode, fromUserUi: true) && _settings.ShowAncOsd)
+            if (_devices.FindById(args.DeviceId) is { Anc: { } anc } dev &&
+                await anc.SelectMenuOptionAsync(args.OptionId) is { } change &&
+                _settings.ShowAncOsd)
             {
-                ShowNothingAncOsd(dev.DisplayName, args.Mode);
+                ShowNoiseControlOsd(dev.DisplayName, change);
             }
         };
-        _tray.NothingLowLatencyToggled += async (_, args) =>
+        _tray.DeviceGamingToggled += async (_, args) =>
         {
-            if (_devices.FindById(args.DeviceId)?.Nothing is { } svc)
+            if (_devices.FindById(args.DeviceId)?.GamingMode is { } gaming)
             {
-                await svc.SetLowLatencyAsync(args.Enabled);
+                await gaming.SetGamingModeAsync(args.Enabled);
             }
         };
-        _tray.BudsNoiseSelected += async (_, args) =>
+        _tray.DeviceTouchLockToggled += async (_, args) =>
         {
-            var dev = _devices.FindById(args.DeviceId);
-            if (dev?.Buds is { } svc && await svc.SetNoiseModeAsync(args.Mode, fromUserUi: true) && _settings.ShowAncOsd)
+            if (_devices.FindById(args.DeviceId)?.TouchpadLock is { } touchLock)
             {
-                ShowBudsNoiseOsd(dev.DisplayName, args.Mode);
-            }
-        };
-        _tray.BudsGamingToggled += async (_, args) =>
-        {
-            if (_devices.FindById(args.DeviceId)?.Buds is { } svc)
-            {
-                await svc.SetGamingModeAsync(args.Enabled);
-            }
-        };
-        _tray.BudsTouchLockToggled += async (_, args) =>
-        {
-            if (_devices.FindById(args.DeviceId)?.Buds is { } svc)
-            {
-                await svc.SetTouchpadLockAsync(args.Locked);
-            }
-        };
-        _tray.SoundcoreAmbientSelected += async (_, args) =>
-        {
-            var dev = _devices.FindById(args.DeviceId);
-            if (dev?.Soundcore is { } svc && await svc.SetAmbientModeAsync(args.Mode, fromUserUi: true) && _settings.ShowAncOsd)
-            {
-                ShowSoundcoreAmbientOsd(dev.DisplayName, dev.SoundcoreSpec?.IsEarbuds == true, args.Mode);
-            }
-        };
-        _tray.SoundcoreGamingToggled += async (_, args) =>
-        {
-            if (_devices.FindById(args.DeviceId)?.Soundcore is { } svc)
-            {
-                await svc.SetGamingModeAsync(args.Enabled);
+                await touchLock.SetTouchpadLockAsync(args.Locked);
             }
         };
         _tray.DeviceDisconnectRequested += async (_, id) =>
@@ -299,25 +267,11 @@ public partial class App : Application
                 EnsureOsd().ShowDpi(args.Change, color);
             }
         };
-        _devices.NothingAncChanged += (_, args) =>
+        _devices.AncModeChanged += (_, args) =>
         {
             if (_settings.ShowAncOsd)
             {
-                ShowNothingAncOsd(args.Device.DisplayName, args.Mode);
-            }
-        };
-        _devices.BudsNoiseChanged += (_, args) =>
-        {
-            if (_settings.ShowAncOsd)
-            {
-                ShowBudsNoiseOsd(args.Device.DisplayName, args.Mode);
-            }
-        };
-        _devices.SoundcoreAmbientChanged += (_, args) =>
-        {
-            if (_settings.ShowAncOsd)
-            {
-                ShowSoundcoreAmbientOsd(args.Device.DisplayName, args.Device.SoundcoreSpec?.IsEarbuds == true, args.Mode);
+                ShowNoiseControlOsd(args.Device.DisplayName, args.Change);
             }
         };
         _devices.ConnectedToastRequested += (_, toast) =>
@@ -505,18 +459,7 @@ public partial class App : Application
         {
             return;
         }
-        if (result.Value.NothingMode is { } nm)
-        {
-            ShowNothingAncOsd(result.Value.Device.DisplayName, nm);
-        }
-        else if (result.Value.BudsMode is { } bm)
-        {
-            ShowBudsNoiseOsd(result.Value.Device.DisplayName, bm);
-        }
-        else if (result.Value.SoundcoreMode is { } sm)
-        {
-            ShowSoundcoreAmbientOsd(result.Value.Device.DisplayName, result.Value.Device.SoundcoreSpec?.IsEarbuds == true, sm);
-        }
+        ShowNoiseControlOsd(result.Value.Device.DisplayName, result.Value.Change);
     }
 
     private async Task ToggleActiveGamingModeAsync()
@@ -544,37 +487,15 @@ public partial class App : Application
         ToggleTrayFlyout(x, y);
     }
 
-    private void ShowNothingAncOsd(string name, NothingAncMode mode)
+    private void ShowNoiseControlOsd(string name, NoiseControlChange change)
     {
-        var color = mode switch
+        var color = change.Mode switch
         {
-            NothingAncMode.Off => AncOffColor,
-            NothingAncMode.Transparency => AmbientColor,
+            NoiseControlMode.Off => AncOffColor,
+            NoiseControlMode.Ambient => AmbientColor,
             _ => AncOnColor,
         };
-        EnsureOsd().ShowToast("\uE7F6", $"{name} · {Loc.NothingAncName(mode)}", color);
-    }
-
-    private void ShowBudsNoiseOsd(string name, BudsNoiseMode mode)
-    {
-        var color = mode switch
-        {
-            BudsNoiseMode.Off => AncOffColor,
-            BudsNoiseMode.Ambient => AmbientColor,
-            _ => AncOnColor,
-        };
-        EnsureOsd().ShowToast("\uE95B", $"{name} · {Loc.BudsNoiseName(mode)}", color);
-    }
-
-    private void ShowSoundcoreAmbientOsd(string name, bool isEarbuds, SoundcoreAmbientMode mode)
-    {
-        var color = mode switch
-        {
-            SoundcoreAmbientMode.Normal => AncOffColor,
-            SoundcoreAmbientMode.Transparency => AmbientColor,
-            _ => AncOnColor,
-        };
-        EnsureOsd().ShowToast(isEarbuds ? "\uE95B" : "\uE7F6", $"{name} · {Loc.SoundcoreAmbientName(mode)}", color);
+        EnsureOsd().ShowToast(change.OsdGlyph, $"{name} · {change.DisplayLabel}", color);
     }
 
     private OsdWindow EnsureOsd()
@@ -627,20 +548,10 @@ public partial class App : Application
         flyout.OpenDeviceRequested += (_, id) => ShowMainWindow(id);
         flyout.RefreshRequested += async (_, _) => await RefreshAllDevicesAsync();
         flyout.ExitRequested += (_, _) => ExitApp();
-        flyout.NothingAncChanged += (_, args) =>
+        flyout.AncModeChanged += (_, args) =>
         {
             if (_settings.ShowAncOsd)
-                ShowNothingAncOsd(args.Device.DisplayName, args.Mode);
-        };
-        flyout.BudsNoiseChanged += (_, args) =>
-        {
-            if (_settings.ShowAncOsd)
-                ShowBudsNoiseOsd(args.Device.DisplayName, args.Mode);
-        };
-        flyout.SoundcoreAmbientChanged += (_, args) =>
-        {
-            if (_settings.ShowAncOsd)
-                ShowSoundcoreAmbientOsd(args.Device.DisplayName, args.Device.SoundcoreSpec?.IsEarbuds == true, args.Mode);
+                ShowNoiseControlOsd(args.Device.DisplayName, args.Change);
         };
         flyout.Closed += (_, _) =>
         {
@@ -755,21 +666,22 @@ public partial class App : Application
                 tipLines.Add(tip);
             }
 
+            var ancOptions = d.Anc?.GetMenuOptions() ?? [];
+            var gamingCap = d.GamingMode;
+            var touchLock = d.TouchpadLock;
+
             entries.Add(new TrayDeviceEntry(
                 DeviceId: d.Id,
                 DisplayName: d.DisplayName,
-                Kind: d.Kind,
                 SummaryLine: d.TraySummaryLine,
                 Connected: d.Connected,
-                NothingAnc: d.Nothing?.State.AncMode,
-                NothingLowLatency: d.Nothing?.State.LowLatency == true,
-                BudsNoise: d.Buds?.State.NoiseMode,
-                BudsGamingMode: d.Buds?.State.GamingMode == true,
-                BudsTouchLocked: d.Buds?.State.Touch.Locked == true,
-                SoundcoreSupportsNoise: d.SoundcoreSpec?.SupportsNoiseControl == true,
-                SoundcoreAmbient: d.Soundcore?.State.AmbientMode,
-                SoundcoreSupportsGaming: d.SoundcoreSpec?.SupportsGamingMode == true,
-                SoundcoreGamingMode: d.Soundcore?.State.GamingMode == true));
+                SupportsDisconnect: d.SupportsDisconnect,
+                AncOptions: ancOptions,
+                SupportsGamingMode: gamingCap is not null,
+                GamingLabel: gamingCap is not null ? Loc.T(gamingCap.ToggleLabelKey) : null,
+                IsGamingModeEnabled: gamingCap?.IsGamingModeEnabled == true,
+                SupportsTouchpadLock: touchLock is not null,
+                IsTouchpadLocked: touchLock?.IsTouchpadLocked == true));
         }
 
         var tooltip = tipLines.Count > 0 ? "DeskHub\n" + string.Join("\n", tipLines) : "DeskHub";

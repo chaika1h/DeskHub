@@ -8,9 +8,6 @@ using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Shapes;
 using DeskHub.Core.Devices;
-using DeskHub.Core.Nothing;
-using DeskHub.Core.Samsung;
-using DeskHub.Core.Soundcore;
 using DeskHub.Native;
 using DeskHub.Services;
 
@@ -81,15 +78,13 @@ public partial class TrayFlyoutWindow : Window
     public event EventHandler<string>? OpenDeviceRequested;
     public event EventHandler? RefreshRequested;
     public event EventHandler? ExitRequested;
-    internal event EventHandler<(DeskDevice Device, NothingAncMode Mode)>? NothingAncChanged;
-    internal event EventHandler<(DeskDevice Device, BudsNoiseMode Mode)>? BudsNoiseChanged;
-    internal event EventHandler<(DeskDevice Device, SoundcoreAmbientMode Mode)>? SoundcoreAmbientChanged;
+    internal event EventHandler<(DeskDevice Device, NoiseControlChange Change)>? AncModeChanged;
 
     internal void ShowAt(int cursorScreenX, int cursorScreenY)
     {
         foreach (var dev in _devices.Devices)
         {
-            if (dev.Connected) dev.Soundcore?.RequestQuickSync();
+            if (dev.Connected) dev.RequestQuickSync();
         }
         RefreshAudioEndpoints();
         RefreshActiveProfileBanner();
@@ -493,95 +488,42 @@ public partial class TrayFlyoutWindow : Window
 
             var toggles = new List<(string Label, bool Active, Func<Task> Action)>();
 
-            // Noise Control 3-pill strip
-            if (dev.Kind == DeviceKind.NothingAudio && dev.Nothing is { } cmf)
+            // Noise Control 3-pill strip (driven by IAncControl)
+            if (dev.Anc is { } anc)
             {
-                var anc = cmf.State.AncMode;
-                var isAnc = anc is { } a && NothingProtocol.IsNoiseCancelling(a);
+                var mode = anc.CurrentMode;
                 root.Children.Add(BuildNoiseStrip(
-                    ancActive: isAnc,
-                    ambientLabel: Loc.T("AncTransparency"),
-                    ambientActive: anc == NothingAncMode.Transparency,
-                    offActive: anc == NothingAncMode.Off,
+                    ancActive: mode == NoiseControlMode.Anc,
+                    ambientLabel: Loc.T(anc.AmbientLabelKey),
+                    ambientActive: mode == NoiseControlMode.Ambient,
+                    offActive: mode == NoiseControlMode.Off,
                     onAnc: async () =>
                     {
-                        var mode = NothingAncMode.Adaptive;
-                        if (await cmf.SetAncModeAsync(mode, fromUserUi: true))
-                            NothingAncChanged?.Invoke(this, (dev, mode));
+                        if (await anc.SetModeAsync(NoiseControlMode.Anc, fromUserUi: true) is { } change)
+                            AncModeChanged?.Invoke(this, (dev, change));
                     },
                     onAmbient: async () =>
                     {
-                        if (await cmf.SetAncModeAsync(NothingAncMode.Transparency, fromUserUi: true))
-                            NothingAncChanged?.Invoke(this, (dev, NothingAncMode.Transparency));
+                        if (await anc.SetModeAsync(NoiseControlMode.Ambient, fromUserUi: true) is { } change)
+                            AncModeChanged?.Invoke(this, (dev, change));
                     },
                     onOff: async () =>
                     {
-                        if (await cmf.SetAncModeAsync(NothingAncMode.Off, fromUserUi: true))
-                            NothingAncChanged?.Invoke(this, (dev, NothingAncMode.Off));
+                        if (await anc.SetModeAsync(NoiseControlMode.Off, fromUserUi: true) is { } change)
+                            AncModeChanged?.Invoke(this, (dev, change));
                     }));
-
-                var lowLat = cmf.State.LowLatency == true;
-                toggles.Add((Loc.T("LowLatency"), lowLat, async () => await cmf.SetLowLatencyAsync(!lowLat)));
             }
-            else if (dev.Kind == DeviceKind.SamsungBuds && dev.Buds is { } buds)
-            {
-                var nm = buds.State.NoiseMode;
-                root.Children.Add(BuildNoiseStrip(
-                    ancActive: nm == BudsNoiseMode.Anc,
-                    ambientLabel: Loc.T("AncAmbientShort"),
-                    ambientActive: nm == BudsNoiseMode.Ambient,
-                    offActive: nm == BudsNoiseMode.Off,
-                    onAnc: async () =>
-                    {
-                        if (await buds.SetNoiseModeAsync(BudsNoiseMode.Anc, fromUserUi: true))
-                            BudsNoiseChanged?.Invoke(this, (dev, BudsNoiseMode.Anc));
-                    },
-                    onAmbient: async () =>
-                    {
-                        if (await buds.SetNoiseModeAsync(BudsNoiseMode.Ambient, fromUserUi: true))
-                            BudsNoiseChanged?.Invoke(this, (dev, BudsNoiseMode.Ambient));
-                    },
-                    onOff: async () =>
-                    {
-                        if (await buds.SetNoiseModeAsync(BudsNoiseMode.Off, fromUserUi: true))
-                            BudsNoiseChanged?.Invoke(this, (dev, BudsNoiseMode.Off));
-                    }));
 
-                toggles.Add((Loc.T("GamingMode"), buds.State.GamingMode, async () => await buds.SetGamingModeAsync(!buds.State.GamingMode)));
-                toggles.Add((Loc.T("TouchpadLock"), buds.State.Touch.Locked, async () => await buds.SetTouchpadLockAsync(!buds.State.Touch.Locked)));
+            if (dev.GamingMode is { } gaming)
+            {
+                var enabled = gaming.IsGamingModeEnabled == true;
+                toggles.Add((Loc.T(gaming.ToggleLabelKey), enabled, async () => await gaming.SetGamingModeAsync(!enabled)));
             }
-            else if (dev.Kind == DeviceKind.SoundcoreAudio && dev.Soundcore is { } sc)
-            {
-                if (dev.SoundcoreSpec?.SupportsNoiseControl == true)
-                {
-                    var am = sc.State.AmbientMode;
-                    root.Children.Add(BuildNoiseStrip(
-                        ancActive: am == SoundcoreAmbientMode.NoiseCanceling,
-                        ambientLabel: Loc.T("AncTransparency"),
-                        ambientActive: am == SoundcoreAmbientMode.Transparency,
-                        offActive: am == SoundcoreAmbientMode.Normal,
-                        onAnc: async () =>
-                        {
-                            if (await sc.SetAmbientModeAsync(SoundcoreAmbientMode.NoiseCanceling, fromUserUi: true))
-                                SoundcoreAmbientChanged?.Invoke(this, (dev, SoundcoreAmbientMode.NoiseCanceling));
-                        },
-                        onAmbient: async () =>
-                        {
-                            if (await sc.SetAmbientModeAsync(SoundcoreAmbientMode.Transparency, fromUserUi: true))
-                                SoundcoreAmbientChanged?.Invoke(this, (dev, SoundcoreAmbientMode.Transparency));
-                        },
-                        onOff: async () =>
-                        {
-                            if (await sc.SetAmbientModeAsync(SoundcoreAmbientMode.Normal, fromUserUi: true))
-                                SoundcoreAmbientChanged?.Invoke(this, (dev, SoundcoreAmbientMode.Normal));
-                        }));
-                }
 
-                if (dev.SoundcoreSpec?.SupportsGamingMode == true)
-                {
-                    var gaming = sc.State.GamingMode == true;
-                    toggles.Add((Loc.T("GamingMode"), gaming, async () => await sc.SetGamingModeAsync(!gaming)));
-                }
+            if (dev.TouchpadLock is { } touchLock)
+            {
+                var locked = touchLock.IsTouchpadLocked;
+                toggles.Add((Loc.T("TouchpadLock"), locked, async () => await touchLock.SetTouchpadLockAsync(!locked)));
             }
 
             // Windows active audio output chip when a matching playback endpoint exists.
