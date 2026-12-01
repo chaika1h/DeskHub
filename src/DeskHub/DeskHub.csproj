@@ -15,7 +15,7 @@
     <AssemblyName>DeskHub</AssemblyName>
     <Product>DeskHub</Product>
     <Description>Lightweight Windows 11 control hub for Razer Viper V3 HyperSpeed, CMF Headphone Pro, and Samsung Galaxy Buds 2</Description>
-    <Version>0.2.0</Version>
+    <Version>0.3.0</Version>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
 
@@ -37,6 +37,7 @@
 
   <ItemGroup>
     <Resource Include="Assets\app.ico" />
+    <Resource Include="Assets\Devices\*.png" />
   </ItemGroup>
 
   <ItemGroup>

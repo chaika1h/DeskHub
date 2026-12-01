@@ -438,7 +438,7 @@ public partial class MainWindow : Window
 
         // Home — Viper V3 Bento card
         SetStatusDot(HomeViperDot, _mouseService.Connected);
-        HomeViperCard.Opacity = _mouseService.Connected ? 1.0 : 0.72;
+        ApplyDeviceArt(HomeViperImage, "viper_v3", _mouseService.Connected, HomeViperGlow);
         HomeViperBadge.Text = _mouseService.Connected ? Loc.T("Connected") : _mouseService.Status;
         HomeViperMeta.Text = _mouseService.Connected && _mouseService.Snapshot?.CurrentDpi is { } dpi
             ? $"{StageRow.Format(dpi)} DPI"
@@ -450,7 +450,7 @@ public partial class MainWindow : Window
         // Home — CMF Headphone Pro Bento card
         SetStatusDot(HomeCmfDot, _cmfService.Connected);
         HomeCmfName.Text = _cmfService.DeviceName;
-        HomeCmfCard.Opacity = _cmfService.Connected ? 1.0 : 0.65;
+        ApplyDeviceArt(HomeCmfImage, "cmf_pro", _cmfService.Connected, HomeCmfGlow);
         HomeCmfBadge.Text = _cmfService.StatusText;
         HomeCmfMeta.Text = _cmfService.Connected && _cmfService.State.AncMode is { } anc
             ? Loc.NothingAncName(anc)
@@ -463,7 +463,7 @@ public partial class MainWindow : Window
         SetStatusDot(HomeBudsDot, _budsService.Connected);
         var bs = _budsService.State;
         HomeBudsName.Text = _budsService.DeviceName;
-        HomeBudsCard.Opacity = _budsService.Connected ? 1.0 : 0.65;
+        ApplyDeviceArt(HomeBudsImage, "buds2_hero", _budsService.Connected, HomeBudsGlow);
         HomeBudsBadge.Text = _budsService.StatusText;
         HomeBudsMeta.Text = _budsService.Connected && bs.NoiseMode is { } nm
             ? Loc.BudsNoiseName(nm)
@@ -488,6 +488,9 @@ public partial class MainWindow : Window
         {
             if (_cmfService.Connected)
             {
+                HomeQuickImage.Source = DeviceArt.Color("cmf_pro");
+                HomeQuickImage.Visibility = Visibility.Visible;
+                HomeQuickIcon.Visibility = Visibility.Collapsed;
                 HomeQuickTitle.Text = _cmfService.DeviceName;
                 HomeQuickSubtitle.Text = _cmfService.State.AncMode is { } m ? Loc.NothingAncName(m) : Loc.T("NoiseControl");
                 HomeQuickAmbient.Content = Loc.T("AncTransparency");
@@ -499,6 +502,9 @@ public partial class MainWindow : Window
             }
             else if (_budsService.Connected)
             {
+                HomeQuickImage.Source = DeviceArt.Color("buds2_hero");
+                HomeQuickImage.Visibility = Visibility.Visible;
+                HomeQuickIcon.Visibility = Visibility.Collapsed;
                 HomeQuickTitle.Text = _budsService.DeviceName;
                 HomeQuickSubtitle.Text = bs.NoiseMode is { } m ? Loc.BudsNoiseName(m) : Loc.T("NoiseControl");
                 HomeQuickAmbient.Content = Loc.T("AncAmbientShort");
@@ -509,6 +515,8 @@ public partial class MainWindow : Window
             }
             else
             {
+                HomeQuickImage.Visibility = Visibility.Collapsed;
+                HomeQuickIcon.Visibility = Visibility.Visible;
                 HomeQuickTitle.Text = Loc.T("QuickControls");
                 HomeQuickSubtitle.Text = Loc.T("NoAudioConnected");
                 HomeQuickPills.Visibility = Visibility.Collapsed;
@@ -517,6 +525,20 @@ public partial class MainWindow : Window
         finally
         {
             _updating = false;
+        }
+    }
+
+    private static void ApplyDeviceArt(Image image, string key, bool active, UIElement? glow = null, double offlineOpacity = 0.48)
+    {
+        var target = DeviceArt.Get(key, active);
+        if (!ReferenceEquals(image.Source, target))
+        {
+            image.Source = target;
+        }
+        image.Opacity = active ? 1.0 : offlineOpacity;
+        if (glow is not null)
+        {
+            glow.Opacity = active ? 0.24 : 0.0;
         }
     }
 
@@ -604,6 +626,7 @@ public partial class MainWindow : Window
     private void UpdateViperView()
     {
         StatusText.Text = _mouseService.Connected ? Loc.T("Connected") : _mouseService.Status;
+        ApplyDeviceArt(ViperHeaderImage, "viper_v3", _mouseService.Connected);
         ViperSettingsPanel.IsEnabled = _mouseService.Connected && _mouseService.Snapshot is not null && !_busy;
 
         var battery = _mouseService.Battery;
@@ -852,6 +875,7 @@ public partial class MainWindow : Window
         var s = _cmfService.State;
 
         CmfHeaderName.Text = _cmfService.DeviceName;
+        ApplyDeviceArt(CmfHeaderImage, "cmf_pro", connected);
         var fwSuffix = connected && !string.IsNullOrEmpty(s.FirmwareVersion) ? $" · v{s.FirmwareVersion}" : string.Empty;
         CmfStatusText.Text = _cmfService.StatusText + fwSuffix;
         CmfDisconnectButton.Visibility = connected ? Visibility.Visible : Visibility.Collapsed;
@@ -1025,6 +1049,7 @@ public partial class MainWindow : Window
         var s = _budsService.State;
 
         BudsHeaderName.Text = _budsService.DeviceName;
+        ApplyDeviceArt(BudsHeaderImage, "buds2_hero", connected);
         BudsStatusText.Text = _budsService.StatusText;
         BudsDisconnectButton.Visibility = connected ? Visibility.Visible : Visibility.Collapsed;
         BudsOfflineHint.Visibility = connected ? Visibility.Collapsed : Visibility.Visible;
@@ -1033,21 +1058,27 @@ public partial class MainWindow : Window
         var leftBat = connected ? s.BatteryLeft : null;
         var rightBat = connected ? s.BatteryRight : null;
         var caseBat = connected ? s.BatteryCase : null;
+        var leftActive = connected && s.PlacementLeft != BudsPlacement.Disconnected;
+        var rightActive = connected && s.PlacementRight != BudsPlacement.Disconnected;
+        var caseActive = connected && caseBat is not null;
 
+        ApplyDeviceArt(BudsLeftImage, "buds2_left", leftActive, offlineOpacity: 0.36);
         BudsLeftBattery.Text = leftBat is { } lb ? Loc.Percent(lb) : "—";
         BudsLeftPlacement.Text = connected ? Loc.BudsPlacementName(s.PlacementLeft) : "—";
         AnimateBar(BudsLeftBar, leftBat ?? 0);
-        SetBarBrush(BudsLeftBar, leftBat, _settings.AudioLowBatteryPercent, connected);
+        SetBarBrush(BudsLeftBar, leftBat, _settings.AudioLowBatteryPercent, leftActive);
 
+        ApplyDeviceArt(BudsRightImage, "buds2_right", rightActive, offlineOpacity: 0.36);
         BudsRightBattery.Text = rightBat is { } rb ? Loc.Percent(rb) : "—";
         BudsRightPlacement.Text = connected ? Loc.BudsPlacementName(s.PlacementRight) : "—";
         AnimateBar(BudsRightBar, rightBat ?? 0);
-        SetBarBrush(BudsRightBar, rightBat, _settings.AudioLowBatteryPercent, connected);
+        SetBarBrush(BudsRightBar, rightBat, _settings.AudioLowBatteryPercent, rightActive);
 
+        ApplyDeviceArt(BudsCaseImage, "buds2_case", caseActive, offlineOpacity: 0.40);
         BudsCaseBattery.Text = caseBat is { } cb ? Loc.Percent(cb) : "—";
         BudsCaseStatus.Text = connected && s.IsCaseCharging ? Loc.T("Charging") : " ";
         AnimateBar(BudsCaseBar, caseBat ?? 0);
-        SetBarBrush(BudsCaseBar, caseBat, _settings.AudioLowBatteryPercent, connected);
+        SetBarBrush(BudsCaseBar, caseBat, _settings.AudioLowBatteryPercent, caseActive);
 
         _updating = true;
         try
