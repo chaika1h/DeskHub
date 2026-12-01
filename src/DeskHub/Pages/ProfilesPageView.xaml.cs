@@ -16,6 +16,9 @@ public partial class ProfilesPageView : UserControl
     public ProfilesPageView()
     {
         InitializeComponent();
+        PageUiHelpers.IgnoreMouseWheelWhenClosed(
+            ProfRunningAppCombo, ProfTriggerCombo, ProfPollingCombo,
+            ProfAudioCombo, ProfGamingCombo, ProfNoiseCombo);
     }
 
     internal void Initialize(AppSettings settings, IPageHost host)
