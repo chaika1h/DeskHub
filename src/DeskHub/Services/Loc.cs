@@ -231,6 +231,7 @@ internal static class Loc
         ["DownloadingUpdate"] = ("Downloading {0}%…", "İndiriliyor %{0}…"),
         ["UpdateCheckFailed"] = ("Couldn't check for updates: {0}", "Güncellemeler denetlenemedi: {0}"),
         ["UpdateDownloadFailed"] = ("Couldn't download the update: {0}", "Güncelleme indirilemedi: {0}"),
+        ["UpdateChecksumFallback"] = ("Update checksum couldn't be verified — opened the GitHub release page instead.", "Güncelleme sağlama toplamı doğrulanamadı — bunun yerine GitHub sürüm sayfası açıldı."),
 
         // Tray and notifications
         ["TrayBattery"] = ("Battery {0}%", "Pil %{0}"),

@@ -2376,6 +2376,11 @@ public partial class MainWindow : Window
                 });
                 await app.DownloadAndApplyUpdateAsync(progress);
             }
+            catch (UpdateIntegrityException)
+            {
+                ShowMessage(Loc.T("UpdateChecksumFallback"), MessageKind.Warning, autoHide: false);
+                UpdateUpdateView();
+            }
             catch (Exception ex)
             {
                 ShowMessage(Loc.F("UpdateDownloadFailed", ex.Message), MessageKind.Error, autoHide: false);

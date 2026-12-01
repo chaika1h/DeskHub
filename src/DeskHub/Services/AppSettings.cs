@@ -96,6 +96,9 @@ internal sealed class AppSettings
     /// <summary>Check GitHub Releases automatically for newer versions of DeskHub.</summary>
     public bool AutoCheckUpdates { get; set; } = true;
 
+    /// <summary>UTC timestamp of the last successful GitHub Releases check (used for 6-hour startup cooldown).</summary>
+    public DateTime? LastUpdateCheckUtc { get; set; }
+
     /// <summary>ID of the device whose battery % is drawn directly on the tray icon (null/empty = emblem, "__lowest__" = auto lowest).</summary>
     public string? TrayPinnedDeviceId { get; set; }
 

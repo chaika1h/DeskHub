@@ -382,11 +382,24 @@ public partial class App : Application
         }
     }
 
+    private static readonly TimeSpan AutoUpdateCheckCooldown = TimeSpan.FromHours(6);
+
     private async Task CheckForUpdatesSilentAsync()
     {
+        if (_settings?.LastUpdateCheckUtc is { } last && (DateTime.UtcNow - last) < AutoUpdateCheckCooldown)
+        {
+            return;
+        }
+
         try
         {
             var release = await UpdateService.CheckForUpdateAsync();
+            // Record cooldown only after a successful check so offline Windows boot doesn't suppress checks for 6 hours.
+            if (_settings is not null)
+            {
+                _settings.LastUpdateCheckUtc = DateTime.UtcNow;
+                _settings.Save();
+            }
             if (release is not null)
             {
                 _availableUpdate = release;
@@ -403,6 +416,11 @@ public partial class App : Application
     internal async Task<UpdateRelease?> CheckForUpdatesInteractiveAsync()
     {
         var release = await UpdateService.CheckForUpdateAsync();
+        if (_settings is not null)
+        {
+            _settings.LastUpdateCheckUtc = DateTime.UtcNow;
+            _settings.Save();
+        }
         _availableUpdate = release;
         AvailableUpdateChanged?.Invoke(this, EventArgs.Empty);
         return release;
@@ -414,13 +432,33 @@ public partial class App : Application
         {
             return;
         }
-        if (string.IsNullOrEmpty(release.AssetUrl))
+        if (string.IsNullOrEmpty(release.AssetUrl) || string.IsNullOrEmpty(release.ChecksumUrl))
         {
-            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(release.ReleaseUrl) { UseShellExecute = true });
-            return;
+            OpenReleasePage(release.ReleaseUrl);
+            throw new UpdateIntegrityException("Release cannot be automatically verified; opened the GitHub release page instead.");
         }
-        var downloaded = await UpdateService.DownloadAssetAsync(release, progress);
-        UpdateService.LaunchDownloadedUpdate(downloaded);
+
+        try
+        {
+            var downloaded = await UpdateService.DownloadAssetAsync(release, progress);
+            UpdateService.LaunchDownloadedUpdate(downloaded);
+        }
+        catch (UpdateIntegrityException)
+        {
+            OpenReleasePage(release.ReleaseUrl);
+            throw;
+        }
+    }
+
+    private static void OpenReleasePage(string url)
+    {
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true });
+        }
+        catch
+        {
+        }
     }
 
     internal (bool AncOk, bool GamingOk, bool FlyoutOk) ApplySettingsChanged()
