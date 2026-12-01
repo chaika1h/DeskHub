@@ -41,7 +41,7 @@ internal sealed class DeviceTileVm : INotifyPropertyChanged
     public double ArtOpacity => IsConnected ? 1.0 : 0.48;
     public double GlowOpacity => IsConnected ? 0.24 : 0.0;
     public double BatteryBarValue { get; private set; }
-    public string BatteryState { get; private set; } = "Normal"; // Normal | Caution | Critical
+    public Brush BatteryBarBrush { get; private set; } = Brushes.DodgerBlue;
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -60,10 +60,11 @@ internal sealed class DeviceTileVm : INotifyPropertyChanged
         var pct = Device.SummaryBatteryPercent;
         BatteryBarValue = pct ?? 0;
         var warn = Device.LowBatteryThreshold;
-        BatteryState = !Device.Connected || pct is not { } p ? "Normal"
-            : p <= warn ? "Critical"
-            : p <= warn + 10 ? "Caution"
-            : "Normal";
+        var brushKey = !Device.Connected || pct is not { } p ? "AccentFillColorDefaultBrush"
+            : p <= warn ? "SystemFillColorCriticalBrush"
+            : p <= warn + 10 ? "SystemFillColorCautionBrush"
+            : "AccentFillColorDefaultBrush";
+        BatteryBarBrush = Application.Current?.TryFindResource(brushKey) as Brush ?? Brushes.DodgerBlue;
 
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(string.Empty));
     }

@@ -1574,6 +1574,7 @@ public partial class MainWindow : Window
         _settings.Theme = choice.Value;
         _settings.Save();
         ThemeManager.Apply(choice.Value);
+        RefreshDeviceVms();
     }
 
     private void LanguageCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)

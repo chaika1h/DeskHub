@@ -113,6 +113,7 @@ public partial class App : Application
 
         DispatcherUnhandledException += (_, args) =>
         {
+            DeviceLog.Write($"Unhandled UI exception: {args.Exception}");
             MessageBox.Show(args.Exception.Message, "DeskHub", MessageBoxButton.OK, MessageBoxImage.Error);
             args.Handled = true;
         };

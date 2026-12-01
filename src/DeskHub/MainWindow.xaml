@@ -447,21 +447,9 @@
                                                         <TextBlock Text="{Binding BatteryDisplayText}" FontSize="17" FontWeight="SemiBold"
                                                                    HorizontalAlignment="Right" VerticalAlignment="Bottom" />
                                                     </Grid>
-                                                    <ProgressBar Height="4" Minimum="0" Maximum="100" Value="{Binding BatteryBarValue}">
-                                                        <ProgressBar.Style>
-                                                            <Style TargetType="ProgressBar" BasedOn="{StaticResource {x:Type ProgressBar}}">
-                                                                <Setter Property="Foreground" Value="{DynamicResource AccentFillColorDefaultBrush}" />
-                                                                <Style.Triggers>
-                                                                    <DataTrigger Binding="{Binding BatteryState}" Value="Caution">
-                                                                        <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCautionBrush}" />
-                                                                    </DataTrigger>
-                                                                    <DataTrigger Binding="{Binding BatteryState}" Value="Critical">
-                                                                        <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCriticalBrush}" />
-                                                                    </DataTrigger>
-                                                                </Style.Triggers>
-                                                            </Style>
-                                                        </ProgressBar.Style>
-                                                    </ProgressBar>
+                                                    <ProgressBar Height="4" Minimum="0" Maximum="100"
+                                                                 Value="{Binding BatteryBarValue, Mode=OneWay}"
+                                                                 Foreground="{Binding BatteryBarBrush, Mode=OneWay}" />
                                                 </StackPanel>
                                             </Grid>
                                         </Button>

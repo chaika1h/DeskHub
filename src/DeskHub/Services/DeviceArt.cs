@@ -32,7 +32,14 @@ internal static class DeviceArt
 
         if (!string.IsNullOrWhiteSpace(builtInKey))
         {
-            return Get(builtInKey, active);
+            try
+            {
+                return Get(builtInKey, active);
+            }
+            catch
+            {
+                return null;
+            }
         }
 
         return null;
