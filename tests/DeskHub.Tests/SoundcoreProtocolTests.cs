@@ -139,12 +139,13 @@ public class SoundcoreProtocolTests
     [Fact]
     public void Parses_real_liberty_5_pro_d1203_tlv_capture_and_auto_upgrades_from_a3957()
     {
-        // Real Soundcore Liberty 5 Pro (D1203, FW 06.52) 01 01 TLV state payload from OpenSCQ30 #413.
+        // Real Soundcore Liberty 5 Pro (D1203, FW 06.52) 01 01 TLV state payload from OpenSCQ30 #413
+        // (serial and Tag 41 bytes anonymized to fake placeholder values).
         byte[] realD1203Body =
         [
             1, 1, 1, 2, 1, 1, 3, 2, 0, 97, 4, 2, 0, 95,
             5, 5, 48, 54, 46, 53, 50, 6, 5, 48, 54, 46, 53, 50,
-            7, 17, 49, 50, 48, 51, 48, 48, 55, 70, 49, 68, 55, 53, 69, 66, 55, 52, 0,
+            7, 17, 49, 50, 48, 51, 48, 48, 48, 48, 48, 48, 48, 48, 48, 52, 49, 51, 0,
             8, 2, 0, 97, 9, 5, 48, 49, 46, 53, 52, 10, 1, 49,
             11, 2, 254, 254,
             12, 32,
@@ -168,7 +169,7 @@ public class SoundcoreProtocolTests
             37, 2, 5, 1,
             38, 2, 0, 0,
             39, 3, 0, 90, 0,
-            41, 6, 0, 127, 29, 108, 93, 246,
+            41, 6, 0x02, 0x00, 0x00, 0x00, 0x04, 0x13,
             44, 3, 0, 1, 1,
             46, 1, 99, 48, 1, 2, 49, 1, 0, 50, 2, 0, 3,
             51, 6, 0, 1, 242, 254, 212, 106,
@@ -192,7 +193,7 @@ public class SoundcoreProtocolTests
         Assert.False(st.IsChargingRight);
         Assert.False(st.IsChargingCase);
         Assert.Equal("06.52", st.FirmwareVersion);
-        Assert.Equal("1203007F1D75EB74", st.SerialNumber);
+        Assert.Equal("1203000000000413", st.SerialNumber);
 
         Assert.Equal(SoundcoreAmbientMode.Transparency, st.AmbientMode);
         Assert.Equal(SoundcoreAncModeKind.Manual, st.AncModeKind);
@@ -266,12 +267,13 @@ public class SoundcoreProtocolTests
     [Fact]
     public void Parses_real_liberty_5_pro_d1203_fw0533_capture_from_openscq30_342()
     {
-        // Real Soundcore Liberty 5 Pro (D1203, FW 05.33) 01 01 TLV state payload from OpenSCQ30 #342.
+        // Real Soundcore Liberty 5 Pro (D1203, FW 05.33) 01 01 TLV state payload from OpenSCQ30 #342
+        // (serial and Tag 41 bytes anonymized to fake placeholder values).
         byte[] realD1203Fw0533Body =
         [
             1, 1, 0, 2, 1, 1, 3, 2, 0, 60, 4, 2, 0, 58,
             5, 5, 48, 53, 46, 51, 51, 6, 5, 48, 53, 46, 51, 51,
-            7, 17, 49, 50, 48, 51, 48, 48, 55, 70, 49, 68, 49, 52, 48, 70, 70, 69, 0,
+            7, 17, 49, 50, 48, 51, 48, 48, 48, 48, 48, 48, 48, 48, 48, 51, 52, 50, 0,
             8, 2, 0, 99, 9, 5, 48, 49, 46, 52, 54, 10, 1, 51,
             11, 2, 1, 0,
             12, 32,
@@ -289,7 +291,7 @@ public class SoundcoreProtocolTests
             37, 2, 5, 1,
             38, 2, 0, 0,
             39, 3, 0, 90, 0,
-            41, 6, 124, 233, 19, 174, 127, 78,
+            41, 6, 0x02, 0x00, 0x00, 0x00, 0x03, 0x42,
             44, 3, 0, 0, 0,
             46, 1, 99, 48, 1, 2, 49, 1, 0, 50, 2, 0, 0,
             51, 6, 0, 0, 0, 0, 0, 0,
@@ -308,7 +310,7 @@ public class SoundcoreProtocolTests
         Assert.Equal(58, st.BatteryRight);
         Assert.Equal(99, st.BatteryCase);
         Assert.Equal("05.33", st.FirmwareVersion);
-        Assert.Equal("1203007F1D140FFE", st.SerialNumber);
+        Assert.Equal("1203000000000342", st.SerialNumber);
         Assert.Equal((ushort)1, st.EqPresetId);
         Assert.Equal(SoundcoreAmbientMode.NoiseCanceling, st.AmbientMode);
         Assert.Equal(SoundcoreAncModeKind.Manual, st.AncModeKind);

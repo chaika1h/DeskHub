@@ -190,6 +190,9 @@ public sealed class WpfSmokeTests
         new() { Id = "test-generic", Kind = DeviceKind.GenericBluetooth, ModelId = "generic-bt", DisplayName = "BT Speaker", BluetoothAddress = 0x5566778899AA },
     ];
 
+    private static void PumpDispatcher() =>
+        Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ContextIdle);
+
     [Fact]
     public void MainWindow_renders_all_pages_across_themes_and_languages_without_binding_errors()
     {
@@ -219,6 +222,7 @@ public sealed class WpfSmokeTests
             {
                 win.Show();
                 win.UpdateLayout();
+                PumpDispatcher();
 
                 foreach (var lang in new[] { AppLanguage.English, AppLanguage.Turkish })
                 {
@@ -229,27 +233,33 @@ public sealed class WpfSmokeTests
 
                         win.NavigateToHome();
                         win.UpdateLayout();
+                        PumpDispatcher();
 
                         foreach (var dev in devices.Devices)
                         {
                             win.NavigateToDevice(dev.Id, triggerIo: false);
                             win.UpdateLayout();
+                            PumpDispatcher();
                         }
 
                         win.NavigateToAddDevice(triggerScan: false);
                         win.UpdateLayout();
+                        PumpDispatcher();
 
                         win.NavigateToProfiles();
                         win.UpdateLayout();
+                        PumpDispatcher();
 
                         win.NavigateToSettings();
                         win.UpdateLayout();
+                        PumpDispatcher();
                     }
                 }
             }
             finally
             {
                 win.Close();
+                PumpDispatcher();
             }
 
             var errors = bindingErrors.Snapshot();
@@ -283,10 +293,12 @@ public sealed class WpfSmokeTests
                     {
                         flyout.ShowAt(100, 100);
                         flyout.UpdateLayout();
+                        PumpDispatcher();
                     }
                     finally
                     {
                         flyout.Dismiss();
+                        PumpDispatcher();
                     }
                 }
             }
@@ -308,10 +320,12 @@ public sealed class WpfSmokeTests
             {
                 osd.ShowToast("\uE7F6", "Smoke Test", System.Windows.Media.Color.FromRgb(0x2F, 0x80, 0xED));
                 osd.UpdateLayout();
+                PumpDispatcher();
             }
             finally
             {
                 osd.Close();
+                PumpDispatcher();
             }
 
             var errors = bindingErrors.Snapshot();
