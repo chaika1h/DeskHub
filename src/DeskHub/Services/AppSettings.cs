@@ -39,11 +39,10 @@ internal sealed class AppSettings
 {
     public const string LowestBatteryPinId = "__lowest__";
 
-    private static readonly string Folder = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DeskHub");
-    private static readonly string FilePath = Path.Combine(Folder, "settings.json");
+    private static string Folder => AppDataPaths.RootFolder;
+    private static string FilePath => AppDataPaths.SettingsFilePath;
 
-    public static string ArtFolder { get; } = Path.Combine(Folder, "art");
+    public static string ArtFolder => AppDataPaths.ArtFolder;
 
     private static readonly string LegacyFilePath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ViperControl", "settings.json");
@@ -97,6 +96,9 @@ internal sealed class AppSettings
     /// <summary>Check GitHub Releases automatically for newer versions of DeskHub.</summary>
     public bool AutoCheckUpdates { get; set; } = true;
 
+    /// <summary>UTC timestamp of the last successful GitHub Releases check (used for 6-hour startup cooldown).</summary>
+    public DateTime? LastUpdateCheckUtc { get; set; }
+
     /// <summary>ID of the device whose battery % is drawn directly on the tray icon (null/empty = emblem, "__lowest__" = auto lowest).</summary>
     public string? TrayPinnedDeviceId { get; set; }
 
@@ -112,6 +114,9 @@ internal sealed class AppSettings
     [JsonConverter(typeof(JsonStringEnumConverter<AppLanguage>))]
     public AppLanguage Language { get; set; } = AppLanguage.System;
 
+    /// <summary>Per-install random salt used to hash Bluetooth MAC addresses in logs (never included in exported reports).</summary>
+    public string? LogSalt { get; set; }
+
     [JsonIgnore]
     public HotkeyBinding EffectiveAncHotkey =>
         AncCycleHotkey ?? (AncHotkeyEnabled ? HotkeyBinding.DefaultAncCycle : HotkeyBinding.Empty);
@@ -122,6 +127,16 @@ internal sealed class AppSettings
     [JsonIgnore]
     public HotkeyBinding EffectiveFlyoutHotkey => FlyoutToggleHotkey ?? HotkeyBinding.Empty;
 
+    public string GetOrCreateLogSalt()
+    {
+        if (string.IsNullOrWhiteSpace(LogSalt))
+        {
+            LogSalt = System.Security.Cryptography.RandomNumberGenerator.GetHexString(16, lowercase: true);
+            Save();
+        }
+        return LogSalt;
+    }
+
     public static AppSettings Load()
     {
         try
@@ -131,8 +146,8 @@ internal sealed class AppSettings
                 return JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(FilePath), Json) ?? new();
             }
 
-            // One-time seamless migration from ViperControl.
-            if (File.Exists(LegacyFilePath))
+            // One-time seamless migration from ViperControl (skipped in isolated test/smoke-test data directories).
+            if (!AppDataPaths.IsOverridden && File.Exists(LegacyFilePath))
             {
                 var migrated = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(LegacyFilePath), Json) ?? new();
                 migrated.Save();

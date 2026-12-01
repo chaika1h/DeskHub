@@ -233,15 +233,18 @@ public partial class MainWindow : Window
 
     internal void NavigateToHome() => SwitchPage(PageMode.Home, null);
 
-    internal void NavigateToAddDevice()
+    internal void NavigateToAddDevice(bool triggerScan = true)
     {
         SwitchPage(PageMode.AddDevice, null);
-        _ = ScanForAddDeviceAsync();
+        if (triggerScan)
+        {
+            _ = ScanForAddDeviceAsync();
+        }
     }
 
     internal void NavigateToSettings() => SwitchPage(PageMode.Settings, null);
 
-    internal void NavigateToDevice(string deviceId)
+    internal void NavigateToDevice(string deviceId, bool triggerIo = true)
     {
         var dev = _devices.FindById(deviceId);
         if (dev is null)
@@ -252,6 +255,10 @@ public partial class MainWindow : Window
         _deviceStages = null;
         SwitchPage(PageMode.Device, dev.Id);
         UpdateActiveDevicePage(replaceStages: true);
+        if (!triggerIo)
+        {
+            return;
+        }
         if (dev.Kind == DeviceKind.RazerMouse)
         {
             _ = RefreshActiveRazerAsync();
@@ -284,6 +291,7 @@ public partial class MainWindow : Window
         BudsPage.Visibility = mode == PageMode.Device && active?.Kind == DeviceKind.SamsungBuds ? Visibility.Visible : Visibility.Collapsed;
         SoundcorePage.Visibility = mode == PageMode.Device && active?.Kind == DeviceKind.SoundcoreAudio ? Visibility.Visible : Visibility.Collapsed;
         GenericBtPage.Visibility = mode == PageMode.Device && active?.Kind == DeviceKind.GenericBluetooth ? Visibility.Visible : Visibility.Collapsed;
+        ExperimentalBanner.Visibility = mode == PageMode.Device && active is { IsVerified: false } ? Visibility.Visible : Visibility.Collapsed;
 
         TitleBackButton.Visibility = mode == PageMode.Home ? Visibility.Collapsed : Visibility.Visible;
 
@@ -458,6 +466,10 @@ public partial class MainWindow : Window
         {
             return;
         }
+
+        ExperimentalBanner.Visibility = _currentMode == PageMode.Device && !dev.IsVerified
+            ? Visibility.Visible
+            : Visibility.Collapsed;
 
         switch (dev.Kind)
         {
@@ -2369,6 +2381,11 @@ public partial class MainWindow : Window
                 });
                 await app.DownloadAndApplyUpdateAsync(progress);
             }
+            catch (UpdateIntegrityException)
+            {
+                ShowMessage(Loc.T("UpdateChecksumFallback"), MessageKind.Warning, autoHide: false);
+                UpdateUpdateView();
+            }
             catch (Exception ex)
             {
                 ShowMessage(Loc.F("UpdateDownloadFailed", ex.Message), MessageKind.Error, autoHide: false);
@@ -2399,6 +2416,124 @@ public partial class MainWindow : Window
     {
         _settings.AutoCheckUpdates = AutoUpdateCheck.IsChecked == true;
         _settings.Save();
+    }
+
+    private void DebugLog_Click(object sender, RoutedEventArgs e) => ShowDebugLogPreviewDialog();
+
+    private void ShowDebugLogPreviewDialog()
+    {
+        var dialog = new Window
+        {
+            Title = Loc.T("DebugLog"),
+            Owner = this,
+            Width = 680,
+            Height = 490,
+            MinWidth = 520,
+            MinHeight = 360,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            ShowInTaskbar = false,
+            ResizeMode = ResizeMode.CanResize,
+        };
+        dialog.SetResourceReference(BackgroundProperty, "ApplicationPageBackgroundThemeBrush");
+        dialog.SetResourceReference(ForegroundProperty, "TextFillColorPrimaryBrush");
+
+        var root = new Grid { Margin = new Thickness(18) };
+        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+
+        var subtitle = new TextBlock
+        {
+            Text = Loc.T("DebugLogHint"),
+            FontSize = 12.5,
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(0, 0, 0, 10),
+        };
+        subtitle.SetResourceReference(TextBlock.ForegroundProperty, "TextFillColorSecondaryBrush");
+        Grid.SetRow(subtitle, 0);
+        root.Children.Add(subtitle);
+
+        var previewBox = new TextBox
+        {
+            IsReadOnly = true,
+            AcceptsReturn = true,
+            FontFamily = new FontFamily("Cascadia Mono, Consolas, Courier New"),
+            FontSize = 11.5,
+            TextWrapping = TextWrapping.NoWrap,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            Padding = new Thickness(10, 8, 10, 8),
+        };
+        Grid.SetRow(previewBox, 1);
+        root.Children.Add(previewBox);
+
+        var rawPanel = new StackPanel { Margin = new Thickness(0, 10, 0, 12) };
+        var rawCheck = new CheckBox
+        {
+            Content = Loc.T("IncludeRawFrames"),
+            IsChecked = false,
+            FontSize = 12.5,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        var rawWarning = new TextBlock
+        {
+            Text = Loc.T("IncludeRawFramesWarning"),
+            FontSize = 11.5,
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(24, 3, 0, 0),
+        };
+        rawWarning.SetResourceReference(TextBlock.ForegroundProperty, "SystemFillColorCautionBrush");
+        rawPanel.Children.Add(rawCheck);
+        rawPanel.Children.Add(rawWarning);
+        Grid.SetRow(rawPanel, 2);
+        root.Children.Add(rawPanel);
+
+        void RefreshPreview() =>
+            previewBox.Text = DeviceLog.BuildDiagnosticReport(_settings, _devices.Devices, rawCheck.IsChecked == true);
+
+        rawCheck.Checked += (_, _) => RefreshPreview();
+        rawCheck.Unchecked += (_, _) => RefreshPreview();
+        RefreshPreview();
+
+        var btnRow = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            HorizontalAlignment = HorizontalAlignment.Right,
+        };
+        var copyBtn = new Button
+        {
+            Content = Loc.T("CopyToClipboard"),
+            Padding = new Thickness(14, 6, 14, 6),
+            Margin = new Thickness(0, 0, 8, 0),
+        };
+        copyBtn.Click += (_, _) =>
+        {
+            try
+            {
+                Clipboard.SetText(previewBox.Text);
+                ShowMessage(Loc.T("CopiedDebugLog"), MessageKind.Success);
+            }
+            catch (Exception ex)
+            {
+                ShowMessage(ex.Message, MessageKind.Warning);
+            }
+        };
+        var closeBtn = new Button
+        {
+            Content = Loc.T("Close"),
+            Padding = new Thickness(14, 6, 14, 6),
+            IsCancel = true,
+        };
+        closeBtn.Click += (_, _) => dialog.Close();
+
+        btnRow.Children.Add(copyBtn);
+        btnRow.Children.Add(closeBtn);
+        Grid.SetRow(btnRow, 3);
+        root.Children.Add(btnRow);
+
+        dialog.Content = root;
+        dialog.ShowDialog();
     }
 
     private void ThemeCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)

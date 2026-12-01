@@ -48,82 +48,123 @@ public partial class App : Application
 
     internal event EventHandler? AvailableUpdateChanged;
 
+    /// <summary>Prevents real OnStartup (tray, WinEventHook, mutex, MessageBox) when hosted inside DeskHub.UiTests.</summary>
+    internal static bool SuppressStartupForTests { get; set; }
+
+    /// <summary>Test-only setup path so WPF UI smoke tests can construct MainWindow with isolated services.</summary>
+    internal void InitializeForUiTests(
+        AppSettings settings,
+        DeviceManager devices,
+        AudioEndpointService audio,
+        AutoProfileService profiles)
+    {
+        _settings = settings;
+        _devices = devices;
+        _audio = audio;
+        _profiles = profiles;
+        Loc.Apply(settings.Language);
+        ThemeManager.Apply(settings.Theme);
+    }
+
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        if (SuppressStartupForTests)
+        {
+            return;
+        }
         bool HasArg(string name) => e.Args.Contains(name, StringComparer.OrdinalIgnoreCase);
         var trayOnly = HasArg("--tray");
+        var smokeTest = HasArg("--smoke-test");
 
-        _instance = new Mutex(initiallyOwned: true, InstanceName, out var isFirst);
-        _showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ShowEventName);
-        _exitEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ExitEventName);
-
-        if (HasArg("--uninstall"))
+        if (smokeTest)
         {
-            Loc.Apply(AppSettings.Load().Language);
-            RunUninstall(quiet: HasArg("--quiet"), isFirst);
-            return;
+            AppDomain.CurrentDomain.UnhandledException += (_, args) =>
+            {
+                DeviceLog.Write($"[SMOKE-TEST FATAL] AppDomain unhandled exception: {args.ExceptionObject}");
+                Environment.Exit(1);
+            };
+            DispatcherUnhandledException += (_, args) =>
+            {
+                DeviceLog.Write($"[SMOKE-TEST FATAL] UI unhandled exception: {args.Exception}");
+                args.Handled = false;
+                Environment.Exit(1);
+            };
         }
 
-        if (HasArg("--apply-update"))
+        if (!smokeTest)
         {
-            Loc.Apply(AppSettings.Load().Language);
-            if (!isFirst && !CloseRunningCopy())
+            _instance = new Mutex(initiallyOwned: true, InstanceName, out var isFirst);
+            _showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ShowEventName);
+            _exitEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ExitEventName);
+
+            if (HasArg("--uninstall"))
             {
+                Loc.Apply(AppSettings.Load().Language);
+                RunUninstall(quiet: HasArg("--quiet"), isFirst);
                 return;
             }
-            InstallAndRelaunch();
-            return;
-        }
 
-        if (!isFirst)
-        {
-            if (HasArg("--replace"))
+            if (HasArg("--apply-update"))
             {
-                if (!WaitForInstance(TimeSpan.FromSeconds(20)))
+                Loc.Apply(AppSettings.Load().Language);
+                if (!isFirst && !CloseRunningCopy())
                 {
+                    return;
+                }
+                InstallAndRelaunch();
+                return;
+            }
+
+            if (!isFirst)
+            {
+                if (HasArg("--replace"))
+                {
+                    if (!WaitForInstance(TimeSpan.FromSeconds(20)))
+                    {
+                        Shutdown();
+                        return;
+                    }
+                }
+                else if (!Installer.IsRunningInstalled && Installer.IsInstalled && !trayOnly)
+                {
+                    Loc.Apply(AppSettings.Load().Language);
+                    var answer = MessageBox.Show(Loc.T("UpdatePrompt"), "DeskHub",
+                        MessageBoxButton.YesNo, MessageBoxImage.Question);
+                    if (answer == MessageBoxResult.Yes && CloseRunningCopy())
+                    {
+                        InstallAndRelaunch();
+                    }
+                    else
+                    {
+                        _showEvent.Set();
+                        Shutdown();
+                    }
+                    return;
+                }
+                else
+                {
+                    if (!trayOnly)
+                    {
+                        _showEvent.Set();
+                    }
                     Shutdown();
                     return;
                 }
             }
-            else if (!Installer.IsRunningInstalled && Installer.IsInstalled && !trayOnly)
+
+            _showWait = ThreadPool.RegisterWaitForSingleObject(_showEvent,
+                (_, _) => Dispatcher.BeginInvoke(() => ShowMainWindow()), null, Timeout.Infinite, executeOnlyOnce: false);
+            _exitWait = ThreadPool.RegisterWaitForSingleObject(_exitEvent,
+                (_, _) => Dispatcher.BeginInvoke(ExitApp), null, Timeout.Infinite, executeOnlyOnce: true);
+
+            DispatcherUnhandledException += (_, args) =>
             {
-                Loc.Apply(AppSettings.Load().Language);
-                var answer = MessageBox.Show(Loc.T("UpdatePrompt"), "DeskHub",
-                    MessageBoxButton.YesNo, MessageBoxImage.Question);
-                if (answer == MessageBoxResult.Yes && CloseRunningCopy())
-                {
-                    InstallAndRelaunch();
-                }
-                else
-                {
-                    _showEvent.Set();
-                    Shutdown();
-                }
-                return;
-            }
-            else
-            {
-                if (!trayOnly)
-                {
-                    _showEvent.Set();
-                }
-                Shutdown();
-                return;
-            }
+                DeviceLog.Write($"Unhandled UI exception: {args.Exception}");
+                MessageBox.Show(args.Exception.Message, "DeskHub", MessageBoxButton.OK, MessageBoxImage.Error);
+                args.Handled = true;
+            };
         }
-
-        _showWait = ThreadPool.RegisterWaitForSingleObject(_showEvent,
-            (_, _) => Dispatcher.BeginInvoke(() => ShowMainWindow()), null, Timeout.Infinite, executeOnlyOnce: false);
-        _exitWait = ThreadPool.RegisterWaitForSingleObject(_exitEvent,
-            (_, _) => Dispatcher.BeginInvoke(ExitApp), null, Timeout.Infinite, executeOnlyOnce: true);
-
-        DispatcherUnhandledException += (_, args) =>
-        {
-            DeviceLog.Write($"Unhandled UI exception: {args.Exception}");
-            MessageBox.Show(args.Exception.Message, "DeskHub", MessageBoxButton.OK, MessageBoxImage.Error);
-            args.Handled = true;
-        };
 
         _settings = AppSettings.Load();
         Loc.Apply(_settings.Language);
@@ -292,17 +333,35 @@ public partial class App : Application
             EnsureOsd();
         }
 
-        try
+        if (!smokeTest)
         {
-            StartupRegistration.RepairIfMoved();
-        }
-        catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException)
-        {
+            try
+            {
+                StartupRegistration.RepairIfMoved();
+            }
+            catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException)
+            {
+            }
         }
 
         _devices.Initialize();
         _profiles.Start();
         UpdateTray();
+
+        if (smokeTest)
+        {
+            ShowMainWindow();
+            DeviceLog.Write("[SMOKE-TEST] MainWindow opened cleanly.");
+            var smokeTimer = new DispatcherTimer(DispatcherPriority.ApplicationIdle) { Interval = TimeSpan.FromSeconds(4) };
+            smokeTimer.Tick += (_, _) =>
+            {
+                smokeTimer.Stop();
+                DeviceLog.Write("[SMOKE-TEST] Completed cleanly; shutting down with exit code 0.");
+                ExitApp();
+            };
+            smokeTimer.Start();
+            return;
+        }
 
         if (trayOnly)
         {
@@ -330,11 +389,24 @@ public partial class App : Application
         }
     }
 
+    private static readonly TimeSpan AutoUpdateCheckCooldown = TimeSpan.FromHours(6);
+
     private async Task CheckForUpdatesSilentAsync()
     {
+        if (_settings?.LastUpdateCheckUtc is { } last && (DateTime.UtcNow - last) < AutoUpdateCheckCooldown)
+        {
+            return;
+        }
+
         try
         {
             var release = await UpdateService.CheckForUpdateAsync();
+            // Record cooldown only after a successful check so offline Windows boot doesn't suppress checks for 6 hours.
+            if (_settings is not null)
+            {
+                _settings.LastUpdateCheckUtc = DateTime.UtcNow;
+                _settings.Save();
+            }
             if (release is not null)
             {
                 _availableUpdate = release;
@@ -351,6 +423,11 @@ public partial class App : Application
     internal async Task<UpdateRelease?> CheckForUpdatesInteractiveAsync()
     {
         var release = await UpdateService.CheckForUpdateAsync();
+        if (_settings is not null)
+        {
+            _settings.LastUpdateCheckUtc = DateTime.UtcNow;
+            _settings.Save();
+        }
         _availableUpdate = release;
         AvailableUpdateChanged?.Invoke(this, EventArgs.Empty);
         return release;
@@ -362,13 +439,33 @@ public partial class App : Application
         {
             return;
         }
-        if (string.IsNullOrEmpty(release.AssetUrl))
+        if (string.IsNullOrEmpty(release.AssetUrl) || string.IsNullOrEmpty(release.ChecksumUrl))
         {
-            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(release.ReleaseUrl) { UseShellExecute = true });
-            return;
+            OpenReleasePage(release.ReleaseUrl);
+            throw new UpdateIntegrityException("Release cannot be automatically verified; opened the GitHub release page instead.");
         }
-        var downloaded = await UpdateService.DownloadAssetAsync(release, progress);
-        UpdateService.LaunchDownloadedUpdate(downloaded);
+
+        try
+        {
+            var downloaded = await UpdateService.DownloadAssetAsync(release, progress);
+            UpdateService.LaunchDownloadedUpdate(downloaded);
+        }
+        catch (UpdateIntegrityException)
+        {
+            OpenReleasePage(release.ReleaseUrl);
+            throw;
+        }
+    }
+
+    private static void OpenReleasePage(string url)
+    {
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true });
+        }
+        catch
+        {
+        }
     }
 
     internal (bool AncOk, bool GamingOk, bool FlyoutOk) ApplySettingsChanged()

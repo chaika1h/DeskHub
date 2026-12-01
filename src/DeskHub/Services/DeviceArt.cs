@@ -55,7 +55,7 @@ internal static class DeviceArt
 
         var bmp = new BitmapImage();
         bmp.BeginInit();
-        bmp.UriSource = new Uri($"pack://application:,,,/Assets/Devices/{key}.png", UriKind.Absolute);
+        bmp.UriSource = new Uri($"pack://application:,,,/DeskHub;component/Assets/Devices/{key}.png", UriKind.Absolute);
         bmp.CacheOption = BitmapCacheOption.OnLoad;
         bmp.EndInit();
         bmp.Freeze();

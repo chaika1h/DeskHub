@@ -231,6 +231,17 @@ internal static class Loc
         ["DownloadingUpdate"] = ("Downloading {0}%…", "İndiriliyor %{0}…"),
         ["UpdateCheckFailed"] = ("Couldn't check for updates: {0}", "Güncellemeler denetlenemedi: {0}"),
         ["UpdateDownloadFailed"] = ("Couldn't download the update: {0}", "Güncelleme indirilemedi: {0}"),
+        ["UpdateChecksumFallback"] = ("Update checksum couldn't be verified — opened the GitHub release page instead.", "Güncelleme sağlama toplamı doğrulanamadı — bunun yerine GitHub sürüm sayfası açıldı."),
+        ["Experimental"] = ("Experimental", "Deneysel"),
+        ["ExperimentalHint"] = ("Not yet verified on real hardware. Share a redacted debug log if anything behaves unexpectedly.", "Henüz gerçek donanımda doğrulanmadı. Bir sorun olursa sansürlenmiş hata günlüğünü paylaşabilirsiniz."),
+        ["DebugLog"] = ("Debug log", "Hata günlüğü"),
+        ["DebugLogHint"] = ("Preview a privacy-redacted diagnostic report before copying", "Kopyalamadan önce gizlilik için sansürlenmiş tanılama raporunu önizleyin"),
+        ["OpenDebugLog"] = ("View log", "Günlüğü aç"),
+        ["IncludeRawFrames"] = ("Include raw protocol frames", "Ham protokol çerçevelerini ekle"),
+        ["IncludeRawFramesWarning"] = ("Helpful for debugging experimental devices, but raw frames may contain your device's serial number.", "Deneysel cihazları incelemeye yardımcı olur, ancak ham çerçeveler cihazınızın seri numarasını içerebilir."),
+        ["CopyToClipboard"] = ("Copy to clipboard", "Panoya kopyala"),
+        ["CopiedDebugLog"] = ("Debug log copied to clipboard.", "Hata günlüğü panoya kopyalandı."),
+        ["Close"] = ("Close", "Kapat"),
 
         // Tray and notifications
         ["TrayBattery"] = ("Battery {0}%", "Pil %{0}"),

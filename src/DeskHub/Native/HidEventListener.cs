@@ -28,8 +28,7 @@ internal sealed class HidEventListener : IDisposable
     /// <summary>Raised on a background thread with the raw input report (byte 0 = report id).</summary>
     public event Action<byte[]>? ReportReceived;
 
-    public static string LogPath { get; } = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DeskHub", "events.log");
+    public static string LogPath => DeskHub.Services.AppDataPaths.EventsLogPath;
 
     /// <summary>Number of collections currently being read.</summary>
     public int OpenCount

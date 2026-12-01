@@ -14,8 +14,8 @@
 
     <AssemblyName>DeskHub</AssemblyName>
     <Product>DeskHub</Product>
-    <Description>Lightweight Windows 11 control hub for Razer Viper V3 HyperSpeed, CMF Headphone Pro, and Samsung Galaxy Buds 2</Description>
-    <Version>0.6.1</Version>
+    <Description>Lightweight Windows 11 Fluent control hub for Razer, Logitech, Nothing/CMF, Samsung Galaxy Buds, and Soundcore peripherals</Description>
+    <Version>0.7.0</Version>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
 
@@ -42,6 +42,9 @@
 
   <ItemGroup>
     <ProjectReference Include="..\DeskHub.Core\DeskHub.Core.csproj" />
+    <AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleTo">
+      <_Parameter1>DeskHub.UiTests</_Parameter1>
+    </AssemblyAttribute>
   </ItemGroup>
 
 </Project>

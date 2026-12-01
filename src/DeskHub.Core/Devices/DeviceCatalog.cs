@@ -23,7 +23,8 @@ public sealed record RazerMouseSpec(
     string DefaultName,
     ushort ProductId,
     bool SupportsChemistry,
-    string BuiltInArtKey);
+    string BuiltInArtKey,
+    bool IsVerified = false);
 
 /// <summary>Metadata &amp; capabilities for a supported Nothing / CMF audio model.</summary>
 public sealed record NothingAudioSpec(
@@ -32,7 +33,8 @@ public sealed record NothingAudioSpec(
     bool SupportsSpatial,
     bool SupportsPersonalSound,
     bool SupportsCustomEq,
-    string? BuiltInArtKey);
+    string? BuiltInArtKey,
+    bool IsVerified = false);
 
 /// <summary>Metadata &amp; capabilities for a supported Samsung Galaxy Buds model.</summary>
 public sealed record SamsungBudsSpec(
@@ -41,7 +43,8 @@ public sealed record SamsungBudsSpec(
     IReadOnlySet<int> DeviceIds,
     string BuiltInArtKey,
     string LeftArtKey,
-    string RightArtKey);
+    string RightArtKey,
+    bool IsVerified = false);
 
 /// <summary>Classification result for a paired Bluetooth device during discovery.</summary>
 public sealed record BluetoothClassification(
@@ -61,7 +64,7 @@ public static class DeviceCatalog
     /// <summary>Supported Razer wireless mice sharing the 90-byte Razer HID protocol (tx 0x1F).</summary>
     public static IReadOnlyList<RazerMouseSpec> RazerMice { get; } =
     [
-        new("viper-v3-hyperspeed", "Viper V3 HyperSpeed", ViperCommands.ProductId, SupportsChemistry: true, "viper_v3"),
+        new("viper-v3-hyperspeed", "Viper V3 HyperSpeed", ViperCommands.ProductId, SupportsChemistry: true, "viper_v3", IsVerified: true),
         new("viper-v3-pro", "Viper V3 Pro", 0x00C1, SupportsChemistry: false, "viper_v3"),
         new("viper-v3-pro-wired", "Viper V3 Pro (Wired)", 0x00C0, SupportsChemistry: false, "viper_v3"),
         new("viper-v2-pro", "Viper V2 Pro", 0x00A6, SupportsChemistry: false, "viper_v3"),
@@ -81,7 +84,7 @@ public static class DeviceCatalog
     /// <summary>Supported Nothing / CMF audio models sharing the Nothing NT Link RFCOMM protocol.</summary>
     public static IReadOnlyList<NothingAudioSpec> NothingAudioModels { get; } =
     [
-        new("cmf-headphone-pro", "CMF Headphone Pro", SupportsSpatial: true, SupportsPersonalSound: true, SupportsCustomEq: true, "cmf_pro"),
+        new("cmf-headphone-pro", "CMF Headphone Pro", SupportsSpatial: true, SupportsPersonalSound: true, SupportsCustomEq: true, "cmf_pro", IsVerified: true),
         new("nothing-headphone-1", "Nothing Headphone (1)", SupportsSpatial: true, SupportsPersonalSound: false, SupportsCustomEq: true, "nothing_headphone1"),
         new("nothing-ear", "Nothing Ear", SupportsSpatial: false, SupportsPersonalSound: false, SupportsCustomEq: true, "nothing_ear"),
         new("nothing-ear-a", "Nothing Ear (a)", SupportsSpatial: false, SupportsPersonalSound: false, SupportsCustomEq: true, "nothing_ear_a"),
@@ -91,7 +94,7 @@ public static class DeviceCatalog
     /// <summary>Supported Samsung Galaxy Buds models sharing the Samsung SppNew RFCOMM protocol.</summary>
     public static IReadOnlyList<SamsungBudsSpec> SamsungBudsModels { get; } =
     [
-        new("buds2", "Galaxy Buds 2", BudsConstants.Buds2DeviceIds, "buds2_hero", "buds2_left", "buds2_right"),
+        new("buds2", "Galaxy Buds 2", BudsConstants.Buds2DeviceIds, "buds2_hero", "buds2_left", "buds2_right", IsVerified: true),
         new("buds2-pro", "Galaxy Buds 2 Pro", new HashSet<int> { 325, 326, 327, 328 }, "buds2_pro_hero", "buds2_pro_left", "buds2_pro_right"),
         new("buds-pro", "Galaxy Buds Pro", new HashSet<int> { 298, 299, 300, 301 }, "buds_pro_hero", "buds_pro_left", "buds_pro_right"),
         new("buds-fe", "Galaxy Buds FE", new HashSet<int> { 330, 331 }, "buds_fe_hero", "buds_fe_left", "buds_fe_right"),

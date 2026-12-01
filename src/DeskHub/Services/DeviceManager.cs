@@ -346,7 +346,8 @@ internal sealed class DeviceManager : IDisposable
         _settings.Save();
 
         var device = AttachAndStart(saved);
-        DeviceLog.Write($"Added device: {device.DisplayName} ({device.Kind}, id={device.Id})");
+        var safeId = DeskHub.Core.Diagnostics.LogRedactor.SanitizeDeviceId(device.Id, _settings.GetOrCreateLogSalt());
+        DeviceLog.Write($"Added device: {device.SafeModelName} ({device.Kind}, id={safeId})");
         RosterChanged?.Invoke(this, EventArgs.Empty);
         return device;
     }
@@ -371,7 +372,8 @@ internal sealed class DeviceManager : IDisposable
         }
         _settings.Save();
 
-        DeviceLog.Write($"Removed device: {device.DisplayName} (id={id})");
+        var safeId = DeskHub.Core.Diagnostics.LogRedactor.SanitizeDeviceId(id, _settings.GetOrCreateLogSalt());
+        DeviceLog.Write($"Removed device: {device.SafeModelName} (id={safeId})");
         RosterChanged?.Invoke(this, EventArgs.Empty);
         return true;
     }
@@ -536,7 +538,26 @@ internal sealed class DeviceManager : IDisposable
         return null;
     }
 
-    private DeskDevice AttachAndStart(SavedDevice saved)
+    /// <summary>
+    /// Seeds synthetic devices into the roster for headless WPF UI tests without starting USB/Bluetooth
+    /// discovery threads or overwriting settings.json.
+    /// </summary>
+    internal void SeedWithoutStarting(IEnumerable<SavedDevice> devices)
+    {
+        foreach (var saved in devices)
+        {
+            if (string.IsNullOrWhiteSpace(saved.Id) || _devices.Any(d => d.Id == saved.Id))
+            {
+                continue;
+            }
+            AttachDevice(saved, start: false);
+        }
+        RosterChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private DeskDevice AttachAndStart(SavedDevice saved) => AttachDevice(saved, start: true);
+
+    private DeskDevice AttachDevice(SavedDevice saved, bool start)
     {
         var device = new DeskDevice(saved, _settings);
         device.Changed += (_, _) => DeviceUpdated?.Invoke(this, device);
@@ -567,7 +588,10 @@ internal sealed class DeviceManager : IDisposable
         device.ConnectedToastRequested += (_, toast) => ConnectedToastRequested?.Invoke(this, toast);
         device.LowBatteryNotification += (_, notif) => LowBatteryNotification?.Invoke(this, notif);
         _devices.Add(device);
-        device.Start();
+        if (start)
+        {
+            device.Start();
+        }
         return device;
     }
 

@@ -185,6 +185,27 @@ internal sealed class DeskDevice : IDisposable
         _ => "Bluetooth Device",
     };
 
+    public bool IsVerified => Kind switch
+    {
+        DeviceKind.RazerMouse => RazerSpec?.IsVerified ?? false,
+        DeviceKind.LogitechMouse => LogitechSpec?.IsVerified ?? false,
+        DeviceKind.NothingAudio => NothingSpec?.IsVerified ?? false,
+        DeviceKind.SamsungBuds => SamsungSpec?.IsVerified ?? false,
+        DeviceKind.SoundcoreAudio => SoundcoreSpec?.IsVerified ?? false,
+        DeviceKind.GenericBluetooth => true,
+        _ => false,
+    };
+
+    public string SafeModelName => Kind switch
+    {
+        DeviceKind.RazerMouse => RazerSpec?.DefaultName ?? "Razer Mouse",
+        DeviceKind.LogitechMouse => LogitechSpec?.DefaultName ?? "Logitech Mouse",
+        DeviceKind.NothingAudio => NothingSpec?.DefaultName ?? "Nothing Audio",
+        DeviceKind.SamsungBuds => SamsungSpec?.DefaultName ?? "Galaxy Buds",
+        DeviceKind.SoundcoreAudio => SoundcoreSpec?.DefaultName ?? "Soundcore Audio",
+        _ => "Bluetooth Device",
+    };
+
     public string? BuiltInArtKey => Kind switch
     {
         DeviceKind.RazerMouse => RazerSpec?.BuiltInArtKey,
