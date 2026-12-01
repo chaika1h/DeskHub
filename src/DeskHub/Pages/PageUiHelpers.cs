@@ -93,6 +93,16 @@ internal static class PageUiHelpers
         combo.SelectedItem = items.FirstOrDefault(c => EqualityComparer<T>.Default.Equals(c.Value, value));
     }
 
+    public static void SelectEnum<T>(ComboBox combo, T? value) where T : struct, Enum
+    {
+        if (value is null || combo.ItemsSource is not IEnumerable<Choice<T>> items)
+        {
+            combo.SelectedItem = null;
+            return;
+        }
+        combo.SelectedItem = items.FirstOrDefault(c => EqualityComparer<T>.Default.Equals(c.Value, value.Value));
+    }
+
     /// <summary>
     /// Shows <c>Tag="divider"</c> borders only between two visible rows in a card's StackPanel,
     /// returning true if at least one non-divider row is visible.

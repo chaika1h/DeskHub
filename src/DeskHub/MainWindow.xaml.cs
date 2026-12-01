@@ -9,9 +9,7 @@ using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using Microsoft.Win32;
 using DeskHub.Core.Devices;
-using DeskHub.Core.Nothing;
 using DeskHub.Core.Profiles;
-using DeskHub.Core.Samsung;
 using DeskHub.Core.Soundcore;
 using DeskHub.Native;
 using DeskHub.Pages;
@@ -21,14 +19,6 @@ namespace DeskHub;
 
 public partial class MainWindow : Window, IPageHost
 {
-    private static readonly NothingAncMode[] CmfStrengthOrder =
-    [
-        NothingAncMode.Low,
-        NothingAncMode.Mid,
-        NothingAncMode.High,
-        NothingAncMode.Adaptive,
-    ];
-
     private static readonly Duration PageDuration = TimeSpan.FromMilliseconds(200);
     private static readonly Duration RevealDuration = TimeSpan.FromMilliseconds(170);
     private static readonly Duration BarDuration = TimeSpan.FromMilliseconds(240);
@@ -37,13 +27,11 @@ public partial class MainWindow : Window, IPageHost
     private readonly DeviceManager _devices;
     private readonly ObservableCollection<DeviceTileVm> _deviceVms = [];
     private readonly DispatcherTimer _messageTimer;
-    private readonly DispatcherTimer _customEqDebounce;
     private readonly DispatcherTimer _scEqDebounce;
     private readonly DispatcherTimer _scAncLevelDebounce;
 
     private PageMode _currentMode = PageMode.Home;
     private string? _activeDeviceId;
-    private NothingAncMode _lastCmfAncStrength = NothingAncMode.Adaptive;
     private SoundcoreEqPresetSet? _scLoadedPresetSet;
     private int _scAncMaxLevel = 5;
     private int _scAncLevel = 5;
@@ -83,24 +71,14 @@ public partial class MainWindow : Window, IPageHost
         ProfilesPage.Initialize(_settings, this);
         SettingsPage.Initialize(_settings, _devices, this);
         ViperPage.Initialize(this);
+        CmfPage.Initialize(_settings, this);
+        BudsPage.Initialize(_settings, this);
 
         _messageTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(4) };
         _messageTimer.Tick += (_, _) =>
         {
             _messageTimer.Stop();
             MessageBar.Visibility = Visibility.Collapsed;
-        };
-
-        _customEqDebounce = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(140) };
-        _customEqDebounce.Tick += async (_, _) =>
-        {
-            _customEqDebounce.Stop();
-            if (ActiveNothingService is not { } svc) return;
-            var eq = new NothingCustomEq(
-                (int)Math.Round(CmfBassSlider.Value),
-                (int)Math.Round(CmfMidSlider.Value),
-                (int)Math.Round(CmfTrebleSlider.Value));
-            await svc.SetCustomEqAsync(eq);
         };
 
         _scEqDebounce = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(160) };
@@ -127,7 +105,7 @@ public partial class MainWindow : Window, IPageHost
 
         foreach (var combo in new[]
         {
-            CmfEqCombo, BudsEqCombo, ScEqCombo, ScAutoOffCombo, ScVolLimitDbCombo,
+            ScEqCombo, ScAutoOffCombo, ScVolLimitDbCombo,
         })
         {
             combo.PreviewMouseWheel += ClosedComboBox_PreviewMouseWheel;
@@ -143,7 +121,7 @@ public partial class MainWindow : Window, IPageHost
         Loc.Changed += OnLanguageChanged;
         Closed += (_, _) =>
         {
-            _customEqDebounce.Stop();
+            CmfPage.StopTimers();
             _scEqDebounce.Stop();
             _scAncLevelDebounce.Stop();
             _devices.RosterChanged -= OnRosterChanged;
@@ -163,8 +141,6 @@ public partial class MainWindow : Window, IPageHost
     }
 
     private DeskDevice? ActiveDevice => _devices?.FindById(_activeDeviceId);
-    private CmfHeadphoneService? ActiveNothingService => ActiveDevice?.Kind == DeviceKind.NothingAudio ? ActiveDevice.Nothing : null;
-    private GalaxyBudsService? ActiveBudsService => ActiveDevice?.Kind == DeviceKind.SamsungBuds ? ActiveDevice.Buds : null;
     private SoundcoreService? ActiveSoundcoreService => ActiveDevice?.Kind == DeviceKind.SoundcoreAudio ? ActiveDevice.Soundcore : null;
 
     // ---- WinUI 3 backdrop & sidebar collapse ---------------------------------
@@ -545,10 +521,10 @@ public partial class MainWindow : Window, IPageHost
                 LogitechPage.UpdateView(dev);
                 break;
             case DeviceKind.NothingAudio:
-                UpdateCmfView(dev);
+                CmfPage.UpdateView(dev);
                 break;
             case DeviceKind.SamsungBuds:
-                UpdateBudsView(dev);
+                BudsPage.UpdateView(dev);
                 break;
             case DeviceKind.SoundcoreAudio:
                 UpdateSoundcoreView(dev);
@@ -727,26 +703,6 @@ public partial class MainWindow : Window, IPageHost
     {
         _updating = true;
 
-        CmfEqCombo.ItemsSource = new List<Choice<NothingEqPreset>>
-        {
-            new(NothingEqPreset.Pop, Loc.T("EqPop")),
-            new(NothingEqPreset.Rock, Loc.T("EqRock")),
-            new(NothingEqPreset.Electronic, Loc.T("EqElectronic")),
-            new(NothingEqPreset.Vocals, Loc.T("EqVocals")),
-            new(NothingEqPreset.Classical, Loc.T("EqClassical")),
-            new(NothingEqPreset.Custom, Loc.T("EqCustom")),
-        };
-
-        BudsEqCombo.ItemsSource = new List<Choice<BudsEqPreset>>
-        {
-            new(BudsEqPreset.Normal, Loc.T("EqNormal")),
-            new(BudsEqPreset.BassBoost, Loc.T("EqBassBoost")),
-            new(BudsEqPreset.Soft, Loc.T("EqSoft")),
-            new(BudsEqPreset.Dynamic, Loc.T("EqDynamic")),
-            new(BudsEqPreset.Clear, Loc.T("EqClear")),
-            new(BudsEqPreset.TrebleBoost, Loc.T("EqTrebleBoost")),
-        };
-
         ScAutoOffCombo.ItemsSource = new List<Choice<int>>
         {
             new(-1, Loc.T("AutoOffNever")),
@@ -762,6 +718,8 @@ public partial class MainWindow : Window, IPageHost
 
         _updating = false;
         ViperPage.PopulateChoices();
+        CmfPage.PopulateChoices();
+        BudsPage.PopulateChoices();
         SettingsPage.PopulateChoices();
         UpdateAllViews();
     }
@@ -814,354 +772,6 @@ public partial class MainWindow : Window, IPageHost
                 fallback.Opacity = active ? 1.0 : 0.48;
             }
         }
-    }
-
-    private static void ApplyBuiltInArt(Image image, string key, bool active, double offlineOpacity = 0.48)
-    {
-        var target = DeviceArt.Get(key, active);
-        if (!ReferenceEquals(image.Source, target)) image.Source = target;
-        image.Opacity = active ? 1.0 : offlineOpacity;
-    }
-
-    // ======================== NOTHING / CMF AUDIO =============================
-
-    private void UpdateCmfView(DeskDevice dev)
-    {
-        var svc = dev.Nothing;
-        if (svc is null) return;
-
-        var connected = svc.Connected;
-        var s = svc.State;
-
-        CmfHeaderName.Text = dev.DisplayName;
-        ApplyHeaderArt(CmfHeaderImage, dev, connected, CmfHeaderFallback);
-        var fwSuffix = connected && !string.IsNullOrEmpty(s.FirmwareVersion) ? $" · v{s.FirmwareVersion}" : string.Empty;
-        CmfStatusText.Text = svc.StatusText + fwSuffix;
-        CmfDisconnectButton.Visibility = connected ? Visibility.Visible : Visibility.Collapsed;
-        CmfConnectButton.Visibility = !connected && dev.Config.BluetoothAddress != 0 ? Visibility.Visible : Visibility.Collapsed;
-        CmfOfflineHint.Visibility = connected ? Visibility.Collapsed : Visibility.Visible;
-        CmfControlsPanel.IsEnabled = connected;
-
-        var supportsSpatial = dev.NothingSpec?.SupportsSpatial ?? true;
-        var supportsPersonal = dev.NothingSpec?.SupportsPersonalSound ?? true;
-        CmfSpatialSection.Visibility = supportsSpatial ? Visibility.Visible : Visibility.Collapsed;
-        CmfPersonalRow.Visibility = supportsPersonal ? Visibility.Visible : Visibility.Collapsed;
-        CmfPersonalDivider.Visibility = supportsPersonal ? Visibility.Visible : Visibility.Collapsed;
-
-        var bat = connected ? s.BatteryPercent : null;
-        CmfBatteryText.Text = bat is { } p ? Loc.Percent(p) : "—";
-        CmfBatteryText.Opacity = bat is not null ? 1.0 : 0.5;
-        AnimateBar(CmfBatteryBar, bat ?? 0);
-        CmfChargingBadge.Visibility = connected && s.IsCharging ? Visibility.Visible : Visibility.Collapsed;
-        SetBarBrush(CmfBatteryBar, bat, _settings.AudioLowBatteryPercent, connected);
-
-        _updating = true;
-        try
-        {
-            var isAnc = s.AncMode is { } am && NothingProtocol.IsNoiseCancelling(am);
-            if (isAnc)
-            {
-                _lastCmfAncStrength = s.AncMode!.Value;
-            }
-
-            CmfAncOnPill.IsChecked = isAnc;
-            CmfAncOffPill.IsChecked = s.AncMode == NothingAncMode.Off;
-            CmfAncTransparencyPill.IsChecked = s.AncMode == NothingAncMode.Transparency;
-
-            SetPanelRevealed(CmfAncStrengthPanel, connected && isAnc);
-            var strengthIndex = Array.IndexOf(CmfStrengthOrder, _lastCmfAncStrength);
-            if (strengthIndex < 0) strengthIndex = 3;
-            CmfAncStrengthSlider.Value = strengthIndex;
-            UpdateCmfStrengthTicks(strengthIndex);
-
-            SelectEnum(CmfEqCombo, s.EqPreset);
-            SetPanelRevealed(CmfCustomEqPanel, connected && s.EqPreset == NothingEqPreset.Custom);
-            CmfBassSlider.Value = s.CustomEq.Bass;
-            CmfMidSlider.Value = s.CustomEq.Mid;
-            CmfTrebleSlider.Value = s.CustomEq.Treble;
-            UpdateCustomEqLabels();
-
-            CmfSpatialOffPill.IsChecked = s.SpatialMode == NothingSpatialMode.Off;
-            CmfSpatialConcertPill.IsChecked = s.SpatialMode == NothingSpatialMode.Concert;
-            CmfSpatialCinemaPill.IsChecked = s.SpatialMode == NothingSpatialMode.Cinema;
-
-            CmfPersonalSoundCheck.IsChecked = s.PersonalSound == true;
-            CmfLatencyCheck.IsChecked = s.LowLatency == true;
-        }
-        finally
-        {
-            _updating = false;
-        }
-    }
-
-    private void UpdateCmfStrengthTicks(int index)
-    {
-        var labelKey = index switch
-        {
-            0 => "StrengthLow",
-            1 => "StrengthMid",
-            2 => "StrengthHigh",
-            _ => "StrengthAdaptive",
-        };
-        CmfAncStrengthBadge.Text = Loc.T(labelKey);
-
-        TextBlock[] ticks = [CmfTickLow, CmfTickMid, CmfTickHigh, CmfTickAdaptive];
-        for (var i = 0; i < ticks.Length; i++)
-        {
-            ticks[i].FontWeight = i == index ? FontWeights.SemiBold : FontWeights.Normal;
-            ticks[i].SetResourceReference(TextBlock.ForegroundProperty,
-                i == index ? "AccentTextFillColorPrimaryBrush" : "TextFillColorSecondaryBrush");
-        }
-    }
-
-    private void UpdateCustomEqLabels()
-    {
-        CmfBassValue.Text = FormatDb((int)Math.Round(CmfBassSlider.Value));
-        CmfMidValue.Text = FormatDb((int)Math.Round(CmfMidSlider.Value));
-        CmfTrebleValue.Text = FormatDb((int)Math.Round(CmfTrebleSlider.Value));
-    }
-
-    private static string FormatDb(int value) => value > 0 ? $"+{value} dB" : $"{value} dB";
-
-    private async void RefreshCmf_Click(object sender, RoutedEventArgs e)
-    {
-        if (ActiveNothingService is { } svc) await svc.RefreshAsync();
-    }
-
-    private async void CmfDisconnect_Click(object sender, RoutedEventArgs e)
-    {
-        if (ActiveNothingService is not { } svc) return;
-        var ok = await svc.DisconnectAsync();
-        ShowMessage(Loc.T(ok ? "DisconnectedToast" : "DisconnectFailed"), ok ? MessageKind.Info : MessageKind.Warning);
-    }
-
-    private async void CmfAncPill_Click(object sender, RoutedEventArgs e)
-    {
-        if (_updating || ActiveNothingService is not { } svc) return;
-        NothingAncMode mode;
-        if (ReferenceEquals(sender, CmfAncOnPill)) mode = _lastCmfAncStrength;
-        else if (ReferenceEquals(sender, CmfAncTransparencyPill)) mode = NothingAncMode.Transparency;
-        else mode = NothingAncMode.Off;
-
-        if (!await svc.SetAncModeAsync(mode))
-            ShowMessage(Loc.T("CommandFailed"), MessageKind.Error);
-    }
-
-    private async void CmfAncStrengthSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
-    {
-        var index = Math.Clamp((int)Math.Round(e.NewValue), 0, CmfStrengthOrder.Length - 1);
-        UpdateCmfStrengthTicks(index);
-        if (_updating || ActiveNothingService is not { } svc) return;
-
-        var mode = CmfStrengthOrder[index];
-        _lastCmfAncStrength = mode;
-        if (mode != svc.State.AncMode)
-        {
-            if (!await svc.SetAncModeAsync(mode))
-                ShowMessage(Loc.T("CommandFailed"), MessageKind.Error);
-        }
-    }
-
-    private async void CmfEqCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (!_updating && ActiveNothingService is { } svc && CmfEqCombo.SelectedItem is Choice<NothingEqPreset> choice && choice.Value != svc.State.EqPreset)
-        {
-            if (!await svc.SetEqPresetAsync(choice.Value))
-                ShowMessage(Loc.T("CommandFailed"), MessageKind.Error);
-        }
-    }
-
-    private void CmfCustomEq_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
-    {
-        if (_updating) return;
-        UpdateCustomEqLabels();
-        _customEqDebounce.Stop();
-        _customEqDebounce.Start();
-    }
-
-    private async void CmfSpatialPill_Click(object sender, RoutedEventArgs e)
-    {
-        if (_updating || ActiveNothingService is not { } svc) return;
-        var mode = ReferenceEquals(sender, CmfSpatialConcertPill) ? NothingSpatialMode.Concert
-            : ReferenceEquals(sender, CmfSpatialCinemaPill) ? NothingSpatialMode.Cinema
-            : NothingSpatialMode.Off;
-
-        if (mode != svc.State.SpatialMode)
-        {
-            if (!await svc.SetSpatialModeAsync(mode))
-                ShowMessage(Loc.T("CommandFailed"), MessageKind.Error);
-        }
-    }
-
-    private async void CmfPersonalSound_Click(object sender, RoutedEventArgs e)
-    {
-        if (ActiveNothingService is { } svc && !await svc.SetPersonalSoundAsync(CmfPersonalSoundCheck.IsChecked == true))
-            ShowMessage(Loc.T("CommandFailed"), MessageKind.Error);
-    }
-
-    private async void CmfLatency_Click(object sender, RoutedEventArgs e)
-    {
-        if (ActiveNothingService is { } svc && !await svc.SetLowLatencyAsync(CmfLatencyCheck.IsChecked == true))
-            ShowMessage(Loc.T("CommandFailed"), MessageKind.Error);
-    }
-
-    // ======================== SAMSUNG GALAXY BUDS =============================
-
-    private void UpdateBudsView(DeskDevice dev)
-    {
-        var svc = dev.Buds;
-        if (svc is null) return;
-
-        var connected = svc.Connected;
-        var s = svc.State;
-
-        BudsHeaderName.Text = dev.DisplayName;
-        ApplyHeaderArt(BudsHeaderImage, dev, connected);
-        BudsStatusText.Text = svc.StatusText;
-        BudsDisconnectButton.Visibility = connected ? Visibility.Visible : Visibility.Collapsed;
-        BudsConnectButton.Visibility = !connected && dev.Config.BluetoothAddress != 0 ? Visibility.Visible : Visibility.Collapsed;
-        BudsOfflineHint.Visibility = connected ? Visibility.Collapsed : Visibility.Visible;
-        BudsControlsPanel.IsEnabled = connected;
-
-        var leftBat = connected ? s.BatteryLeft : null;
-        var rightBat = connected ? s.BatteryRight : null;
-        var caseBat = connected ? s.BatteryCase : null;
-        var leftActive = connected && s.PlacementLeft != BudsPlacement.Disconnected;
-        var rightActive = connected && s.PlacementRight != BudsPlacement.Disconnected;
-        var caseActive = connected && caseBat is not null;
-
-        var leftArtKey = dev.SamsungSpec?.LeftArtKey ?? "buds2_left";
-        var rightArtKey = dev.SamsungSpec?.RightArtKey ?? "buds2_right";
-
-        ApplyBuiltInArt(BudsLeftImage, leftArtKey, leftActive, offlineOpacity: 0.36);
-        BudsLeftBattery.Text = leftBat is { } lb ? Loc.Percent(lb) : "—";
-        BudsLeftPlacement.Text = connected ? Loc.BudsPlacementName(s.PlacementLeft) : "—";
-        AnimateBar(BudsLeftBar, leftBat ?? 0);
-        SetBarBrush(BudsLeftBar, leftBat, _settings.AudioLowBatteryPercent, leftActive);
-
-        ApplyBuiltInArt(BudsRightImage, rightArtKey, rightActive, offlineOpacity: 0.36);
-        BudsRightBattery.Text = rightBat is { } rb ? Loc.Percent(rb) : "—";
-        BudsRightPlacement.Text = connected ? Loc.BudsPlacementName(s.PlacementRight) : "—";
-        AnimateBar(BudsRightBar, rightBat ?? 0);
-        SetBarBrush(BudsRightBar, rightBat, _settings.AudioLowBatteryPercent, rightActive);
-
-        ApplyBuiltInArt(BudsCaseImage, "buds2_case", caseActive, offlineOpacity: 0.40);
-        BudsCaseBattery.Text = caseBat is { } cb ? Loc.Percent(cb) : "—";
-        BudsCaseStatus.Text = connected && s.IsCaseCharging ? Loc.T("Charging") : " ";
-        AnimateBar(BudsCaseBar, caseBat ?? 0);
-        SetBarBrush(BudsCaseBar, caseBat, _settings.AudioLowBatteryPercent, caseActive);
-
-        _updating = true;
-        try
-        {
-            BudsNoiseAncPill.IsChecked = s.NoiseMode == BudsNoiseMode.Anc;
-            BudsNoiseOffPill.IsChecked = s.NoiseMode == BudsNoiseMode.Off;
-            BudsNoiseAmbientPill.IsChecked = s.NoiseMode == BudsNoiseMode.Ambient;
-
-            SetPanelRevealed(BudsAmbientVolPanel, connected && s.NoiseMode == BudsNoiseMode.Ambient);
-            BudsAmbientVolSlider.Value = s.AmbientVolume;
-            UpdateBudsAmbientTicks(s.AmbientVolume);
-
-            SelectEnum(BudsEqCombo, (BudsEqPreset?)s.EqPreset);
-            BudsGamingCheck.IsChecked = s.GamingMode;
-            BudsTouchLockCheck.IsChecked = s.Touch.Locked;
-            BudsSeamlessCheck.IsChecked = s.SeamlessConnection;
-            BudsFindButton.Content = Loc.T(s.FindMyEarbudsActive ? "StopBeep" : "StartBeep");
-        }
-        finally
-        {
-            _updating = false;
-        }
-    }
-
-    private void UpdateBudsAmbientTicks(int level)
-    {
-        var key = level switch
-        {
-            0 => "LevelLow",
-            2 => "LevelHigh",
-            _ => "LevelMedium",
-        };
-        BudsAmbientVolBadge.Text = Loc.T(key);
-
-        TextBlock[] ticks = [BudsTickLow, BudsTickMed, BudsTickHigh];
-        for (var i = 0; i < ticks.Length; i++)
-        {
-            ticks[i].FontWeight = i == level ? FontWeights.SemiBold : FontWeights.Normal;
-            ticks[i].SetResourceReference(TextBlock.ForegroundProperty,
-                i == level ? "AccentTextFillColorPrimaryBrush" : "TextFillColorSecondaryBrush");
-        }
-    }
-
-    private async void RefreshBuds_Click(object sender, RoutedEventArgs e)
-    {
-        if (ActiveBudsService is { } svc) await svc.RefreshAsync();
-    }
-
-    private async void BudsDisconnect_Click(object sender, RoutedEventArgs e)
-    {
-        if (ActiveBudsService is not { } svc) return;
-        var ok = await svc.DisconnectAsync();
-        ShowMessage(Loc.T(ok ? "DisconnectedToast" : "DisconnectFailed"), ok ? MessageKind.Info : MessageKind.Warning);
-    }
-
-    private async void BudsNoisePill_Click(object sender, RoutedEventArgs e)
-    {
-        if (_updating || ActiveBudsService is not { } svc) return;
-        var mode = ReferenceEquals(sender, BudsNoiseAncPill) ? BudsNoiseMode.Anc
-            : ReferenceEquals(sender, BudsNoiseAmbientPill) ? BudsNoiseMode.Ambient
-            : BudsNoiseMode.Off;
-
-        if (!await svc.SetNoiseModeAsync(mode))
-            ShowMessage(Loc.T("CommandFailed"), MessageKind.Error);
-    }
-
-    private async void BudsAmbientVolSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
-    {
-        var level = Math.Clamp((int)Math.Round(e.NewValue), 0, 2);
-        UpdateBudsAmbientTicks(level);
-        if (_updating || ActiveBudsService is not { } svc) return;
-
-        if (level != svc.State.AmbientVolume)
-        {
-            if (!await svc.SetAmbientVolumeAsync(level))
-                ShowMessage(Loc.T("CommandFailed"), MessageKind.Error);
-        }
-    }
-
-    private async void BudsEqCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (!_updating && ActiveBudsService is { } svc && BudsEqCombo.SelectedItem is Choice<BudsEqPreset> choice && choice.Value != svc.State.EqPreset)
-        {
-            if (!await svc.SetEqPresetAsync(choice.Value))
-                ShowMessage(Loc.T("CommandFailed"), MessageKind.Error);
-        }
-    }
-
-    private async void BudsGaming_Click(object sender, RoutedEventArgs e)
-    {
-        if (ActiveBudsService is { } svc && !await svc.SetGamingModeAsync(BudsGamingCheck.IsChecked == true))
-            ShowMessage(Loc.T("CommandFailed"), MessageKind.Error);
-    }
-
-    private async void BudsTouchLock_Click(object sender, RoutedEventArgs e)
-    {
-        if (ActiveBudsService is { } svc && !await svc.SetTouchpadLockAsync(BudsTouchLockCheck.IsChecked == true))
-            ShowMessage(Loc.T("CommandFailed"), MessageKind.Error);
-    }
-
-    private async void BudsSeamless_Click(object sender, RoutedEventArgs e)
-    {
-        if (ActiveBudsService is { } svc && !await svc.SetSeamlessConnectionAsync(BudsSeamlessCheck.IsChecked == true))
-            ShowMessage(Loc.T("CommandFailed"), MessageKind.Error);
-    }
-
-    private async void BudsFind_Click(object sender, RoutedEventArgs e)
-    {
-        if (ActiveBudsService is not { } svc) return;
-        var start = !svc.State.FindMyEarbudsActive;
-        if (!await svc.SetFindMyEarbudsAsync(start))
-            ShowMessage(Loc.T("CommandFailed"), MessageKind.Error);
     }
 
     // ======================== SOUNDCORE HEADPHONES & EARBUDS ==================
@@ -1925,16 +1535,6 @@ public partial class MainWindow : Window, IPageHost
     private void DebugLog_Click(object sender, RoutedEventArgs e) => SettingsPage.ShowDebugLogPreviewDialog();
 
     // ---- helpers -------------------------------------------------------------
-
-    private static void SelectEnum<T>(ComboBox combo, T? value) where T : struct, Enum
-    {
-        if (value is null || combo.ItemsSource is not IEnumerable<Choice<T>> items)
-        {
-            combo.SelectedItem = null;
-            return;
-        }
-        combo.SelectedItem = items.FirstOrDefault(c => EqualityComparer<T>.Default.Equals(c.Value, value.Value));
-    }
 
     private static void ClosedComboBox_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
     {

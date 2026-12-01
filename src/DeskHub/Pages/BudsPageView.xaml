@@ -1,0 +1,287 @@
+<UserControl x:Class="DeskHub.Pages.BudsPageView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <UserControl.RenderTransform>
+        <TranslateTransform Y="0" />
+    </UserControl.RenderTransform>
+
+    <StackPanel>
+        <!-- Hero Header Card + Visual Left / Right / Case Battery Strip -->
+        <Border Style="{StaticResource Card}" Padding="20,16">
+            <StackPanel>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Image x:Name="BudsHeaderImage" Width="62" Height="62" VerticalAlignment="Center"
+                           Source="pack://application:,,,/DeskHub;component/Assets/Devices/buds2_hero.png"
+                           RenderOptions.BitmapScalingMode="HighQuality"
+                           Effect="{StaticResource ProductShadowSmall}" />
+                    <StackPanel Grid.Column="1" Margin="14,0,12,0" VerticalAlignment="Center">
+                        <TextBlock x:Name="BudsHeaderName" Text="Galaxy Buds 2" FontSize="19" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                        <TextBlock x:Name="BudsStatusText" Style="{StaticResource RowDescription}" Text="{DynamicResource S.Disconnected}" />
+                    </StackPanel>
+                    <Button x:Name="BudsDisconnectButton" Grid.Column="2" VerticalAlignment="Center" Margin="0,0,8,0"
+                            Padding="12,5" Content="{DynamicResource S.Disconnect}" Click="BudsDisconnect_Click" Visibility="Collapsed" />
+                    <Button x:Name="BudsConnectButton" Grid.Column="2" VerticalAlignment="Center" Margin="0,0,8,0"
+                            Padding="12,5" Content="{DynamicResource S.Connect}" Click="ConnectActiveDevice_Click" Visibility="Collapsed" />
+                    <Button Grid.Column="3" VerticalAlignment="Center" Margin="0,0,6,0" Width="36" Height="32" Padding="0"
+                            Click="RefreshBuds_Click" ToolTip="{DynamicResource S.Refresh}">
+                        <TextBlock Text="&#xE72C;" FontFamily="{StaticResource IconFont}" FontSize="14" />
+                    </Button>
+                    <Button Grid.Column="4" VerticalAlignment="Center" Width="36" Height="32" Padding="0"
+                            Click="CustomizeDevice_Click" ToolTip="{DynamicResource S.Customize}">
+                        <TextBlock Text="&#xE712;" FontFamily="{StaticResource IconFont}" FontSize="14" />
+                    </Button>
+                </Grid>
+
+                <Border Style="{StaticResource CardDivider}" />
+
+                <!-- Visual Left Bud / Right Bud / Charging Case Battery Strip -->
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="16" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="16" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+
+                    <!-- Left Bud -->
+                    <Grid Grid.Column="0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="52" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Image x:Name="BudsLeftImage" Width="46" Height="46" VerticalAlignment="Center" HorizontalAlignment="Left"
+                               Source="pack://application:,,,/DeskHub;component/Assets/Devices/buds2_left.png"
+                               RenderOptions.BitmapScalingMode="HighQuality"
+                               Effect="{StaticResource ProductShadowSmall}" />
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="8,0,0,0">
+                            <Grid>
+                                <TextBlock Text="{DynamicResource S.LeftBud}" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" VerticalAlignment="Bottom" />
+                                <TextBlock x:Name="BudsLeftBattery" Text="—" FontSize="19" FontWeight="SemiBold" HorizontalAlignment="Right" />
+                            </Grid>
+                            <TextBlock x:Name="BudsLeftPlacement" Text="—" FontSize="11" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,1,0,5" />
+                            <ProgressBar x:Name="BudsLeftBar" Height="4" Minimum="0" Maximum="100" Value="0" />
+                        </StackPanel>
+                    </Grid>
+
+                    <!-- Right Bud -->
+                    <Grid Grid.Column="2">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="52" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Image x:Name="BudsRightImage" Width="46" Height="46" VerticalAlignment="Center" HorizontalAlignment="Left"
+                               Source="pack://application:,,,/DeskHub;component/Assets/Devices/buds2_right.png"
+                               RenderOptions.BitmapScalingMode="HighQuality"
+                               Effect="{StaticResource ProductShadowSmall}" />
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="8,0,0,0">
+                            <Grid>
+                                <TextBlock Text="{DynamicResource S.RightBud}" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" VerticalAlignment="Bottom" />
+                                <TextBlock x:Name="BudsRightBattery" Text="—" FontSize="19" FontWeight="SemiBold" HorizontalAlignment="Right" />
+                            </Grid>
+                            <TextBlock x:Name="BudsRightPlacement" Text="—" FontSize="11" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,1,0,5" />
+                            <ProgressBar x:Name="BudsRightBar" Height="4" Minimum="0" Maximum="100" Value="0" />
+                        </StackPanel>
+                    </Grid>
+
+                    <!-- Charging Case -->
+                    <Grid Grid.Column="4">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="52" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Image x:Name="BudsCaseImage" Width="48" Height="48" VerticalAlignment="Center" HorizontalAlignment="Left"
+                               Source="pack://application:,,,/DeskHub;component/Assets/Devices/buds2_case.png"
+                               RenderOptions.BitmapScalingMode="HighQuality"
+                               Effect="{StaticResource ProductShadowSmall}" />
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="8,0,0,0">
+                            <Grid>
+                                <TextBlock Text="{DynamicResource S.CaseBattery}" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" VerticalAlignment="Bottom" />
+                                <TextBlock x:Name="BudsCaseBattery" Text="—" FontSize="19" FontWeight="SemiBold" HorizontalAlignment="Right" />
+                            </Grid>
+                            <TextBlock x:Name="BudsCaseStatus" Text=" " FontSize="11" Foreground="{DynamicResource SystemFillColorSuccessBrush}" Margin="0,1,0,5" />
+                            <ProgressBar x:Name="BudsCaseBar" Height="4" Minimum="0" Maximum="100" Value="0" />
+                        </StackPanel>
+                    </Grid>
+                </Grid>
+            </StackPanel>
+        </Border>
+
+        <TextBlock x:Name="BudsOfflineHint" Text="{DynamicResource S.BluetoothOfflineHint}"
+                   Style="{StaticResource RowDescription}" Margin="4,0,4,10" />
+
+        <!-- 2-Column Bento Controls -->
+        <Grid x:Name="BudsControlsPanel" IsEnabled="False">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="12" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <!-- Left: Noise Control + Sound -->
+            <StackPanel Grid.Column="0">
+                <TextBlock Text="{DynamicResource S.NoiseControl}" Style="{StaticResource SectionHeader}" />
+                <Border Style="{StaticResource Card}">
+                    <StackPanel>
+                        <Border Background="{DynamicResource ControlFillColorSecondaryBrush}"
+                                BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}"
+                                BorderThickness="1" CornerRadius="8" Padding="3">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <RadioButton x:Name="BudsNoiseAncPill" Grid.Column="0" GroupName="BudsNoise"
+                                             Style="{StaticResource SegmentPill}" Click="BudsNoisePill_Click">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="&#xE95B;" FontFamily="{StaticResource IconFont}" FontSize="13" Margin="0,0,6,0" VerticalAlignment="Center" />
+                                        <TextBlock Text="{DynamicResource S.AncShort}" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </RadioButton>
+                                <RadioButton x:Name="BudsNoiseOffPill" Grid.Column="1" GroupName="BudsNoise"
+                                             Style="{StaticResource SegmentPill}" Click="BudsNoisePill_Click">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="&#xE711;" FontFamily="{StaticResource IconFont}" FontSize="10" Margin="0,0,6,0" VerticalAlignment="Center" />
+                                        <TextBlock Text="{DynamicResource S.AncOff}" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </RadioButton>
+                                <RadioButton x:Name="BudsNoiseAmbientPill" Grid.Column="2" GroupName="BudsNoise"
+                                             Style="{StaticResource SegmentPill}" Click="BudsNoisePill_Click">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="&#xE767;" FontFamily="{StaticResource IconFont}" FontSize="13" Margin="0,0,6,0" VerticalAlignment="Center" />
+                                        <TextBlock Text="{DynamicResource S.AncAmbientShort}" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </RadioButton>
+                            </Grid>
+                        </Border>
+
+                        <StackPanel x:Name="BudsAmbientVolPanel" Visibility="Collapsed">
+                            <StackPanel.RenderTransform>
+                                <TranslateTransform Y="0" />
+                            </StackPanel.RenderTransform>
+                            <Border Style="{StaticResource CardDivider}" />
+                            <Grid Margin="0,0,0,6">
+                                <TextBlock Text="{DynamicResource S.AmbientVolume}" Style="{StaticResource RowTitle}" VerticalAlignment="Center" />
+                                <Border Style="{StaticResource ValuePill}" HorizontalAlignment="Right">
+                                    <TextBlock x:Name="BudsAmbientVolBadge" Text="Medium" FontSize="11.5" FontWeight="SemiBold" />
+                                </Border>
+                            </Grid>
+                            <Slider x:Name="BudsAmbientVolSlider" Minimum="0" Maximum="2"
+                                    IsSnapToTickEnabled="True" TickFrequency="1" TickPlacement="BottomRight"
+                                    ValueChanged="BudsAmbientVolSlider_ValueChanged" />
+                            <Grid Margin="0,4,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock x:Name="BudsTickLow" Grid.Column="0" Text="{DynamicResource S.LevelLow}" FontSize="11" HorizontalAlignment="Left" />
+                                <TextBlock x:Name="BudsTickMed" Grid.Column="1" Text="{DynamicResource S.LevelMedium}" FontSize="11" HorizontalAlignment="Center" />
+                                <TextBlock x:Name="BudsTickHigh" Grid.Column="2" Text="{DynamicResource S.LevelHigh}" FontSize="11" HorizontalAlignment="Right" />
+                            </Grid>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
+                <TextBlock Text="{DynamicResource S.Sound}" Style="{StaticResource SectionHeader}" />
+                <Border Style="{StaticResource Card}">
+                    <StackPanel>
+                        <Grid Style="{StaticResource RowGrid}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="&#xE9E9;" Style="{StaticResource RowIcon}" />
+                            <TextBlock Grid.Column="1" Text="{DynamicResource S.Equalizer}" Style="{StaticResource RowTitle}" VerticalAlignment="Center" />
+                            <ComboBox x:Name="BudsEqCombo" Grid.Column="2" MinWidth="188" VerticalAlignment="Center"
+                                      DisplayMemberPath="Label" SelectionChanged="BudsEqCombo_SelectionChanged" />
+                        </Grid>
+
+                        <Border Style="{StaticResource CardDivider}" />
+
+                        <Grid Style="{StaticResource RowGrid}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="&#xE7FC;" Style="{StaticResource RowIcon}" />
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,10,0">
+                                <TextBlock Text="{DynamicResource S.GamingMode}" Style="{StaticResource RowTitle}" />
+                                <TextBlock Text="{DynamicResource S.GamingModeHint}" Style="{StaticResource RowDescription}" />
+                            </StackPanel>
+                            <CheckBox x:Name="BudsGamingCheck" Grid.Column="2" Style="{StaticResource FluentToggle}"
+                                      Click="BudsGaming_Click" />
+                        </Grid>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+
+            <!-- Right: Grouped Controls & Extras -->
+            <StackPanel Grid.Column="2">
+                <TextBlock Text="{DynamicResource S.ControlsAndExtras}" Style="{StaticResource SectionHeader}" />
+                <Border Style="{StaticResource Card}">
+                    <StackPanel>
+                        <Grid Style="{StaticResource RowGrid}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="&#xE72E;" Style="{StaticResource RowIcon}" />
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,10,0">
+                                <TextBlock Text="{DynamicResource S.TouchpadLock}" Style="{StaticResource RowTitle}" />
+                                <TextBlock Text="{DynamicResource S.TouchpadLockHint}" Style="{StaticResource RowDescription}" />
+                            </StackPanel>
+                            <CheckBox x:Name="BudsTouchLockCheck" Grid.Column="2" Style="{StaticResource FluentToggle}"
+                                      Click="BudsTouchLock_Click" />
+                        </Grid>
+
+                        <Border Style="{StaticResource CardDivider}" />
+
+                        <Grid Style="{StaticResource RowGrid}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="&#xE702;" Style="{StaticResource RowIcon}" />
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,10,0">
+                                <TextBlock Text="{DynamicResource S.SeamlessConnection}" Style="{StaticResource RowTitle}" />
+                                <TextBlock Text="{DynamicResource S.SeamlessConnectionHint}" Style="{StaticResource RowDescription}" />
+                            </StackPanel>
+                            <CheckBox x:Name="BudsSeamlessCheck" Grid.Column="2" Style="{StaticResource FluentToggle}"
+                                      Click="BudsSeamless_Click" />
+                        </Grid>
+
+                        <Border Style="{StaticResource CardDivider}" />
+
+                        <Grid Style="{StaticResource RowGrid}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="&#xE81D;" Style="{StaticResource RowIcon}" />
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,10,0">
+                                <TextBlock Text="{DynamicResource S.FindMyEarbuds}" Style="{StaticResource RowTitle}" />
+                                <TextBlock Text="{DynamicResource S.FindMyEarbudsHint}" Style="{StaticResource RowDescription}" />
+                            </StackPanel>
+                            <Button x:Name="BudsFindButton" Grid.Column="2" Content="{DynamicResource S.StartBeep}"
+                                    Click="BudsFind_Click" Padding="14,5" VerticalAlignment="Center" />
+                        </Grid>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </Grid>
+    </StackPanel>
+</UserControl>
