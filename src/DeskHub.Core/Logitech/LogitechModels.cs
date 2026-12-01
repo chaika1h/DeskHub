@@ -45,7 +45,8 @@ public sealed record LogitechMouseSpec(
     string ModelId,
     string DefaultName,
     string BuiltInArtKey,
-    int MaxPollingHz = 1000);
+    int MaxPollingHz = 1000,
+    bool IsVerified = false);
 
 /// <summary>Catalog of Logitech USB receivers, direct wired mice, and model-to-art matching.</summary>
 public static class LogitechModels

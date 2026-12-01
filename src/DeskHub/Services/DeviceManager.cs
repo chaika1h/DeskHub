@@ -346,7 +346,8 @@ internal sealed class DeviceManager : IDisposable
         _settings.Save();
 
         var device = AttachAndStart(saved);
-        DeviceLog.Write($"Added device: {device.DisplayName} ({device.Kind}, id={device.Id})");
+        var safeId = DeskHub.Core.Diagnostics.LogRedactor.SanitizeDeviceId(device.Id, _settings.GetOrCreateLogSalt());
+        DeviceLog.Write($"Added device: {device.SafeModelName} ({device.Kind}, id={safeId})");
         RosterChanged?.Invoke(this, EventArgs.Empty);
         return device;
     }
@@ -371,7 +372,8 @@ internal sealed class DeviceManager : IDisposable
         }
         _settings.Save();
 
-        DeviceLog.Write($"Removed device: {device.DisplayName} (id={id})");
+        var safeId = DeskHub.Core.Diagnostics.LogRedactor.SanitizeDeviceId(id, _settings.GetOrCreateLogSalt());
+        DeviceLog.Write($"Removed device: {device.SafeModelName} (id={safeId})");
         RosterChanged?.Invoke(this, EventArgs.Empty);
         return true;
     }

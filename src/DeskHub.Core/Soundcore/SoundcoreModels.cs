@@ -123,7 +123,8 @@ public sealed record SoundcoreModelProfile(
     bool IsTlv = false,
     bool UsesIndexedSwitches = false,
     bool UsesIndexedDualConnection = false,
-    bool SupportsFindDevice = false)
+    bool SupportsFindDevice = false,
+    bool IsVerified = false)
 {
     private bool HasField(string key) => Fields.Any(f => string.Equals(f.Key, key, StringComparison.Ordinal));
 
@@ -474,7 +475,8 @@ public static class SoundcoreModels
             IsTlv: true,
             UsesIndexedSwitches: true,
             UsesIndexedDualConnection: true,
-            SupportsFindDevice: true),
+            SupportsFindDevice: true,
+            IsVerified: true),
 
         new(
             ModelId: "sc-d1204",

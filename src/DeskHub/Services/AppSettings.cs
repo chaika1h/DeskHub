@@ -114,6 +114,9 @@ internal sealed class AppSettings
     [JsonConverter(typeof(JsonStringEnumConverter<AppLanguage>))]
     public AppLanguage Language { get; set; } = AppLanguage.System;
 
+    /// <summary>Per-install random salt used to hash Bluetooth MAC addresses in logs (never included in exported reports).</summary>
+    public string? LogSalt { get; set; }
+
     [JsonIgnore]
     public HotkeyBinding EffectiveAncHotkey =>
         AncCycleHotkey ?? (AncHotkeyEnabled ? HotkeyBinding.DefaultAncCycle : HotkeyBinding.Empty);
@@ -123,6 +126,16 @@ internal sealed class AppSettings
 
     [JsonIgnore]
     public HotkeyBinding EffectiveFlyoutHotkey => FlyoutToggleHotkey ?? HotkeyBinding.Empty;
+
+    public string GetOrCreateLogSalt()
+    {
+        if (string.IsNullOrWhiteSpace(LogSalt))
+        {
+            LogSalt = System.Security.Cryptography.RandomNumberGenerator.GetHexString(16, lowercase: true);
+            Save();
+        }
+        return LogSalt;
+    }
 
     public static AppSettings Load()
     {

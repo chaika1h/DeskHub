@@ -206,7 +206,8 @@ internal sealed class CmfHeadphoneService : IDisposable
         RfcommConnection? conn = null;
         try
         {
-            DeviceLog.Write($"CMF Headphone Pro: connecting RFCOMM to {name} ({BluetoothRfcomm.FormatAddress(address)})");
+            var tag = DeskHub.Core.Diagnostics.LogRedactor.ShortDeviceHash(address, _settings.GetOrCreateLogSalt());
+            DeviceLog.Write($"CMF Headphone Pro: connecting RFCOMM to {name} ({tag})");
             conn = BluetoothRfcomm.Connect(address, NothingConstants.ControlServiceUuid);
 
             lock (_connGate)

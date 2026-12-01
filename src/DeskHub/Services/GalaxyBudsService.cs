@@ -207,7 +207,8 @@ internal sealed class GalaxyBudsService : IDisposable
         RfcommConnection? conn = null;
         try
         {
-            DeviceLog.Write($"Galaxy Buds 2: connecting RFCOMM to {name} ({BluetoothRfcomm.FormatAddress(address)})");
+            var tag = DeskHub.Core.Diagnostics.LogRedactor.ShortDeviceHash(address, _settings.GetOrCreateLogSalt());
+            DeviceLog.Write($"Galaxy Buds 2: connecting RFCOMM to {name} ({tag})");
             conn = BluetoothRfcomm.Connect(address, BudsConstants.SppNewUuid);
 
             lock (_connGate)

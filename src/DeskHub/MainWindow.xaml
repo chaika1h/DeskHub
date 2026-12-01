@@ -324,6 +324,26 @@
                             </Grid>
                         </Border>
 
+                        <!-- Subtle banner shown only on Experimental (not hardware-verified) device models -->
+                        <Border x:Name="ExperimentalBanner" Style="{StaticResource Card}" Margin="0,0,0,12" Padding="14,10" Visibility="Collapsed">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <Border Style="{StaticResource ValuePill}" Margin="0,0,12,0" Padding="8,2"
+                                        BorderBrush="{DynamicResource SystemFillColorCautionBrush}">
+                                    <TextBlock Text="{DynamicResource S.Experimental}" FontSize="11.5" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource SystemFillColorCautionBrush}" />
+                                </Border>
+                                <TextBlock Grid.Column="1" Text="{DynamicResource S.ExperimentalHint}" Style="{StaticResource RowDescription}"
+                                           Margin="0" VerticalAlignment="Center" />
+                                <Button Grid.Column="2" Margin="12,0,0,0" Padding="10,4" FontSize="12"
+                                        Content="{DynamicResource S.OpenDebugLog}" Click="DebugLog_Click" VerticalAlignment="Center" />
+                            </Grid>
+                        </Border>
+
                         <!-- ======================== HOME DASHBOARD (WINTOYS BENTO) ======================== -->
                         <StackPanel x:Name="HomePage">
                             <StackPanel.RenderTransform>
@@ -2365,6 +2385,23 @@
                                                 </StackPanel>
                                                 <CheckBox x:Name="AutoUpdateCheck" Grid.Column="2" Style="{StaticResource FluentToggle}"
                                                           Click="AutoUpdateCheck_Click" />
+                                            </Grid>
+
+                                            <Border Style="{StaticResource CardDivider}" />
+
+                                            <Grid Style="{StaticResource RowGrid}">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Text="&#xEBE8;" Style="{StaticResource RowIcon}" />
+                                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,10,0">
+                                                    <TextBlock Text="{DynamicResource S.DebugLog}" Style="{StaticResource RowTitle}" />
+                                                    <TextBlock Text="{DynamicResource S.DebugLogHint}" Style="{StaticResource RowDescription}" />
+                                                </StackPanel>
+                                                <Button Grid.Column="2" Content="{DynamicResource S.OpenDebugLog}"
+                                                        Click="DebugLog_Click" Padding="12,5" VerticalAlignment="Center" />
                                             </Grid>
                                         </StackPanel>
                                     </Border>
