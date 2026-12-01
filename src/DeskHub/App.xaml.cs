@@ -5,6 +5,7 @@ using System.Windows.Threading;
 using DeskHub.Core.Devices;
 using DeskHub.Core.Nothing;
 using DeskHub.Core.Samsung;
+using DeskHub.Core.Soundcore;
 using DeskHub.Native;
 using DeskHub.Services;
 using DeskHub.Tray;
@@ -177,6 +178,21 @@ public partial class App : Application
                 await svc.SetTouchpadLockAsync(args.Locked);
             }
         };
+        _tray.SoundcoreAmbientSelected += async (_, args) =>
+        {
+            var dev = _devices.FindById(args.DeviceId);
+            if (dev?.Soundcore is { } svc && await svc.SetAmbientModeAsync(args.Mode, fromUserUi: true) && _settings.ShowAncOsd)
+            {
+                ShowSoundcoreAmbientOsd(dev.DisplayName, dev.SoundcoreSpec?.IsEarbuds == true, args.Mode);
+            }
+        };
+        _tray.SoundcoreGamingToggled += async (_, args) =>
+        {
+            if (_devices.FindById(args.DeviceId)?.Soundcore is { } svc)
+            {
+                await svc.SetGamingModeAsync(args.Enabled);
+            }
+        };
         _tray.DeviceDisconnectRequested += async (_, id) =>
         {
             if (_devices.FindById(id) is { } dev)
@@ -219,6 +235,13 @@ public partial class App : Application
             if (_settings.ShowAncOsd)
             {
                 ShowBudsNoiseOsd(args.Device.DisplayName, args.Mode);
+            }
+        };
+        _devices.SoundcoreAmbientChanged += (_, args) =>
+        {
+            if (_settings.ShowAncOsd)
+            {
+                ShowSoundcoreAmbientOsd(args.Device.DisplayName, args.Device.SoundcoreSpec?.IsEarbuds == true, args.Mode);
             }
         };
         _devices.ConnectedToastRequested += (_, toast) =>
