@@ -36,11 +36,15 @@ public partial class App : Application
     private HidEventListener? _events;
     private DispatcherTimer? _eventsRestart;
     private OsdWindow? _osd;
+    private UpdateRelease? _availableUpdate;
 
     internal AppSettings Settings => _settings!;
     internal MouseService MouseService => _mouseService!;
     internal CmfHeadphoneService CmfService => _cmfService!;
     internal GalaxyBudsService BudsService => _budsService!;
+    internal UpdateRelease? AvailableUpdate => _availableUpdate;
+
+    internal event EventHandler? AvailableUpdateChanged;
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -56,6 +60,17 @@ public partial class App : Application
         {
             Loc.Apply(AppSettings.Load().Language);
             RunUninstall(quiet: HasArg("--quiet"), isFirst);
+            return;
+        }
+
+        if (HasArg("--apply-update"))
+        {
+            Loc.Apply(AppSettings.Load().Language);
+            if (!isFirst && !CloseRunningCopy())
+            {
+                return;
+            }
+            InstallAndRelaunch();
             return;
         }
 
@@ -273,6 +288,58 @@ public partial class App : Application
         var hourly = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromHours(1) };
         hourly.Tick += (_, _) => MemoryLog.Write(_window is null ? "hourly (tray only)" : "hourly (window open)");
         hourly.Start();
+
+        if (_settings.AutoCheckUpdates)
+        {
+            var updateTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(12) };
+            updateTimer.Tick += async (_, _) =>
+            {
+                updateTimer.Stop();
+                await CheckForUpdatesSilentAsync();
+            };
+            updateTimer.Start();
+        }
+    }
+
+    private async Task CheckForUpdatesSilentAsync()
+    {
+        try
+        {
+            var release = await UpdateService.CheckForUpdateAsync();
+            if (release is not null)
+            {
+                _availableUpdate = release;
+                DeviceLog.Write($"Update available: {release.TagName}");
+                AvailableUpdateChanged?.Invoke(this, EventArgs.Empty);
+            }
+        }
+        catch (Exception ex)
+        {
+            DeviceLog.Write($"Background update check skipped: {ex.Message}");
+        }
+    }
+
+    internal async Task<UpdateRelease?> CheckForUpdatesInteractiveAsync()
+    {
+        var release = await UpdateService.CheckForUpdateAsync();
+        _availableUpdate = release;
+        AvailableUpdateChanged?.Invoke(this, EventArgs.Empty);
+        return release;
+    }
+
+    internal async Task DownloadAndApplyUpdateAsync(IProgress<int>? progress = null)
+    {
+        if (_availableUpdate is not { } release)
+        {
+            return;
+        }
+        if (string.IsNullOrEmpty(release.AssetUrl))
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(release.ReleaseUrl) { UseShellExecute = true });
+            return;
+        }
+        var downloaded = await UpdateService.DownloadAssetAsync(release, progress);
+        UpdateService.LaunchDownloadedUpdate(downloaded);
     }
 
     internal void ApplySettingsChanged()

@@ -107,7 +107,7 @@ internal static class Installer
         using var key = Registry.CurrentUser.CreateSubKey(UninstallKey);
         key.SetValue("DisplayName", DisplayName);
         key.SetValue("DisplayIcon", InstalledExe + ",0");
-        key.SetValue("DisplayVersion", typeof(Installer).Assembly.GetName().Version?.ToString(3) ?? "2.0.0");
+        key.SetValue("DisplayVersion", typeof(Installer).Assembly.GetName().Version?.ToString(3) ?? "0.1.0");
         key.SetValue("Publisher", DisplayName);
         key.SetValue("InstallLocation", InstallDir);
         key.SetValue("UninstallString", $"\"{InstalledExe}\" --uninstall");

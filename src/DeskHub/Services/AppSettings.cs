@@ -46,6 +46,9 @@ internal sealed class AppSettings
     /// <summary>Enable global keyboard shortcut (Ctrl+Alt+A) to cycle ANC mode on the connected headset.</summary>
     public bool AncHotkeyEnabled { get; set; } = true;
 
+    /// <summary>Check GitHub Releases automatically for newer versions of DeskHub.</summary>
+    public bool AutoCheckUpdates { get; set; } = true;
+
     /// <summary>Optional device whose battery % is drawn directly on the tray icon instead of the DeskHub emblem.</summary>
     [JsonConverter(typeof(JsonStringEnumConverter<TrayPinnedDevice>))]
     public TrayPinnedDevice TrayPinnedDevice { get; set; } = TrayPinnedDevice.None;

@@ -1,0 +1,69 @@
+name: Release DeskHub
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Run protocol tests
+        run: dotnet test tests/DeskHub.Tests -c Release
+
+      - name: Determine release version
+        id: ver
+        shell: pwsh
+        run: |
+          $tag = "${{ github.ref_name }}"
+          if ($tag -notmatch '^v') {
+            $xml = [xml](Get-Content src/DeskHub/DeskHub.csproj)
+            $v = $xml.Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
+            $tag = "v$v"
+          }
+          $clean = $tag.TrimStart('v')
+          echo "tag=$tag" >> $env:GITHUB_OUTPUT
+          echo "version=$clean" >> $env:GITHUB_OUTPUT
+
+      - name: Publish DeskHub (framework-dependent)
+        run: dotnet publish src/DeskHub -c Release -p:SelfContained=false -p:Version=${{ steps.ver.outputs.version }} -o dist/small
+
+      - name: Publish DeskHub (standalone)
+        run: dotnet publish src/DeskHub -c Release --self-contained true -p:EnableCompressionInSingleFile=true -p:Version=${{ steps.ver.outputs.version }} -o dist/standalone
+
+      - name: Stage release assets & checksums
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist/release | Out-Null
+          Copy-Item dist/small/DeskHub.exe dist/release/DeskHub-win-x64.exe
+          Copy-Item dist/standalone/DeskHub.exe dist/release/DeskHub-standalone-win-x64.exe
+          $hashes = Get-ChildItem dist/release/*.exe | ForEach-Object {
+            $h = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$h  $($_.Name)"
+          }
+          $hashes | Out-File -Encoding utf8NoBOM dist/release/SHA256SUMS.txt
+
+      - name: Create GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = "${{ steps.ver.outputs.tag }}"
+          gh release create $tag `
+            dist/release/DeskHub-win-x64.exe `
+            dist/release/DeskHub-standalone-win-x64.exe `
+            dist/release/SHA256SUMS.txt `
+            --title "DeskHub $tag" `
+            --generate-notes

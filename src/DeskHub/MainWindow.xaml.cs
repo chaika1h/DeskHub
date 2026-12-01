@@ -100,9 +100,11 @@ public partial class MainWindow : Window
 
         LoadSettingsControls();
 
+        var app = (App)Application.Current;
         _mouseService.Changed += OnMouseChanged;
         _cmfService.Changed += OnCmfChanged;
         _budsService.Changed += OnBudsChanged;
+        app.AvailableUpdateChanged += OnAvailableUpdateChanged;
         Loc.Changed += OnLanguageChanged;
         Closed += (_, _) =>
         {
@@ -110,11 +112,13 @@ public partial class MainWindow : Window
             _mouseService.Changed -= OnMouseChanged;
             _cmfService.Changed -= OnCmfChanged;
             _budsService.Changed -= OnBudsChanged;
+            app.AvailableUpdateChanged -= OnAvailableUpdateChanged;
             Loc.Changed -= OnLanguageChanged;
         };
 
         ShowMouseSnapshot(_mouseService.Snapshot, replaceStages: true);
         UpdateAllViews();
+        UpdateUpdateView();
         UpdateWindowChromeState();
         Loaded += async (_, _) => await RefreshViperAsync();
     }
@@ -286,6 +290,7 @@ public partial class MainWindow : Window
         AncOsdCheck.IsChecked = _settings.ShowAncOsd;
         ConnectOsdCheck.IsChecked = _settings.ShowConnectOsd;
         AncHotkeyCheck.IsChecked = _settings.AncHotkeyEnabled;
+        AutoUpdateCheck.IsChecked = _settings.AutoCheckUpdates;
         try
         {
             StartupCheck.IsChecked = StartupRegistration.IsEnabled;
@@ -375,6 +380,7 @@ public partial class MainWindow : Window
         PopulateChoices();
         Renumber();
         UpdateAllViews();
+        UpdateUpdateView();
         MessageBar.Visibility = Visibility.Collapsed;
     }
 
@@ -1098,6 +1104,89 @@ public partial class MainWindow : Window
         InstallButton.IsEnabled = false;
         ((App)Application.Current).InstallAndRelaunch();
         InstallButton.IsEnabled = true;
+    }
+
+    private void OnAvailableUpdateChanged(object? sender, EventArgs e) => UpdateUpdateView();
+
+    private void UpdateUpdateView()
+    {
+        var available = ((App)Application.Current).AvailableUpdate;
+        VersionText.Text = $"DeskHub · {Loc.F("CurrentVersion", UpdateService.CurrentVersionString)}";
+
+        if (available is not null)
+        {
+            var msg = Loc.F("UpdateAvailable", available.TagName);
+            NavSettingsDot.Visibility = Visibility.Visible;
+            HomeUpdateBanner.Visibility = Visibility.Visible;
+            HomeUpdateText.Text = msg;
+            HomeUpdateButton.Content = Loc.T("DownloadUpdate");
+            HomeUpdateButton.IsEnabled = true;
+
+            UpdateStatusText.Text = msg;
+            UpdateActionButton.Content = Loc.T("DownloadUpdate");
+            UpdateActionButton.IsEnabled = true;
+        }
+        else
+        {
+            NavSettingsDot.Visibility = Visibility.Collapsed;
+            HomeUpdateBanner.Visibility = Visibility.Collapsed;
+            UpdateStatusText.Text = Loc.T("UpToDate");
+            UpdateActionButton.Content = Loc.T("CheckForUpdates");
+            UpdateActionButton.IsEnabled = true;
+        }
+    }
+
+    private async void UpdateAction_Click(object sender, RoutedEventArgs e)
+    {
+        var app = (App)Application.Current;
+        if (app.AvailableUpdate is not null)
+        {
+            UpdateActionButton.IsEnabled = false;
+            HomeUpdateButton.IsEnabled = false;
+            try
+            {
+                var progress = new Progress<int>(pct =>
+                {
+                    var label = Loc.F("DownloadingUpdate", pct);
+                    UpdateActionButton.Content = label;
+                    HomeUpdateButton.Content = label;
+                });
+                await app.DownloadAndApplyUpdateAsync(progress);
+            }
+            catch (Exception ex)
+            {
+                ShowMessage(Loc.F("UpdateDownloadFailed", ex.Message), MessageKind.Error, autoHide: false);
+                UpdateUpdateView();
+            }
+            return;
+        }
+
+        UpdateActionButton.IsEnabled = false;
+        UpdateStatusText.Text = Loc.T("CheckingUpdates");
+        try
+        {
+            var release = await app.CheckForUpdatesInteractiveAsync();
+            UpdateUpdateView();
+            if (release is null)
+            {
+                ShowMessage(Loc.T("UpToDate"), MessageKind.Success);
+            }
+            else
+            {
+                ShowMessage(Loc.F("UpdateAvailable", release.TagName), MessageKind.Info);
+            }
+        }
+        catch (Exception ex)
+        {
+            ShowMessage(Loc.F("UpdateCheckFailed", ex.Message), MessageKind.Warning, autoHide: false);
+            UpdateUpdateView();
+        }
+    }
+
+    private void AutoUpdateCheck_Click(object sender, RoutedEventArgs e)
+    {
+        _settings.AutoCheckUpdates = AutoUpdateCheck.IsChecked == true;
+        _settings.Save();
     }
 
     private void ThemeCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)

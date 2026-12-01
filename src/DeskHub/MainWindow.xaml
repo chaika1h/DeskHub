@@ -173,7 +173,13 @@
                     </Border>
                     <Button x:Name="NavSettingsButton" Style="{StaticResource NavRailButton}"
                             Click="NavSettings_Click" ToolTip="{DynamicResource S.NavSettings}">
-                        <TextBlock Text="&#xE713;" FontFamily="{StaticResource IconFont}" FontSize="16" />
+                        <Grid Width="26" Height="26">
+                            <TextBlock Text="&#xE713;" FontFamily="{StaticResource IconFont}" FontSize="16"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            <Ellipse x:Name="NavSettingsDot" Width="7" Height="7"
+                                     HorizontalAlignment="Right" VerticalAlignment="Top"
+                                     Fill="{DynamicResource AccentFillColorDefaultBrush}" Visibility="Collapsed" />
+                        </Grid>
                     </Button>
                 </Grid>
             </Grid>
@@ -227,6 +233,24 @@
                                     <TextBlock Text="&#xE72C;" FontFamily="{StaticResource IconFont}" FontSize="14" />
                                 </Button>
                             </Grid>
+
+                            <!-- Update banner (shown automatically when a newer GitHub Release exists) -->
+                            <Border x:Name="HomeUpdateBanner" Style="{StaticResource Card}" Margin="0,0,0,12" Visibility="Collapsed">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="&#xE896;" FontFamily="{StaticResource IconFont}" FontSize="18"
+                                               Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}"
+                                               VerticalAlignment="Center" Margin="0,0,12,0" />
+                                    <TextBlock x:Name="HomeUpdateText" Grid.Column="1" FontWeight="SemiBold"
+                                               VerticalAlignment="Center" TextWrapping="Wrap" />
+                                    <Button x:Name="HomeUpdateButton" Grid.Column="2" Margin="12,0,0,0" Padding="14,5"
+                                            Content="{DynamicResource S.DownloadUpdate}" Click="UpdateAction_Click" />
+                                </Grid>
+                            </Border>
 
                             <!-- Viper V3 HyperSpeed Card -->
                             <Button x:Name="HomeViperCard" Style="{StaticResource DeviceCardButton}"
@@ -1050,6 +1074,37 @@
                                     </StackPanel>
                                     <Button x:Name="InstallButton" Grid.Column="1" Content="{DynamicResource S.InstallButton}"
                                             Click="Install_Click" Padding="16,5" VerticalAlignment="Center" />
+                                </Grid>
+                            </Border>
+
+                            <TextBlock Text="{DynamicResource S.Updates}" Style="{StaticResource SectionHeader}" />
+                            <Border Style="{StaticResource Card}">
+                                <Grid Style="{StaticResource RowGrid}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                                        <TextBlock x:Name="VersionText" Text="DeskHub" Style="{StaticResource RowTitle}" />
+                                        <TextBlock x:Name="UpdateStatusText" Style="{StaticResource RowDescription}" Text="{DynamicResource S.UpToDate}" />
+                                    </StackPanel>
+                                    <Button x:Name="UpdateActionButton" Grid.Column="1" Content="{DynamicResource S.CheckForUpdates}"
+                                            Click="UpdateAction_Click" Padding="14,5" VerticalAlignment="Center" />
+                                </Grid>
+                            </Border>
+
+                            <Border Style="{StaticResource Card}">
+                                <Grid Style="{StaticResource RowGrid}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                                        <TextBlock Text="{DynamicResource S.AutoCheckUpdates}" Style="{StaticResource RowTitle}" />
+                                        <TextBlock Text="{DynamicResource S.AutoCheckUpdatesHint}" Style="{StaticResource RowDescription}" />
+                                    </StackPanel>
+                                    <CheckBox x:Name="AutoUpdateCheck" Grid.Column="1" Style="{StaticResource FluentToggle}"
+                                              Click="AutoUpdateCheck_Click" />
                                 </Grid>
                             </Border>
 

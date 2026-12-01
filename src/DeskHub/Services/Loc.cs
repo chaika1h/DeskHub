@@ -212,6 +212,20 @@ internal static class Loc
         ["CloseRunningFailed"] = ("DeskHub is still running. Exit it from the tray icon and try again.",
                                   "DeskHub hâlâ çalışıyor. Bildirim alanındaki simgeden çıkıp yeniden deneyin."),
 
+        // Updates
+        ["Updates"] = ("Updates", "Güncellemeler"),
+        ["CurrentVersion"] = ("Version {0}", "Sürüm {0}"),
+        ["AutoCheckUpdates"] = ("Check for updates automatically", "Güncellemeleri otomatik denetle"),
+        ["AutoCheckUpdatesHint"] = ("Checks GitHub Releases on start-up for new versions", "Başlangıçta GitHub Releases'ta yeni sürümleri kontrol eder"),
+        ["CheckForUpdates"] = ("Check now", "Şimdi denetle"),
+        ["CheckingUpdates"] = ("Checking for updates…", "Güncellemeler denetleniyor…"),
+        ["UpToDate"] = ("You're up to date.", "Güncel sürümü kullanıyorsunuz."),
+        ["UpdateAvailable"] = ("DeskHub {0} is available", "DeskHub {0} kullanılabilir"),
+        ["DownloadUpdate"] = ("Download & update", "İndir ve güncelle"),
+        ["DownloadingUpdate"] = ("Downloading {0}%…", "İndiriliyor %{0}…"),
+        ["UpdateCheckFailed"] = ("Couldn't check for updates: {0}", "Güncellemeler denetlenemedi: {0}"),
+        ["UpdateDownloadFailed"] = ("Couldn't download the update: {0}", "Güncelleme indirilemedi: {0}"),
+
         // Tray and notifications
         ["TrayBattery"] = ("Battery {0}%", "Pil %{0}"),
         ["TrayLastSeen"] = (" (last seen {0}%)", " (son okunan %{0})"),
