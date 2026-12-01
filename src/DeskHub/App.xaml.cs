@@ -167,6 +167,7 @@ public partial class App : Application
         }
 
         _settings = AppSettings.Load();
+        _ = _settings.GetOrCreateLogSalt();
         Loc.Apply(_settings.Language);
         ThemeManager.Apply(_settings.Theme);
 
