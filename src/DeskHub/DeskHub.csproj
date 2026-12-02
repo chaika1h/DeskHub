@@ -15,7 +15,7 @@
     <AssemblyName>DeskHub</AssemblyName>
     <Product>DeskHub</Product>
     <Description>Lightweight Windows 11 Fluent control hub for Razer, Logitech, Nothing/CMF, Samsung Galaxy Buds, and Soundcore peripherals</Description>
-    <Version>0.10.0</Version>
+    <Version>0.9.4</Version>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
 
