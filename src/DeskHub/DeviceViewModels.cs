@@ -35,6 +35,8 @@ internal sealed class DeviceTileVm : INotifyPropertyChanged
     public string BatteryDisplayText { get; private set; } = "—";
     public string SidebarBatteryText { get; private set; } = string.Empty;
     public bool IsConnected { get; private set; }
+    public bool IsCharging { get; private set; }
+    public Visibility ChargingVis => IsCharging ? Visibility.Visible : Visibility.Collapsed;
     public bool IsActive { get; private set; }
     public string? ActiveTag => IsActive ? "Active" : null;
     public Visibility ActiveIndicatorVis => IsActive ? Visibility.Visible : Visibility.Collapsed;
@@ -78,6 +80,7 @@ internal sealed class DeviceTileVm : INotifyPropertyChanged
         BatteryDisplayText = Device.BatteryDisplayText;
         SidebarBatteryText = Device.SidebarBatteryText;
         IsConnected = Device.Connected;
+        IsCharging = Device.IsChargingAny;
         IsActive = isActive;
         SidebarLabelVis = sidebarExpanded ? Visibility.Visible : Visibility.Collapsed;
         Artwork = Device.GetArtwork(Device.Connected);

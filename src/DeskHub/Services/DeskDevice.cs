@@ -82,7 +82,7 @@ internal sealed class DeskDevice : IDisposable
     public bool SupportsGamingToggle => GamingMode is not null;
     public bool SupportsDisconnect => Bluetooth is { SupportsDisconnect: true };
 
-    // Brand-specific detail-page accessors (retained for MainWindow detail pages until the v0.9 page split)
+    // Brand-specific detail-page accessors used by per-brand Page UserControls
     public RazerMouseSpec? RazerSpec => (_adapter as RazerMouseAdapter)?.Spec;
     public LogitechMouseSpec? LogitechSpec => (_adapter as LogitechMouseAdapter)?.Spec;
     public NothingAudioSpec? NothingSpec => (_adapter as NothingAudioAdapter)?.Spec;
@@ -112,6 +112,7 @@ internal sealed class DeskDevice : IDisposable
     public int LowBatteryThreshold => Battery?.LowBatteryThreshold ?? 20;
     public bool IsBatteryStale => CurrentBattery.IsStale;
     public bool IsLowBattery => CurrentBattery.IsLowBattery(LowBatteryThreshold, Connected);
+    public bool IsChargingAny => Connected && CurrentBattery is var b && (b.IsChargingPrimary || b.IsChargingLeft || b.IsChargingRight);
 
     public string BatteryDisplayText
     {

@@ -141,6 +141,12 @@ public class BudsProtocolTests
         Assert.Equal(BudsEqPreset.Dynamic, state.EqPreset);
         Assert.Equal(BudsNoiseMode.Anc, state.NoiseMode);
         Assert.True(state.SeamlessConnection);
+        Assert.Equal(BudsTouchHoldAction.NoiseControl, state.TouchHoldLeft);
+        Assert.Equal(BudsTouchHoldAction.NoiseControl, state.TouchHoldRight);
+        Assert.Equal(16, state.AudioBalance);
+        Assert.False(state.ExtraHighAmbient);
+        Assert.False(state.NoiseControlsWithOneEarbud);
+        Assert.True(state.OutsideDoubleTap);
 
         Assert.Equal(BudsMsgIds.Equalizer, msgs[1].MsgId);
         Assert.Equal([(byte)BudsEqPreset.BassBoost], msgs[1].Payload);
@@ -174,6 +180,63 @@ public class BudsProtocolTests
         // Inverted polarity: 0 = enabled.
         state = BudsProtocol.ApplyMessage(state, new BudsMessage(BudsMsgIds.Ack, [BudsMsgIds.SetSeamlessConnection, 0])).State;
         Assert.True(state.SeamlessConnection);
+
+        state = BudsProtocol.ApplyMessage(state, new BudsMessage(BudsMsgIds.Ack, [BudsMsgIds.SetAncWithOneEarbud, 1])).State;
+        Assert.True(state.NoiseControlsWithOneEarbud);
+
+        state = BudsProtocol.ApplyMessage(state, new BudsMessage(BudsMsgIds.Ack, [BudsMsgIds.OutsideDoubleTap, 1])).State;
+        Assert.True(state.OutsideDoubleTap);
+
+        state = BudsProtocol.ApplyMessage(state, new BudsMessage(BudsMsgIds.Ack, [BudsMsgIds.ExtraHighAmbient, 1])).State;
+        Assert.True(state.ExtraHighAmbient);
+
+        state = BudsProtocol.ApplyMessage(state, new BudsMessage(BudsMsgIds.Ack, [BudsMsgIds.SetTouchpadOption, (byte)BudsTouchHoldAction.Volume, (byte)BudsTouchHoldAction.Spotify])).State;
+        Assert.Equal(BudsTouchHoldAction.Volume, state.TouchHoldLeft);
+        Assert.Equal(BudsTouchHoldAction.Spotify, state.TouchHoldRight);
+    }
+
+    [Fact]
+    public void Buds2_feature_encoders_roundtrip_expected_msg_ids_and_payloads()
+    {
+        var decoder = new BudsFrameDecoder();
+
+        var oneEarbud = decoder.Feed(BudsProtocol.BuildSetAncWithOneEarbud(true)).Single();
+        Assert.Equal(BudsMsgIds.SetAncWithOneEarbud, oneEarbud.MsgId);
+        Assert.Equal([(byte)1], oneEarbud.Payload);
+
+        var extraAmbient = decoder.Feed(BudsProtocol.BuildSetExtraHighAmbient(true)).Single();
+        Assert.Equal(BudsMsgIds.ExtraHighAmbient, extraAmbient.MsgId);
+        Assert.Equal([(byte)1], extraAmbient.Payload);
+
+        var balance = decoder.Feed(BudsProtocol.BuildSetAudioBalance(24)).Single();
+        Assert.Equal(BudsMsgIds.SetHearingEnhancements, balance.MsgId);
+        Assert.Equal([(byte)24], balance.Payload);
+
+        var touchOpts = decoder.Feed(BudsProtocol.BuildSetTouchpadOptions(BudsTouchHoldAction.VoiceAssistant, BudsTouchHoldAction.Volume)).Single();
+        Assert.Equal(BudsMsgIds.SetTouchpadOption, touchOpts.MsgId);
+        Assert.Equal([(byte)BudsTouchHoldAction.VoiceAssistant, (byte)BudsTouchHoldAction.Volume], touchOpts.Payload);
+
+        var edgeTap = decoder.Feed(BudsProtocol.BuildSetOutsideDoubleTap(true)).Single();
+        Assert.Equal(BudsMsgIds.OutsideDoubleTap, edgeTap.MsgId);
+        Assert.Equal([(byte)1], edgeTap.Payload);
+
+        var verReq = decoder.Feed(BudsProtocol.BuildRequestVersionInfo()).Single();
+        Assert.Equal(BudsMsgIds.VersionInfo, verReq.MsgId);
+        Assert.Empty(verReq.Payload);
+    }
+
+    [Fact]
+    public void Version_info_decodes_samsung_firmware_string()
+    {
+        // Variant=1 ('U'), Year=9 ('X'), Month=1 ('B'), Rel=1 ('1') -> R177XXU0AXB1
+        byte[] payload = [0x12, 0x12, 0x01, 0x91, 0x01, 0x01, 0x91, 0x01, 0x04, 0x04];
+        var result = BudsProtocol.ApplyMessage(new BudsState(), new BudsMessage(BudsMsgIds.VersionInfo, payload), "buds2");
+        Assert.Equal("R177XXU0AXB1", result.State.FirmwareVersion);
+
+        // Falls back to right bud bytes when left bud bytes are zeroed.
+        byte[] rightOnly = [0x00, 0x12, 0x00, 0x00, 0x00, 0x01, 0x92, 0x0A, 0x00, 0x04];
+        var rightResult = BudsProtocol.ApplyMessage(new BudsState(), new BudsMessage(BudsMsgIds.VersionInfo, rightOnly), "buds2");
+        Assert.Equal("R177XXU0AXCA", rightResult.State.FirmwareVersion);
     }
 
     [Fact]

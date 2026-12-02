@@ -6,6 +6,7 @@ using DeskHub.Core.Devices;
 using DeskHub.Core.Nothing;
 using DeskHub.Core.Samsung;
 using DeskHub.Core.Soundcore;
+using DeskHub.Native;
 using DeskHub.Services;
 
 namespace DeskHub.Pages;
@@ -22,6 +23,7 @@ public partial class HomePageView : UserControl
         nameof(NormalModeVisibility), typeof(Visibility), typeof(HomePageView), new PropertyMetadata(Visibility.Visible));
 
     private DeviceManager? _devices;
+    private AudioEndpointService? _audio;
     private IPageHost? _host;
     private ObservableCollection<DeviceTileVm>? _deviceVms;
     private ListCollectionView? _homeView;
@@ -57,9 +59,10 @@ public partial class HomePageView : UserControl
 
     internal bool IsEditMode { get; private set; }
 
-    internal void Initialize(DeviceManager devices, IPageHost host, ObservableCollection<DeviceTileVm> deviceVms)
+    internal void Initialize(DeviceManager devices, IPageHost host, ObservableCollection<DeviceTileVm> deviceVms, AudioEndpointService? audio = null)
     {
         _devices = devices;
+        _audio = audio;
         _host = host;
         _deviceVms = deviceVms;
 
@@ -147,7 +150,8 @@ public partial class HomePageView : UserControl
             return;
         }
 
-        _quickAudioDevice = _devices.Devices.FirstOrDefault(d => d.Connected && d.SupportsAncCycle);
+        _quickAudioDevice = _audio?.PickPreferredAudioDevice(_devices.Devices, d => d.SupportsAncCycle)
+            ?? _devices.Devices.FirstOrDefault(d => d.Connected && d.SupportsAncCycle);
 
         _updating = true;
         try

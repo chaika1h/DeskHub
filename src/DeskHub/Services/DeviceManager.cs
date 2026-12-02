@@ -501,8 +501,13 @@ internal sealed class DeviceManager : IDisposable
         return true;
     }
 
-    public async Task<(DeskDevice Device, NoiseControlChange Change)?> CycleActiveAncAsync()
+    public async Task<(DeskDevice Device, NoiseControlChange Change)?> CycleActiveAncAsync(DeskDevice? preferred = null)
     {
+        if (preferred is { Connected: true, Anc: { } preferredAnc })
+        {
+            var change = await preferredAnc.CycleModeAsync();
+            return change is not null ? (preferred, change) : null;
+        }
         foreach (var d in _devices)
         {
             if (!d.Connected || d.Anc is not { } anc)
@@ -515,8 +520,13 @@ internal sealed class DeviceManager : IDisposable
         return null;
     }
 
-    public async Task<(DeskDevice Device, bool Enabled)?> ToggleActiveGamingModeAsync()
+    public async Task<(DeskDevice Device, bool Enabled)?> ToggleActiveGamingModeAsync(DeskDevice? preferred = null)
     {
+        if (preferred is { Connected: true, GamingMode: { } preferredGaming })
+        {
+            var next = preferredGaming.IsGamingModeEnabled != true;
+            return await preferredGaming.SetGamingModeAsync(next) ? (preferred, next) : null;
+        }
         foreach (var d in _devices)
         {
             if (!d.Connected || d.GamingMode is not { } gaming)

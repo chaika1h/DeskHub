@@ -187,7 +187,36 @@
                                 <TextBlock x:Name="BudsTickMed" Grid.Column="1" Text="{DynamicResource S.LevelMedium}" FontSize="11" HorizontalAlignment="Center" />
                                 <TextBlock x:Name="BudsTickHigh" Grid.Column="2" Text="{DynamicResource S.LevelHigh}" FontSize="11" HorizontalAlignment="Right" />
                             </Grid>
+
+                            <Border x:Name="BudsExtraAmbientDivider" Style="{StaticResource CardDivider}" />
+
+                            <Grid x:Name="BudsExtraAmbientRow" Style="{StaticResource RowGrid}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="{DynamicResource S.ExtraHighAmbient}" Style="{StaticResource RowTitle}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                                <CheckBox x:Name="BudsExtraAmbientCheck" Grid.Column="1" Style="{StaticResource FluentToggle}"
+                                          Click="BudsExtraAmbient_Click" />
+                            </Grid>
                         </StackPanel>
+
+                        <Border x:Name="BudsOneEarbudDivider" Style="{StaticResource CardDivider}" />
+
+                        <Grid x:Name="BudsOneEarbudRow" Style="{StaticResource RowGrid}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="&#xE95B;" Style="{StaticResource RowIcon}" />
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,10,0">
+                                <TextBlock Text="{DynamicResource S.AncOneEarbud}" Style="{StaticResource RowTitle}" />
+                                <TextBlock Text="{DynamicResource S.AncOneEarbudHint}" Style="{StaticResource RowDescription}" />
+                            </StackPanel>
+                            <CheckBox x:Name="BudsOneEarbudCheck" Grid.Column="2" Style="{StaticResource FluentToggle}"
+                                      Click="BudsOneEarbud_Click" />
+                        </Grid>
                     </StackPanel>
                 </Border>
 
@@ -205,6 +234,34 @@
                             <ComboBox x:Name="BudsEqCombo" Grid.Column="2" MinWidth="168" VerticalAlignment="Center"
                                       DisplayMemberPath="Label" SelectionChanged="BudsEqCombo_SelectionChanged" />
                         </Grid>
+
+                        <Border x:Name="BudsBalanceDivider" Style="{StaticResource CardDivider}" />
+
+                        <StackPanel x:Name="BudsBalanceSection" Margin="0,2">
+                            <Grid Margin="0,0,0,6">
+                                <TextBlock Text="{DynamicResource S.AudioBalance}" Style="{StaticResource RowTitle}" VerticalAlignment="Center" />
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                    <Button x:Name="BudsBalanceResetBtn" Padding="8,2" Margin="0,0,6,0" FontSize="11"
+                                            Content="{DynamicResource S.ResetFlat}" Click="BudsBalanceReset_Click" Visibility="Collapsed" />
+                                    <Border Style="{StaticResource ValuePill}">
+                                        <TextBlock x:Name="BudsBalanceBadge" Text="Center" FontSize="11.5" FontWeight="SemiBold" />
+                                    </Border>
+                                </StackPanel>
+                            </Grid>
+                            <Slider x:Name="BudsBalanceSlider" Minimum="0" Maximum="32" Value="16"
+                                    IsSnapToTickEnabled="True" TickFrequency="1"
+                                    ValueChanged="BudsBalanceSlider_ValueChanged" />
+                            <Grid Margin="0,2,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="{DynamicResource S.LeftBud}" FontSize="11" Foreground="{DynamicResource TextFillColorSecondaryBrush}" HorizontalAlignment="Left" />
+                                <TextBlock Grid.Column="1" Text="{DynamicResource S.BalanceCenter}" FontSize="11" Foreground="{DynamicResource TextFillColorSecondaryBrush}" HorizontalAlignment="Center" />
+                                <TextBlock Grid.Column="2" Text="{DynamicResource S.RightBud}" FontSize="11" Foreground="{DynamicResource TextFillColorSecondaryBrush}" HorizontalAlignment="Right" />
+                            </Grid>
+                        </StackPanel>
 
                         <Border Style="{StaticResource CardDivider}" />
 
@@ -244,6 +301,51 @@
                             </StackPanel>
                             <CheckBox x:Name="BudsTouchLockCheck" Grid.Column="2" Style="{StaticResource FluentToggle}"
                                       Click="BudsTouchLock_Click" />
+                        </Grid>
+
+                        <Border x:Name="BudsTouchHoldLeftDivider" Style="{StaticResource CardDivider}" />
+
+                        <Grid x:Name="BudsTouchHoldLeftRow" Style="{StaticResource RowGrid}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="&#xE815;" Style="{StaticResource RowIcon}" />
+                            <TextBlock Grid.Column="1" Text="{DynamicResource S.TouchHoldLeft}" Style="{StaticResource RowTitle}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                            <ComboBox x:Name="BudsTouchHoldLeftCombo" Grid.Column="2" Width="164" VerticalAlignment="Center"
+                                      DisplayMemberPath="Label" SelectionChanged="BudsTouchHoldCombo_SelectionChanged" />
+                        </Grid>
+
+                        <Border x:Name="BudsTouchHoldRightDivider" Style="{StaticResource CardDivider}" />
+
+                        <Grid x:Name="BudsTouchHoldRightRow" Style="{StaticResource RowGrid}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="&#xE815;" Style="{StaticResource RowIcon}" />
+                            <TextBlock Grid.Column="1" Text="{DynamicResource S.TouchHoldRight}" Style="{StaticResource RowTitle}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                            <ComboBox x:Name="BudsTouchHoldRightCombo" Grid.Column="2" Width="164" VerticalAlignment="Center"
+                                      DisplayMemberPath="Label" SelectionChanged="BudsTouchHoldCombo_SelectionChanged" />
+                        </Grid>
+
+                        <Border x:Name="BudsEdgeTapDivider" Style="{StaticResource CardDivider}" />
+
+                        <Grid x:Name="BudsEdgeTapRow" Style="{StaticResource RowGrid}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="&#xE767;" Style="{StaticResource RowIcon}" />
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,10,0">
+                                <TextBlock Text="{DynamicResource S.OutsideDoubleTap}" Style="{StaticResource RowTitle}" />
+                                <TextBlock Text="{DynamicResource S.OutsideDoubleTapHint}" Style="{StaticResource RowDescription}" />
+                            </StackPanel>
+                            <CheckBox x:Name="BudsEdgeTapCheck" Grid.Column="2" Style="{StaticResource FluentToggle}"
+                                      Click="BudsEdgeTap_Click" />
                         </Grid>
 
                         <Border Style="{StaticResource CardDivider}" />

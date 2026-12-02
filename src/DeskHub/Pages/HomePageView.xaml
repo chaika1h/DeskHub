@@ -183,8 +183,15 @@
                                 <Grid Margin="0,0,0,6">
                                     <TextBlock Text="{DynamicResource S.Battery}" FontSize="11.5"
                                                Foreground="{DynamicResource TextFillColorSecondaryBrush}" VerticalAlignment="Bottom" />
-                                    <TextBlock Text="{Binding BatteryDisplayText}" FontSize="17" FontWeight="SemiBold"
-                                               HorizontalAlignment="Right" VerticalAlignment="Bottom" />
+                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Bottom">
+                                        <Path Data="M6,0.5 L1.5,7.2 L5.2,7.2 L4,12.5 L9.5,5.2 L5.8,5.2 Z"
+                                              Width="10" Height="13" Stretch="Uniform" Margin="0,0,4,2" VerticalAlignment="Bottom"
+                                              Fill="{DynamicResource SystemFillColorSuccessBrush}"
+                                              Visibility="{Binding ChargingVis}"
+                                              ToolTip="{DynamicResource S.Charging}" />
+                                        <TextBlock Text="{Binding BatteryDisplayText}" FontSize="17" FontWeight="SemiBold"
+                                                   VerticalAlignment="Bottom" />
+                                    </StackPanel>
                                 </Grid>
                                 <ProgressBar Height="4" Minimum="0" Maximum="100"
                                              Value="{Binding BatteryBarValue, Mode=OneWay}"

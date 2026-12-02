@@ -199,6 +199,11 @@
                                 <TranslateTransform Y="0" />
                             </StackPanel.RenderTransform>
                             <Border Style="{StaticResource CardDivider}" />
+                            <Grid Margin="0,0,0,6">
+                                <TextBlock Text="{DynamicResource S.EqCustom}" Style="{StaticResource RowDescription}" VerticalAlignment="Center" />
+                                <Button x:Name="CmfCustomEqResetBtn" HorizontalAlignment="Right" Padding="9,3" FontSize="11.5"
+                                        Content="{DynamicResource S.ResetFlat}" Click="CmfCustomEqReset_Click" />
+                            </Grid>
                             <Grid Margin="0,3">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="52" />

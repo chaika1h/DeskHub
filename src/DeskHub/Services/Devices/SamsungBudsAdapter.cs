@@ -16,7 +16,7 @@ internal sealed class SamsungBudsAdapter
         _settings = settings;
         _bluetoothAddress = config.BluetoothAddress;
         Spec = DeviceCatalog.FindSamsungModel(config.ModelId);
-        Service = new GalaxyBudsService(settings, config.BluetoothAddress, getDisplayName());
+        Service = new GalaxyBudsService(settings, config.BluetoothAddress, getDisplayName(), Spec.ModelId);
         Service.Changed += (_, _) => Changed?.Invoke(this, EventArgs.Empty);
         Service.NoiseModeChangedByDevice += (_, mode) => ExternalModeChanged?.Invoke(this, ToChange(mode));
         Service.BudsConnected += (_, state) =>
@@ -44,7 +44,7 @@ internal sealed class SamsungBudsAdapter
     public string MetaText => Service.Connected && Service.State.NoiseMode is { } nm
         ? Loc.BudsNoiseName(nm)
         : " ";
-    public string? FirmwareVersion => null;
+    public string? FirmwareVersion => Service.State.FirmwareVersion;
 
     public int LowBatteryThreshold => _settings.AudioLowBatteryPercent;
 
