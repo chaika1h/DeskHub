@@ -18,12 +18,16 @@ public enum DeviceKind
 }
 
 /// <summary>Metadata &amp; capabilities for a supported Razer wireless mouse model.</summary>
+/// <remarks>
+/// Razer mice ship no bundled artwork: the app shows a vector mouse until the official render for the
+/// product ID has been downloaded and cached (RazerArtService).
+/// </remarks>
 public sealed record RazerMouseSpec(
     string ModelId,
     string DefaultName,
     ushort ProductId,
     bool SupportsChemistry,
-    string BuiltInArtKey,
+    string? BuiltInArtKey = null,
     bool IsVerified = false);
 
 /// <summary>Metadata &amp; capabilities for a supported Nothing / CMF audio model.</summary>
@@ -64,21 +68,21 @@ public static class DeviceCatalog
     /// <summary>Supported Razer wireless mice sharing the 90-byte Razer HID protocol (tx 0x1F).</summary>
     public static IReadOnlyList<RazerMouseSpec> RazerMice { get; } =
     [
-        new("viper-v3-hyperspeed", "Viper V3 HyperSpeed", ViperCommands.ProductId, SupportsChemistry: true, "viper_v3", IsVerified: true),
-        new("viper-v3-pro", "Viper V3 Pro", 0x00C1, SupportsChemistry: false, "viper_v3"),
-        new("viper-v3-pro-wired", "Viper V3 Pro (Wired)", 0x00C0, SupportsChemistry: false, "viper_v3"),
-        new("viper-v2-pro", "Viper V2 Pro", 0x00A6, SupportsChemistry: false, "viper_v3"),
-        new("viper-v2-pro-wired", "Viper V2 Pro (Wired)", 0x00A5, SupportsChemistry: false, "viper_v3"),
-        new("deathadder-v3-pro", "DeathAdder V3 Pro", 0x00B7, SupportsChemistry: false, "viper_v3"),
-        new("deathadder-v3-pro-wired", "DeathAdder V3 Pro (Wired)", 0x00B6, SupportsChemistry: false, "viper_v3"),
-        new("deathadder-v3-hyperspeed", "DeathAdder V3 HyperSpeed", 0x00C5, SupportsChemistry: false, "viper_v3"),
-        new("deathadder-v3-hyperspeed-wired", "DeathAdder V3 HyperSpeed (Wired)", 0x00C4, SupportsChemistry: false, "viper_v3"),
-        new("basilisk-v3-pro", "Basilisk V3 Pro", 0x00AB, SupportsChemistry: false, "viper_v3"),
-        new("basilisk-v3-pro-wired", "Basilisk V3 Pro (Wired)", 0x00AA, SupportsChemistry: false, "viper_v3"),
-        new("basilisk-v3-x-hyperspeed", "Basilisk V3 X HyperSpeed", 0x00B9, SupportsChemistry: true, "viper_v3"),
-        new("cobra-pro", "Cobra Pro", 0x00B0, SupportsChemistry: false, "viper_v3"),
-        new("cobra-pro-wired", "Cobra Pro (Wired)", 0x00AF, SupportsChemistry: false, "viper_v3"),
-        new("orochi-v2", "Orochi V2", 0x0094, SupportsChemistry: true, "viper_v3"),
+        new("viper-v3-hyperspeed", "Viper V3 HyperSpeed", ViperCommands.ProductId, SupportsChemistry: true, IsVerified: true),
+        new("viper-v3-pro", "Viper V3 Pro", 0x00C1, SupportsChemistry: false),
+        new("viper-v3-pro-wired", "Viper V3 Pro (Wired)", 0x00C0, SupportsChemistry: false),
+        new("viper-v2-pro", "Viper V2 Pro", 0x00A6, SupportsChemistry: false),
+        new("viper-v2-pro-wired", "Viper V2 Pro (Wired)", 0x00A5, SupportsChemistry: false),
+        new("deathadder-v3-pro", "DeathAdder V3 Pro", 0x00B7, SupportsChemistry: false),
+        new("deathadder-v3-pro-wired", "DeathAdder V3 Pro (Wired)", 0x00B6, SupportsChemistry: false),
+        new("deathadder-v3-hyperspeed", "DeathAdder V3 HyperSpeed", 0x00C5, SupportsChemistry: false),
+        new("deathadder-v3-hyperspeed-wired", "DeathAdder V3 HyperSpeed (Wired)", 0x00C4, SupportsChemistry: false),
+        new("basilisk-v3-pro", "Basilisk V3 Pro", 0x00AB, SupportsChemistry: false),
+        new("basilisk-v3-pro-wired", "Basilisk V3 Pro (Wired)", 0x00AA, SupportsChemistry: false),
+        new("basilisk-v3-x-hyperspeed", "Basilisk V3 X HyperSpeed", 0x00B9, SupportsChemistry: true),
+        new("cobra-pro", "Cobra Pro", 0x00B0, SupportsChemistry: false),
+        new("cobra-pro-wired", "Cobra Pro (Wired)", 0x00AF, SupportsChemistry: false),
+        new("orochi-v2", "Orochi V2", 0x0094, SupportsChemistry: true),
     ];
 
     /// <summary>Supported Nothing / CMF audio models sharing the Nothing NT Link RFCOMM protocol.</summary>
@@ -114,16 +118,25 @@ public static class DeviceCatalog
             $"razer-{productId:x4}",
             $"Razer Mouse ({productId:X4})",
             productId == 0 ? ViperCommands.ProductId : productId,
-            SupportsChemistry: false,
-            "viper_v3");
+            SupportsChemistry: false);
 
     public static NothingAudioSpec FindNothingModel(string? modelId) =>
         NothingAudioModels.FirstOrDefault(m => string.Equals(m.ModelId, modelId, StringComparison.OrdinalIgnoreCase))
         ?? NothingAudioModels[0];
 
+    public const string GenericSamsungBudsModelId = "buds-generic";
+
+    /// <summary>
+    /// Fallback for a Galaxy Buds model we don't recognise (by device ID or name). It is Experimental and is
+    /// deliberately not "buds2", so it never gets the verified badge or the Buds 2-only controls and commands.
+    /// Reuses the Buds 2 artwork, like the shared case image, as a neutral Galaxy Buds look.
+    /// </summary>
+    public static SamsungBudsSpec GenericSamsungBuds { get; } =
+        new(GenericSamsungBudsModelId, "Galaxy Buds", new HashSet<int>(), "buds2_hero", "buds2_left", "buds2_right");
+
     public static SamsungBudsSpec FindSamsungModel(string? modelId) =>
         SamsungBudsModels.FirstOrDefault(m => string.Equals(m.ModelId, modelId, StringComparison.OrdinalIgnoreCase))
-        ?? SamsungBudsModels[0];
+        ?? GenericSamsungBuds;
 
     public static SoundcoreModelProfile FindSoundcoreModel(string? modelId) =>
         SoundcoreModels.FindByModelId(modelId);
@@ -217,6 +230,6 @@ public static class DeviceCatalog
             return FindSamsungModel("buds-live");
         if (name.Contains("Buds+", StringComparison.OrdinalIgnoreCase))
             return FindSamsungModel("buds-plus");
-        return SamsungBudsModels[0];
+        return GenericSamsungBuds;
     }
 }

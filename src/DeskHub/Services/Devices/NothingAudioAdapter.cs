@@ -8,6 +8,7 @@ internal sealed class NothingAudioAdapter : IDeviceAdapter, IBatteryReporter, IA
     private const string HeadphoneGlyph = "\uE7F6";
     private readonly AppSettings _settings;
     private readonly ulong _bluetoothAddress;
+    private NothingAncMode _lastAncStrength = NothingAncMode.Adaptive;
     private bool _disposed;
 
     public NothingAudioAdapter(SavedDevice config, AppSettings settings, Func<string> getDisplayName)
@@ -16,7 +17,11 @@ internal sealed class NothingAudioAdapter : IDeviceAdapter, IBatteryReporter, IA
         _bluetoothAddress = config.BluetoothAddress;
         Spec = DeviceCatalog.FindNothingModel(config.ModelId);
         Service = new CmfHeadphoneService(settings, config.BluetoothAddress, getDisplayName());
-        Service.Changed += (_, _) => Changed?.Invoke(this, EventArgs.Empty);
+        Service.Changed += (_, _) =>
+        {
+            RememberAncStrength();
+            Changed?.Invoke(this, EventArgs.Empty);
+        };
         Service.AncChangedByDevice += (_, mode) => ExternalModeChanged?.Invoke(this, ToChange(mode));
         Service.HeadsetConnected += (_, pct) =>
         {
@@ -77,11 +82,21 @@ internal sealed class NothingAudioAdapter : IDeviceAdapter, IBatteryReporter, IA
     public async Task<NoiseControlChange?> CycleModeAsync() =>
         await Service.CycleAncModeAsync() is { } mode ? ToChange(mode) : null;
 
+    /// <summary>Remembers the user's ANC strength (Low/Mid/High/Adaptive) so switching back to ANC restores it.</summary>
+    private void RememberAncStrength()
+    {
+        if (Service.State.AncMode is { } mode && NothingProtocol.IsNoiseCancelling(mode))
+        {
+            _lastAncStrength = mode;
+        }
+    }
+
     public async Task<NoiseControlChange?> SetModeAsync(NoiseControlMode mode, bool fromUserUi = true)
     {
+        RememberAncStrength();
         var native = mode switch
         {
-            NoiseControlMode.Anc => NothingAncMode.Adaptive,
+            NoiseControlMode.Anc => _lastAncStrength,
             NoiseControlMode.Ambient => NothingAncMode.Transparency,
             _ => NothingAncMode.Off,
         };

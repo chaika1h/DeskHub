@@ -677,6 +677,33 @@ internal sealed class GalaxyBudsService : IDisposable
         }
     }
 
+    /// <summary>Sets the touch-and-hold "Switch noise controls" pair for each earbud (Buds 2 only).</summary>
+    public async Task<bool> SetTouchHoldNoiseCycleAsync(BudsNoiseCycle left, BudsNoiseCycle right)
+    {
+        if (!_connected || !IsBuds2)
+        {
+            return false;
+        }
+        try
+        {
+            var dualSide = BudsProtocol.SupportsDualSideNoiseCycle(_state.Revision);
+            if (!dualSide)
+            {
+                // Older firmware has one shared setting: both earbuds follow the right/main value.
+                left = right;
+            }
+            await Task.Run(() => SendFrame(BudsProtocol.BuildSetTouchHoldNoiseCycle(left, right, dualSide)));
+            _state = _state with { TouchNoiseCycleLeft = left, TouchNoiseCycleRight = right };
+            Changed?.Invoke(this, EventArgs.Empty);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            DeviceLog.Write($"Galaxy Buds 2 set touch-and-hold noise cycle failed: {ex.Message}");
+            return false;
+        }
+    }
+
     public async Task<bool> SetOutsideDoubleTapAsync(bool enabled)
     {
         if (!_connected || !IsBuds2)

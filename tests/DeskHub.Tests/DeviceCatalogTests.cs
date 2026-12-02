@@ -22,6 +22,46 @@ public class DeviceCatalogTests
     }
 
     [Fact]
+    public void Unrecognised_galaxy_buds_fall_back_to_unverified_generic_model_not_buds2()
+    {
+        // A future/unknown Galaxy Buds model: Samsung SPP UUID, an unknown device id (0x0FFF), and an unknown name.
+        var result = DeviceCatalog.ClassifyBluetooth("Galaxy Buds Core (A1B2)", [
+            BudsConstants.SppNewUuid,
+            new Guid("d908aab5-7a90-4cbe-8641-86a553db0fff"),
+        ]);
+
+        Assert.Equal(DeviceKind.SamsungBuds, result.Kind);
+        Assert.Equal(DeviceCatalog.GenericSamsungBudsModelId, result.ModelId);
+        Assert.NotEqual("buds2", result.ModelId);
+
+        var spec = DeviceCatalog.FindSamsungModel(result.ModelId);
+        Assert.False(spec.IsVerified);
+        Assert.Equal("Galaxy Buds", spec.DefaultName);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("buds-4-ultra")]
+    public void Unknown_samsung_model_ids_resolve_to_the_unverified_generic_model(string? modelId)
+    {
+        var spec = DeviceCatalog.FindSamsungModel(modelId);
+
+        Assert.Equal(DeviceCatalog.GenericSamsungBudsModelId, spec.ModelId);
+        Assert.False(spec.IsVerified);
+        Assert.Empty(spec.DeviceIds);
+        Assert.DoesNotContain(DeviceCatalog.SamsungBudsModels, m => m.ModelId == spec.ModelId);
+    }
+
+    [Fact]
+    public void Known_galaxy_buds_2_is_still_recognised_and_verified()
+    {
+        var byName = DeviceCatalog.ClassifyBluetooth("Galaxy Buds2 (6F3A)", [BudsConstants.SppNewUuid]);
+        Assert.Equal("buds2", byName.ModelId);
+        Assert.True(DeviceCatalog.FindSamsungModel("buds2").IsVerified);
+    }
+
+    [Fact]
     public void Classifies_nothing_and_cmf_audio_by_nt_link_uuid()
     {
         var cmf = DeviceCatalog.ClassifyBluetooth("CMF Headphone Pro", [NothingConstants.ControlServiceUuid]);

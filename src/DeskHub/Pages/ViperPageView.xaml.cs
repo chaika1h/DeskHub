@@ -120,7 +120,7 @@ public partial class ViperPageView : UserControl
 
         ViperHeaderName.Text = dev.DisplayName;
         StatusText.Text = mouse.Connected ? Loc.T("Connected") : mouse.Status;
-        PageUiHelpers.ApplyHeaderArt(ViperHeaderImage, dev, mouse.Connected);
+        PageUiHelpers.ApplyHeaderArt(ViperHeaderImage, dev, mouse.Connected, ViperHeaderFallback);
         ViperSettingsPanel.IsEnabled = mouse.Connected && mouse.Snapshot is not null && !_busy;
 
         var showChem = dev.RazerSpec?.SupportsChemistry ?? true;

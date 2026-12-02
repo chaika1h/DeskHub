@@ -185,7 +185,7 @@ public sealed class CapabilityIntegrationTests
         });
     }
 
-    private sealed class FakeMouseAdapter : IDeviceAdapter, IBatteryReporter, IDpiControl
+    internal sealed class FakeMouseAdapter : IDeviceAdapter, IBatteryReporter, IDpiControl
     {
         public FakeMouseAdapter(string name, bool connected, int initialDpi, int initialHz)
         {
@@ -201,7 +201,7 @@ public sealed class CapabilityIntegrationTests
         public bool Connected { get; }
         public string DefaultModelName { get; }
         public bool IsVerified => true;
-        public string? BuiltInArtKey => "viper_v3";
+        public string? BuiltInArtKey => null;
         public string? CustomCachedArtFile => null;
         public string StatusText => Connected ? Loc.T("Connected") : Loc.T("Disconnected");
         public string MetaText => $"{CurrentDpi} DPI";
@@ -254,7 +254,7 @@ public sealed class CapabilityIntegrationTests
         public void Dispose() { }
     }
 
-    private sealed class FakeHeadsetAdapter
+    internal sealed class FakeHeadsetAdapter
         : IDeviceAdapter, IBatteryReporter, IAncControl, IGamingMode, IBluetoothConnection, ITouchpadLock
     {
         private readonly bool _hasTouchLock;

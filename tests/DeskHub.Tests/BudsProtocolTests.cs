@@ -196,6 +196,97 @@ public class BudsProtocolTests
     }
 
     [Fact]
+    public void Touch_hold_noise_cycle_is_read_per_earbud_from_the_real_buds2_capture()
+    {
+        // Same real Buds2 rev10 ExtendedStatusUpdated capture as above: byte 21 = 0x66,
+        // i.e. ANC + Ambient flags set on both earbuds (Samsung's default "ANC <-> Ambient sound").
+        var realBuds2 = Convert.FromHexString(
+            "fd2810610a0364640101113300033f2201003c013c0102000366000100100000000011020101000000bea3dd");
+        var msg = new BudsFrameDecoder().Feed(realBuds2).Single();
+
+        var state = BudsProtocol.ApplyMessage(new BudsState(), msg, "buds2").State;
+
+        Assert.Equal(BudsNoiseCycle.AncAmbient, state.TouchNoiseCycleLeft);
+        Assert.Equal(BudsNoiseCycle.AncAmbient, state.TouchNoiseCycleRight);
+    }
+
+    [Theory]
+    [InlineData(0x55, BudsNoiseCycle.AncOff, BudsNoiseCycle.AncOff)]          // left 101, right 101: ANC + Off
+    [InlineData(0x36, BudsNoiseCycle.AmbientOff, BudsNoiseCycle.AncAmbient)]  // left 011: Ambient + Off; right 110: ANC + Ambient
+    [InlineData(0x65, BudsNoiseCycle.AncAmbient, BudsNoiseCycle.AncOff)]
+    public void Touch_hold_noise_cycle_decodes_left_high_bits_and_right_low_bits(byte b21, BudsNoiseCycle left, BudsNoiseCycle right)
+    {
+        var payload = new byte[37];
+        payload[0] = 10; // revision with per-earbud cycles
+        payload[21] = b21;
+
+        var state = BudsProtocol.ApplyMessage(new BudsState(), new BudsMessage(BudsMsgIds.ExtendedStatusUpdated, payload), "buds2").State;
+
+        Assert.Equal(left, state.TouchNoiseCycleLeft);
+        Assert.Equal(right, state.TouchNoiseCycleRight);
+    }
+
+    [Fact]
+    public void Touch_hold_noise_cycle_ignores_invalid_flags_older_firmware_and_other_models()
+    {
+        var payload = new byte[37];
+        payload[0] = 10;
+        payload[21] = 0x77; // all three flags set on both sides: not a valid pair
+        var invalid = BudsProtocol.ApplyMessage(new BudsState(), new BudsMessage(BudsMsgIds.ExtendedStatusUpdated, payload), "buds2").State;
+        Assert.Null(invalid.TouchNoiseCycleLeft);
+        Assert.Null(invalid.TouchNoiseCycleRight);
+
+        // Before revision 5 there is one shared setting (low bits) for both earbuds.
+        payload[0] = 4;
+        payload[21] = 0x35; // high bits ignored, low bits 101 = ANC + Off
+        var older = BudsProtocol.ApplyMessage(new BudsState(), new BudsMessage(BudsMsgIds.ExtendedStatusUpdated, payload), "buds2").State;
+        Assert.Equal(BudsNoiseCycle.AncOff, older.TouchNoiseCycleLeft);
+        Assert.Equal(BudsNoiseCycle.AncOff, older.TouchNoiseCycleRight);
+
+        // Not the Buds 2 layout: byte 21 means something else, so nothing is read.
+        payload[0] = 10;
+        payload[21] = 0x55;
+        var other = BudsProtocol.ApplyMessage(new BudsState(), new BudsMessage(BudsMsgIds.ExtendedStatusUpdated, payload), "buds2-pro").State;
+        Assert.Null(other.TouchNoiseCycleLeft);
+        Assert.Null(other.TouchNoiseCycleRight);
+    }
+
+    [Fact]
+    public void Touch_hold_noise_cycle_encoder_sends_left_then_right_anc_ambient_off_flags()
+    {
+        var decoder = new BudsFrameDecoder();
+
+        // Dual-side (Buds2 rev 5+): left [ANC, Ambient, Off] then right, per GalaxyBudsClient.
+        var both = decoder.Feed(BudsProtocol.BuildSetTouchHoldNoiseCycle(BudsNoiseCycle.AncOff, BudsNoiseCycle.AncOff, dualSide: true)).Single();
+        Assert.Equal(BudsMsgIds.SetTouchAndHoldNoiseControls, both.MsgId);
+        Assert.Equal((byte)121, both.MsgId);
+        Assert.Equal([(byte)1, 0, 1, 1, 0, 1], both.Payload);
+
+        var mixed = decoder.Feed(BudsProtocol.BuildSetTouchHoldNoiseCycle(BudsNoiseCycle.AmbientOff, BudsNoiseCycle.AncAmbient, dualSide: true)).Single();
+        Assert.Equal([(byte)0, 1, 1, 1, 1, 0], mixed.Payload);
+
+        // Older firmware: one shared triple.
+        var shared = decoder.Feed(BudsProtocol.BuildSetTouchHoldNoiseCycle(BudsNoiseCycle.AmbientOff, BudsNoiseCycle.AmbientOff, dualSide: false)).Single();
+        Assert.Equal([(byte)0, 1, 1], shared.Payload);
+    }
+
+    [Fact]
+    public void Touch_hold_noise_cycle_ack_syncs_the_state_the_buds_accepted()
+    {
+        var state = new BudsState { TouchNoiseCycleLeft = BudsNoiseCycle.AncAmbient, TouchNoiseCycleRight = BudsNoiseCycle.AncAmbient };
+
+        // Dual-side ack: [121, L anc, L amb, L off, R anc, R amb, R off]
+        state = BudsProtocol.ApplyMessage(state, new BudsMessage(BudsMsgIds.Ack, [BudsMsgIds.SetTouchAndHoldNoiseControls, 1, 0, 1, 0, 1, 1])).State;
+        Assert.Equal(BudsNoiseCycle.AncOff, state.TouchNoiseCycleLeft);
+        Assert.Equal(BudsNoiseCycle.AmbientOff, state.TouchNoiseCycleRight);
+
+        // Shared (older firmware) ack applies to both earbuds.
+        state = BudsProtocol.ApplyMessage(state, new BudsMessage(BudsMsgIds.Ack, [BudsMsgIds.SetTouchAndHoldNoiseControls, 1, 1, 0])).State;
+        Assert.Equal(BudsNoiseCycle.AncAmbient, state.TouchNoiseCycleLeft);
+        Assert.Equal(BudsNoiseCycle.AncAmbient, state.TouchNoiseCycleRight);
+    }
+
+    [Fact]
     public void Buds2_feature_encoders_roundtrip_expected_msg_ids_and_payloads()
     {
         var decoder = new BudsFrameDecoder();

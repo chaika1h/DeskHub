@@ -240,6 +240,14 @@ public sealed class WpfSmokeTests
                             win.NavigateToDevice(dev.Id, triggerIo: false);
                             win.UpdateLayout();
                             PumpDispatcher();
+
+                            if (dev.Kind == DeviceKind.RazerMouse)
+                            {
+                                // Exactly one of the official render and the vector mouse is shown.
+                                var hasArt = dev.GetArtwork(active: false) is not null;
+                                Assert.Equal(hasArt ? Visibility.Visible : Visibility.Collapsed, win.ViperPage.ViperHeaderImage.Visibility);
+                                Assert.Equal(hasArt ? Visibility.Collapsed : Visibility.Visible, win.ViperPage.ViperHeaderFallback.Visibility);
+                            }
                         }
 
                         win.NavigateToAddDevice(triggerScan: false);

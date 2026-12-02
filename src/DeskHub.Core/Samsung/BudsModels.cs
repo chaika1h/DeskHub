@@ -51,6 +51,17 @@ public enum BudsTouchHoldAction : byte
     Spotify = 4,
 }
 
+/// <summary>
+/// Which two noise modes a touch-and-hold "Noise controls" gesture switches between
+/// (Samsung "Switch noise controls"), set per earbud.
+/// </summary>
+public enum BudsNoiseCycle : byte
+{
+    AncAmbient,
+    AncOff,
+    AmbientOff,
+}
+
 /// <summary>Placement / wearing state reported for each earbud.</summary>
 public enum BudsPlacement : byte
 {
@@ -93,6 +104,9 @@ public sealed record BudsState
     public BudsTouchConfig Touch { get; init; } = new();
     public BudsTouchHoldAction TouchHoldLeft { get; init; } = BudsTouchHoldAction.NoiseControl;
     public BudsTouchHoldAction TouchHoldRight { get; init; } = BudsTouchHoldAction.NoiseControl;
+    /// <summary>Touch-and-hold noise cycle per earbud; null until reported by the buds (Buds 2 only).</summary>
+    public BudsNoiseCycle? TouchNoiseCycleLeft { get; init; }
+    public BudsNoiseCycle? TouchNoiseCycleRight { get; init; }
     public bool OutsideDoubleTap { get; init; }
     public bool SeamlessConnection { get; init; }
     public bool FindMyEarbudsActive { get; init; }
@@ -127,6 +141,7 @@ public static class BudsMsgIds
     public const byte SetAncWithOneEarbud = 111;
     public const byte NoiseControlsUpdate = 119;
     public const byte NoiseControls = 120;
+    public const byte SetTouchAndHoldNoiseControls = 121; // "Switch noise controls" cycle, per earbud
     public const byte AmbientVolume = 132;
     public const byte AdjustSoundSync = 133; // Gaming / Low Latency mode
     public const byte Equalizer = 134;

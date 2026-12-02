@@ -16,10 +16,22 @@
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <Image x:Name="ViperHeaderImage" Width="62" Height="62" VerticalAlignment="Center"
-                       Source="pack://application:,,,/DeskHub;component/Assets/Devices/viper_v3.png"
-                       RenderOptions.BitmapScalingMode="HighQuality"
-                       Effect="{StaticResource ProductShadowSmall}" />
+                <Grid Width="62" Height="62" VerticalAlignment="Center">
+                    <Image x:Name="ViperHeaderImage" Stretch="Uniform" Visibility="Collapsed"
+                           RenderOptions.BitmapScalingMode="HighQuality"
+                           Effect="{StaticResource ProductShadowSmall}" />
+                    <!-- Vector mouse until the official Razer render has been downloaded -->
+                    <Viewbox x:Name="ViperHeaderFallback" Width="44" Height="44"
+                             HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <Canvas Width="24" Height="24">
+                            <Path Data="M8,3.2 C8,2.2 16,2.2 16,3.2 C18.2,6.2 18.6,12 17.8,17.4 C17.1,20.8 14.9,22 12,22 C9.1,22 6.9,20.8 6.2,17.4 C5.4,12 5.8,6.2 8,3.2 Z"
+                                  Stroke="{DynamicResource TextFillColorPrimaryBrush}" StrokeThickness="1.5" />
+                            <Line X1="12" Y1="2.8" X2="12" Y2="10.2" Stroke="{DynamicResource TextFillColorPrimaryBrush}" StrokeThickness="1.1" />
+                            <Rectangle Canvas.Left="10.9" Canvas.Top="5.2" Width="2.2" Height="4.2" RadiusX="1.1" RadiusY="1.1"
+                                       Fill="{DynamicResource TextFillColorPrimaryBrush}" />
+                        </Canvas>
+                    </Viewbox>
+                </Grid>
                 <StackPanel Grid.Column="1" Margin="14,0,12,0" VerticalAlignment="Center">
                     <TextBlock x:Name="ViperHeaderName" Text="Viper V3 HyperSpeed" FontSize="19" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
                     <TextBlock x:Name="StatusText" Style="{StaticResource RowDescription}" Text="{DynamicResource S.LookingForMouse}" />

@@ -15,7 +15,7 @@
             </Grid.ColumnDefinitions>
             <StackPanel>
                 <TextBlock Text="{DynamicResource S.HomeTitle}" FontSize="22" FontWeight="SemiBold" />
-                <TextBlock Text="{DynamicResource S.HomeSubtitle}" Style="{StaticResource RowDescription}" />
+                <TextBlock x:Name="HomeSubtitleText" Text="{DynamicResource S.HomeSubtitle}" Style="{StaticResource RowDescription}" />
             </StackPanel>
             <Button x:Name="HomeEditButton" Grid.Column="1" VerticalAlignment="Center" Margin="0,0,8,0" Padding="12,5"
                     Click="HomeEdit_Click" ToolTip="{DynamicResource S.EditHomeTooltip}" Visibility="Collapsed">
@@ -57,6 +57,43 @@
             </Grid>
         </Border>
 
+        <!-- "Now" strip: Windows audio output, connected devices and the active Auto-Profile -->
+        <Border x:Name="HomeNowCard" Style="{StaticResource Card}" Margin="0,0,0,14">
+            <StackPanel>
+                <Grid Style="{StaticResource RowGrid}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="&#xE7F5;" Style="{StaticResource RowIcon}" />
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,12,0">
+                        <TextBlock Text="{DynamicResource S.AudioOutput}" Style="{StaticResource RowTitle}" />
+                        <TextBlock Text="{DynamicResource S.AudioOutputHint}" Style="{StaticResource RowDescription}" />
+                    </StackPanel>
+                    <ComboBox x:Name="HomeOutputCombo" Grid.Column="2" Width="240" VerticalAlignment="Center"
+                              DisplayMemberPath="FriendlyName" SelectionChanged="HomeOutputCombo_SelectionChanged" />
+                </Grid>
+
+                <StackPanel x:Name="HomeProfileRow" Visibility="Collapsed">
+                    <Border Style="{StaticResource CardDivider}" />
+                    <Grid Style="{StaticResource RowGrid}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="&#xE7FC;" Style="{StaticResource RowIcon}"
+                                   Foreground="{DynamicResource SystemFillColorSuccessBrush}" />
+                        <TextBlock x:Name="HomeProfileText" Grid.Column="1" Style="{StaticResource RowTitle}"
+                                   VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,12,0" />
+                        <Button Grid.Column="2" Padding="12,4" VerticalAlignment="Center"
+                                Content="{DynamicResource S.RevertProfile}" Click="HomeProfileRevert_Click" />
+                    </Grid>
+                </StackPanel>
+            </StackPanel>
+        </Border>
+
         <!-- Empty state when no devices are added -->
         <Border x:Name="HomeEmptyCard" Style="{StaticResource Card}" Padding="28,36" Margin="0,0,0,14" Visibility="Collapsed">
             <StackPanel HorizontalAlignment="Center" MaxWidth="420">
@@ -91,7 +128,8 @@
                         <Grid>
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto" />
-                                <RowDefinition Height="*" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
                                 <RowDefinition Height="Auto" />
                             </Grid.RowDefinitions>
 
@@ -114,6 +152,15 @@
                                     <TextBlock Text="{DynamicResource S.HiddenOnHomeBadge}" FontSize="11.5" FontWeight="SemiBold"
                                                Margin="8,0,0,0" Visibility="{Binding HiddenOnHomeBadgeVis}"
                                                Foreground="{DynamicResource SystemFillColorCautionBrush}" />
+                                    <!-- This headset is the current Windows playback output -->
+                                    <StackPanel Orientation="Horizontal" Margin="8,0,0,0" Visibility="{Binding ActiveOutputVis}"
+                                                ToolTip="{DynamicResource S.ActiveOutput}">
+                                        <TextBlock Text="&#xE7F5;" FontFamily="{StaticResource IconFont}" FontSize="11"
+                                                   VerticalAlignment="Center" Margin="0,1,4,0"
+                                                   Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" />
+                                        <TextBlock Text="{DynamicResource S.HomeOutputBadge}" FontSize="11.5" FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" />
+                                    </StackPanel>
                                 </StackPanel>
                                 <TextBlock Text="&#xE76C;" FontFamily="{StaticResource IconFont}"
                                            FontSize="11" HorizontalAlignment="Right" VerticalAlignment="Center"
@@ -167,6 +214,23 @@
                                                            Stroke="{DynamicResource TextFillColorPrimaryBrush}" StrokeThickness="1.5" />
                                             </Canvas>
                                         </Viewbox>
+                                        <Viewbox Width="60" Height="60" Visibility="{Binding RazerIconVis}">
+                                            <Canvas Width="24" Height="24">
+                                                <Path Data="M8,3.2 C8,2.2 16,2.2 16,3.2 C18.2,6.2 18.6,12 17.8,17.4 C17.1,20.8 14.9,22 12,22 C9.1,22 6.9,20.8 6.2,17.4 C5.4,12 5.8,6.2 8,3.2 Z"
+                                                      Stroke="{DynamicResource TextFillColorPrimaryBrush}" StrokeThickness="1.5" />
+                                                <Line X1="12" Y1="2.8" X2="12" Y2="10.2" Stroke="{DynamicResource TextFillColorPrimaryBrush}" StrokeThickness="1.1" />
+                                                <Rectangle Canvas.Left="10.9" Canvas.Top="5.2" Width="2.2" Height="4.2" RadiusX="1.1" RadiusY="1.1"
+                                                           Fill="{DynamicResource TextFillColorPrimaryBrush}" />
+                                            </Canvas>
+                                        </Viewbox>
+                                        <Viewbox Width="60" Height="60" Visibility="{Binding BudsIconVis}">
+                                            <Canvas Width="24" Height="24">
+                                                <Path Data="M4.5,6.2 C7.3,5.1 10.2,6.8 10.7,10.2 C11.1,12.8 10.1,15.6 7.8,16.7 L9.2,18.2 C9.6,18.6 9.3,19.3 8.7,19.4 L6.9,19.5 C6.3,19.5 5.8,19.1 5.6,18.5 L4.7,16.5 C2.5,14.8 1.9,11.6 2.6,8.8 C3.0,7.4 3.7,6.5 4.5,6.2 Z"
+                                                      Stroke="{DynamicResource TextFillColorPrimaryBrush}" StrokeThickness="1.4" StrokeLineJoin="Round" />
+                                                <Path Data="M19.5,6.2 C16.7,5.1 13.8,6.8 13.3,10.2 C12.9,12.8 13.9,15.6 16.2,16.7 L14.8,18.2 C14.4,18.6 14.7,19.3 15.3,19.4 L17.1,19.5 C17.7,19.5 18.2,19.1 18.4,18.5 L19.3,16.5 C21.5,14.8 22.1,11.6 21.4,8.8 C21.0,7.4 20.3,6.5 19.5,6.2 Z"
+                                                      Stroke="{DynamicResource TextFillColorPrimaryBrush}" StrokeThickness="1.4" StrokeLineJoin="Round" />
+                                            </Canvas>
+                                        </Viewbox>
                                         <TextBlock Text="&#xE702;" FontFamily="{StaticResource IconFont}" FontSize="46"
                                                    HorizontalAlignment="Center" VerticalAlignment="Center"
                                                    Foreground="{DynamicResource TextFillColorPrimaryBrush}"
@@ -197,6 +261,90 @@
                                              Value="{Binding BatteryBarValue, Mode=OneWay}"
                                              Foreground="{Binding BatteryBarBrush, Mode=OneWay}" />
                             </StackPanel>
+
+                            <!-- Quick controls from the device's capabilities (hidden while editing the layout) -->
+                            <StackPanel Grid.Row="3"
+                                        Visibility="{Binding NormalModeVisibility, RelativeSource={RelativeSource AncestorType=UserControl}}">
+                                <StackPanel Margin="0,12,0,0" Visibility="{Binding QuickControlsVis}">
+                                    <Border Height="1" Margin="0,0,0,10" Background="{DynamicResource DividerStrokeColorDefaultBrush}" />
+
+                                    <!-- Noise control: ANC / Off / Ambient -->
+                                    <Border Visibility="{Binding AncVis}" Margin="0,0,0,8"
+                                            Background="{DynamicResource ControlFillColorSecondaryBrush}"
+                                            BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}"
+                                            BorderThickness="1" CornerRadius="8" Padding="3">
+                                        <Grid>
+                                            <!-- Equal pills; a label that doesn't fit (e.g. "Transparency" on a narrow card) shrinks instead of clipping -->
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <RadioButton Grid.Column="0" Style="{StaticResource SegmentPill}" Tag="Anc" Padding="4,0" FontSize="12.5"
+                                                         IsChecked="{Binding AncOn, Mode=TwoWay}" Click="HomeCardNoise_Click">
+                                                <Viewbox StretchDirection="DownOnly">
+                                                    <TextBlock Text="{DynamicResource S.AncShort}" />
+                                                </Viewbox>
+                                            </RadioButton>
+                                            <RadioButton Grid.Column="1" Style="{StaticResource SegmentPill}" Tag="Off" Padding="4,0" FontSize="12.5"
+                                                         IsChecked="{Binding AncOffOn, Mode=TwoWay}" Click="HomeCardNoise_Click">
+                                                <Viewbox StretchDirection="DownOnly">
+                                                    <TextBlock Text="{DynamicResource S.AncOff}" />
+                                                </Viewbox>
+                                            </RadioButton>
+                                            <RadioButton Grid.Column="2" Style="{StaticResource SegmentPill}" Tag="Ambient" Padding="4,0" FontSize="12.5"
+                                                         IsChecked="{Binding AmbientOn, Mode=TwoWay}" Click="HomeCardNoise_Click">
+                                                <Viewbox StretchDirection="DownOnly">
+                                                    <TextBlock Text="{Binding AmbientLabel}" />
+                                                </Viewbox>
+                                            </RadioButton>
+                                        </Grid>
+                                    </Border>
+
+                                    <!-- Gaming / low latency -->
+                                    <Grid Visibility="{Binding GamingVis}" Margin="2,0,0,8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="{Binding GamingLabel}" FontSize="12.5" VerticalAlignment="Center"
+                                                   TextTrimming="CharacterEllipsis" />
+                                        <CheckBox Grid.Column="1" Style="{StaticResource FluentToggle}"
+                                                  IsChecked="{Binding GamingOn, Mode=TwoWay}" Click="HomeCardGaming_Click" />
+                                    </Grid>
+
+                                    <!-- Mouse DPI stages -->
+                                    <Border Visibility="{Binding DpiVis}" Margin="0,0,0,8"
+                                            Background="{DynamicResource ControlFillColorSecondaryBrush}"
+                                            BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}"
+                                            BorderThickness="1" CornerRadius="8" Padding="3">
+                                        <ItemsControl ItemsSource="{Binding DpiStages}">
+                                            <ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate>
+                                                    <UniformGrid Rows="1" />
+                                                </ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <RadioButton Style="{StaticResource SegmentPill}" GroupName="{Binding GroupName}" Padding="4,0" FontSize="12.5"
+                                                                 Content="{Binding Label}" IsChecked="{Binding IsActive, Mode=TwoWay}"
+                                                                 Click="HomeCardDpi_Click" />
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </Border>
+
+                                    <!-- Paired Bluetooth device that isn't connected -->
+                                    <Button Visibility="{Binding ConnectVis}" HorizontalAlignment="Center" Padding="14,4" Margin="0,0,0,8"
+                                            FontSize="12.5" Tag="Connect" Click="HomeCardConnect_Click">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="&#xE702;" FontFamily="{StaticResource IconFont}" FontSize="11"
+                                                       Margin="0,0,6,0" VerticalAlignment="Center" />
+                                            <TextBlock Text="{DynamicResource S.Connect}" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Button>
+                                </StackPanel>
+                            </StackPanel>
                         </Grid>
                     </Button>
                 </DataTemplate>
@@ -214,48 +362,5 @@
                     Click="HomeEdit_Click" Content="{DynamicResource S.EditHome}" />
         </StackPanel>
 
-        <!-- Quick Audio Control Strip on Home -->
-        <Border Style="{StaticResource Card}" Margin="0">
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-                <Grid Width="36" Height="36" Margin="0,0,12,0" VerticalAlignment="Center">
-                    <TextBlock x:Name="HomeQuickIcon" Text="&#xE7F6;" FontFamily="{StaticResource IconFont}" FontSize="17"
-                               HorizontalAlignment="Center" VerticalAlignment="Center"
-                               Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
-                    <Image x:Name="HomeQuickImage" Width="36" Height="36"
-                           RenderOptions.BitmapScalingMode="HighQuality"
-                           Effect="{StaticResource ProductShadowSmall}" Visibility="Collapsed" />
-                </Grid>
-                <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,16,0">
-                    <TextBlock x:Name="HomeQuickTitle" Text="{DynamicResource S.QuickControls}" Style="{StaticResource RowTitle}" />
-                    <TextBlock x:Name="HomeQuickSubtitle" Text="{DynamicResource S.NoAudioConnected}" Style="{StaticResource RowDescription}" />
-                </StackPanel>
-                <Border x:Name="HomeQuickPills" Grid.Column="2" Width="300" VerticalAlignment="Center"
-                        Background="{DynamicResource ControlFillColorSecondaryBrush}"
-                        BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}"
-                        BorderThickness="1" CornerRadius="8" Padding="3" Visibility="Collapsed">
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-                        <RadioButton x:Name="HomeQuickAnc" Grid.Column="0" GroupName="HomeQuick"
-                                     Style="{StaticResource SegmentPill}" Content="{DynamicResource S.AncShort}"
-                                     Click="HomeQuickPill_Click" />
-                        <RadioButton x:Name="HomeQuickOff" Grid.Column="1" GroupName="HomeQuick"
-                                     Style="{StaticResource SegmentPill}" Content="{DynamicResource S.AncOff}"
-                                     Click="HomeQuickPill_Click" />
-                        <RadioButton x:Name="HomeQuickAmbient" Grid.Column="2" GroupName="HomeQuick"
-                                     Style="{StaticResource SegmentPill}" Content="{DynamicResource S.AncTransparency}"
-                                     Click="HomeQuickPill_Click" />
-                    </Grid>
-                </Border>
-            </Grid>
-        </Border>
     </StackPanel>
 </UserControl>

@@ -59,7 +59,80 @@ internal sealed class DeviceTileVm : INotifyPropertyChanged
     public bool CanMoveEarlier { get; private set; }
     public bool CanMoveLater { get; private set; }
 
+    // ---- Home quick controls (driven by the device's capabilities, only while connected) ----
+    // The IsChecked-style properties have no-op setters: WPF's TwoWay binding needs a setter to keep the
+    // binding alive after a click, but the device stays the source of truth and the next Refresh() shows
+    // what it actually reports.
+    private NoiseControlMode? _noiseMode;
+    private bool _gamingOn;
+    public bool ShowAnc { get; private set; }
+    public bool AncOn { get => _noiseMode == NoiseControlMode.Anc; set { } }
+    public bool AncOffOn { get => _noiseMode == NoiseControlMode.Off; set { } }
+    public bool AmbientOn { get => _noiseMode == NoiseControlMode.Ambient; set { } }
+    public string AmbientLabel { get; private set; } = string.Empty;
+    public bool ShowGaming { get; private set; }
+    public bool GamingOn { get => _gamingOn; set { } }
+    public string GamingLabel { get; private set; } = string.Empty;
+    public bool ShowDpi { get; private set; }
+    public System.Collections.ObjectModel.ObservableCollection<DpiStageVm> DpiStages { get; } = [];
+    public bool ShowConnect { get; private set; }
+    public bool IsActiveOutput { get; private set; }
+    public Visibility AncVis => ShowAnc ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility GamingVis => ShowGaming ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility DpiVis => ShowDpi ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility ConnectVis => ShowConnect ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility ActiveOutputVis => IsActiveOutput ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility QuickControlsVis =>
+        ShowAnc || ShowGaming || ShowDpi || ShowConnect ? Visibility.Visible : Visibility.Collapsed;
+
     public event PropertyChangedEventHandler? PropertyChanged;
+
+    /// <summary>Marks this tile's headset as the current default Windows playback output (Home badge).</summary>
+    public void SetActiveOutput(bool isActiveOutput)
+    {
+        if (IsActiveOutput == isActiveOutput) return;
+        IsActiveOutput = isActiveOutput;
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsActiveOutput)));
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ActiveOutputVis)));
+    }
+
+    private void RefreshQuickControls()
+    {
+        var connected = Device.Connected;
+
+        var anc = connected ? Device.Anc : null;
+        ShowAnc = anc is not null;
+        _noiseMode = anc?.CurrentMode;
+        AmbientLabel = anc is not null ? Loc.T(anc.AmbientLabelKey) : string.Empty;
+
+        var gaming = connected ? Device.GamingMode : null;
+        ShowGaming = gaming is not null;
+        _gamingOn = gaming?.IsGamingModeEnabled == true;
+        GamingLabel = gaming is not null ? Loc.T(gaming.ToggleLabelKey) : string.Empty;
+
+        IReadOnlyList<int> stages = [];
+        var activeStage = 0;
+        if (connected && Device.Dpi is not null)
+        {
+            (stages, activeStage, _) = Device.GetQuickDpiInfo();
+        }
+        var shown = stages.Take(5).ToList();
+        ShowDpi = shown.Count > 0;
+        if (!DpiStages.Select(s => s.Dpi).SequenceEqual(shown))
+        {
+            DpiStages.Clear();
+            for (var i = 0; i < shown.Count; i++)
+            {
+                DpiStages.Add(new DpiStageVm(Id, i + 1, shown[i]));
+            }
+        }
+        foreach (var stage in DpiStages)
+        {
+            stage.SetActive(stage.Stage == activeStage);
+        }
+
+        ShowConnect = !connected && Device.Bluetooth is not null;
+    }
 
     /// <summary>Records this tile's position in the device list so Home edit mode can disable moves at the ends.</summary>
     public void SetListPosition(int index, int count)
@@ -93,8 +166,38 @@ internal sealed class DeviceTileVm : INotifyPropertyChanged
             : p <= warn + 10 ? "SystemFillColorCautionBrush"
             : "AccentFillColorDefaultBrush";
         BatteryBarBrush = Application.Current?.TryFindResource(brushKey) as Brush ?? Brushes.DodgerBlue;
+        RefreshQuickControls();
 
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(string.Empty));
+    }
+}
+
+/// <summary>One DPI stage pill on a mouse's Home card.</summary>
+internal sealed class DpiStageVm : INotifyPropertyChanged
+{
+    private bool _isActive;
+
+    public DpiStageVm(string deviceId, int stage, int dpi)
+    {
+        GroupName = $"home-dpi-{deviceId}";
+        Stage = stage;
+        Dpi = dpi;
+        Label = dpi.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>Unique per device so each card's pills form their own radio group.</summary>
+    public string GroupName { get; }
+    public int Stage { get; }
+    public int Dpi { get; }
+    public string Label { get; }
+    public bool IsActive { get => _isActive; set { } }
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    public void SetActive(bool active)
+    {
+        _isActive = active;
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsActive)));
     }
 }
 
