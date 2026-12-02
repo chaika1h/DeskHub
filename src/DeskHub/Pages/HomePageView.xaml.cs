@@ -3,9 +3,6 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
 using DeskHub.Core.Devices;
-using DeskHub.Core.Nothing;
-using DeskHub.Core.Samsung;
-using DeskHub.Core.Soundcore;
 using DeskHub.Native;
 using DeskHub.Services;
 
@@ -28,8 +25,7 @@ public partial class HomePageView : UserControl
     private ObservableCollection<DeviceTileVm>? _deviceVms;
     private ListCollectionView? _homeView;
     private int _totalCount;
-    private DeskDevice? _quickAudioDevice;
-    private NothingAncMode _lastCmfAncStrength = NothingAncMode.Adaptive;
+    private List<AudioPlaybackDevice> _endpoints = [];
     private bool _updating;
 
     public HomePageView()
@@ -143,80 +139,6 @@ public partial class HomePageView : UserControl
         }
     }
 
-    internal void UpdateQuickAudioStrip()
-    {
-        if (_devices is null)
-        {
-            return;
-        }
-
-        _quickAudioDevice = _audio?.PickPreferredAudioDevice(_devices.Devices, d => d.SupportsAncCycle)
-            ?? _devices.Devices.FirstOrDefault(d => d.Connected && d.SupportsAncCycle);
-
-        _updating = true;
-        try
-        {
-            if (_quickAudioDevice is { Kind: DeviceKind.NothingAudio, Nothing: { } cmf } nothingDev)
-            {
-                var art = nothingDev.GetArtwork(true);
-                HomeQuickImage.Source = art;
-                HomeQuickImage.Visibility = art is not null ? Visibility.Visible : Visibility.Collapsed;
-                HomeQuickIcon.Visibility = art is null ? Visibility.Visible : Visibility.Collapsed;
-                HomeQuickTitle.Text = nothingDev.DisplayName;
-                HomeQuickSubtitle.Text = cmf.State.AncMode is { } m ? Loc.NothingAncName(m) : Loc.T("NoiseControl");
-                HomeQuickAmbient.Content = Loc.T("AncTransparency");
-                HomeQuickPills.Visibility = Visibility.Visible;
-                var isAnc = cmf.State.AncMode is { } a && NothingProtocol.IsNoiseCancelling(a);
-                if (isAnc)
-                {
-                    _lastCmfAncStrength = cmf.State.AncMode!.Value;
-                }
-                HomeQuickAnc.IsChecked = isAnc;
-                HomeQuickOff.IsChecked = cmf.State.AncMode == NothingAncMode.Off;
-                HomeQuickAmbient.IsChecked = cmf.State.AncMode == NothingAncMode.Transparency;
-            }
-            else if (_quickAudioDevice is { Kind: DeviceKind.SamsungBuds, Buds: { } buds } budsDev)
-            {
-                var art = budsDev.GetArtwork(true);
-                HomeQuickImage.Source = art;
-                HomeQuickImage.Visibility = art is not null ? Visibility.Visible : Visibility.Collapsed;
-                HomeQuickIcon.Visibility = art is null ? Visibility.Visible : Visibility.Collapsed;
-                HomeQuickTitle.Text = budsDev.DisplayName;
-                HomeQuickSubtitle.Text = buds.State.NoiseMode is { } m ? Loc.BudsNoiseName(m) : Loc.T("NoiseControl");
-                HomeQuickAmbient.Content = Loc.T("AncAmbientShort");
-                HomeQuickPills.Visibility = Visibility.Visible;
-                HomeQuickAnc.IsChecked = buds.State.NoiseMode == BudsNoiseMode.Anc;
-                HomeQuickOff.IsChecked = buds.State.NoiseMode == BudsNoiseMode.Off;
-                HomeQuickAmbient.IsChecked = buds.State.NoiseMode == BudsNoiseMode.Ambient;
-            }
-            else if (_quickAudioDevice is { Kind: DeviceKind.SoundcoreAudio, Soundcore: { } sc } scDev)
-            {
-                var art = scDev.GetArtwork(true);
-                HomeQuickImage.Source = art;
-                HomeQuickImage.Visibility = art is not null ? Visibility.Visible : Visibility.Collapsed;
-                HomeQuickIcon.Visibility = art is null ? Visibility.Visible : Visibility.Collapsed;
-                HomeQuickTitle.Text = scDev.DisplayName;
-                HomeQuickSubtitle.Text = sc.State.AmbientMode is { } m ? Loc.SoundcoreAmbientName(m) : Loc.T("NoiseControl");
-                HomeQuickAmbient.Content = Loc.T("AncTransparency");
-                HomeQuickPills.Visibility = Visibility.Visible;
-                HomeQuickAnc.IsChecked = sc.State.AmbientMode == SoundcoreAmbientMode.NoiseCanceling;
-                HomeQuickOff.IsChecked = sc.State.AmbientMode == SoundcoreAmbientMode.Normal;
-                HomeQuickAmbient.IsChecked = sc.State.AmbientMode == SoundcoreAmbientMode.Transparency;
-            }
-            else
-            {
-                HomeQuickImage.Visibility = Visibility.Collapsed;
-                HomeQuickIcon.Visibility = Visibility.Visible;
-                HomeQuickTitle.Text = Loc.T("QuickControls");
-                HomeQuickSubtitle.Text = Loc.T("NoAudioConnected");
-                HomeQuickPills.Visibility = Visibility.Collapsed;
-            }
-        }
-        finally
-        {
-            _updating = false;
-        }
-    }
 
     internal void SetUpdateBanner(UpdateRelease? release)
     {
@@ -267,38 +189,164 @@ public partial class HomePageView : UserControl
             // While editing, a card click would navigate away mid-edit; the card's own buttons do the work.
             return;
         }
+        if (!ReferenceEquals(e.Source, sender))
+        {
+            // A quick control inside the card raised this Click as it bubbled up; it isn't a card click.
+            return;
+        }
         if (sender is FrameworkElement { DataContext: DeviceTileVm vm })
         {
             _host?.NavigateToDevice(vm.Id);
         }
     }
 
-    private async void HomeQuickPill_Click(object sender, RoutedEventArgs e)
+    // ---- "Now" strip: audio output, connected devices, active Auto-Profile ----
+
+    /// <summary>Re-reads the Windows playback devices, then refreshes the now strip and card output badges.</summary>
+    internal void RefreshAudioEndpoints()
     {
-        if (_updating || _quickAudioDevice is null) return;
-        if (_quickAudioDevice.Kind == DeviceKind.NothingAudio && _quickAudioDevice.Nothing is { } cmf)
+        _endpoints = _audio?.GetPlaybackDevices() ?? [];
+        UpdateNowStrip();
+    }
+
+    internal void UpdateNowStrip()
+    {
+        if (_devices is null)
         {
-            var mode = ReferenceEquals(sender, HomeQuickAnc) ? _lastCmfAncStrength
-                : ReferenceEquals(sender, HomeQuickAmbient) ? NothingAncMode.Transparency
-                : NothingAncMode.Off;
-            if (!await cmf.SetAncModeAsync(mode))
-                _host?.ShowBannerMessage(Loc.T("CommandFailed"), PageMessageKind.Error);
+            return;
         }
-        else if (_quickAudioDevice.Kind == DeviceKind.SamsungBuds && _quickAudioDevice.Buds is { } buds)
+
+        var all = _devices.Devices;
+        var connected = all.Count(d => d.Connected);
+        HomeConnectedText.Text = all.Count > 0 ? Loc.F("HomeConnectedCount", connected, all.Count) : Loc.T("HomeNoDevicesShort");
+
+        _updating = true;
+        try
         {
-            var mode = ReferenceEquals(sender, HomeQuickAnc) ? BudsNoiseMode.Anc
-                : ReferenceEquals(sender, HomeQuickAmbient) ? BudsNoiseMode.Ambient
-                : BudsNoiseMode.Off;
-            if (!await buds.SetNoiseModeAsync(mode))
-                _host?.ShowBannerMessage(Loc.T("CommandFailed"), PageMessageKind.Error);
+            HomeOutputCombo.ItemsSource = _endpoints;
+            HomeOutputCombo.SelectedItem = _endpoints.FirstOrDefault(e => e.IsDefault);
+            HomeOutputCombo.IsEnabled = _endpoints.Count > 1;
         }
-        else if (_quickAudioDevice.Kind == DeviceKind.SoundcoreAudio && _quickAudioDevice.Soundcore is { } sc)
+        finally
         {
-            var mode = ReferenceEquals(sender, HomeQuickAnc) ? SoundcoreAmbientMode.NoiseCanceling
-                : ReferenceEquals(sender, HomeQuickAmbient) ? SoundcoreAmbientMode.Transparency
-                : SoundcoreAmbientMode.Normal;
-            if (!await sc.SetAmbientModeAsync(mode))
-                _host?.ShowBannerMessage(Loc.T("CommandFailed"), PageMessageKind.Error);
+            _updating = false;
         }
+
+        if (_deviceVms is not null && _audio is not null)
+        {
+            foreach (var vm in _deviceVms)
+            {
+                var isOutput = vm.Device.Connected && vm.Device.IsBluetoothAudio &&
+                               _audio.FindMatchingEndpoint(vm.Device, _endpoints) is { IsDefault: true };
+                vm.SetActiveOutput(isOutput);
+            }
+        }
+
+        var active = (Application.Current as App)?.Profiles?.ActiveProfile;
+        HomeProfileRow.Visibility = active is not null ? Visibility.Visible : Visibility.Collapsed;
+        HomeProfileText.Text = active is not null ? Loc.F("HomeProfileActive", active.Name) : string.Empty;
+    }
+
+    private void HomeOutputCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_updating || _audio is null || HomeOutputCombo.SelectedItem is not AudioPlaybackDevice chosen || chosen.IsDefault)
+        {
+            return;
+        }
+        if (!_audio.SetDefaultPlaybackDevice(chosen.Id))
+        {
+            _host?.ShowBannerMessage(Loc.T("CommandFailed"), PageMessageKind.Error);
+        }
+        RefreshAudioEndpoints();
+    }
+
+    private async void HomeProfileRevert_Click(object sender, RoutedEventArgs e)
+    {
+        if ((Application.Current as App)?.Profiles is { } profiles)
+        {
+            await profiles.ForceRevertAsync();
+        }
+        UpdateNowStrip();
+    }
+
+    // ---- Card quick controls (every handler marks the Click handled so the card doesn't also navigate) ----
+
+    private async void HomeCardNoise_Click(object sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+        if (sender is not FrameworkElement { DataContext: DeviceTileVm vm, Tag: string tag } || vm.Device.Anc is not { } anc)
+        {
+            return;
+        }
+        var mode = tag switch
+        {
+            "Anc" => NoiseControlMode.Anc,
+            "Ambient" => NoiseControlMode.Ambient,
+            _ => NoiseControlMode.Off,
+        };
+        if (anc.CurrentMode == mode)
+        {
+            return;
+        }
+        if (await anc.SetModeAsync(mode, fromUserUi: true) is null)
+        {
+            _host?.ShowBannerMessage(Loc.T("CommandFailed"), PageMessageKind.Error);
+        }
+        _host?.RefreshDeviceTiles();
+    }
+
+    private async void HomeCardGaming_Click(object sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+        if (sender is not FrameworkElement { DataContext: DeviceTileVm vm } || vm.Device.GamingMode is not { } gaming)
+        {
+            return;
+        }
+        if (!await gaming.SetGamingModeAsync(gaming.IsGamingModeEnabled != true))
+        {
+            _host?.ShowBannerMessage(Loc.T("CommandFailed"), PageMessageKind.Error);
+        }
+        _host?.RefreshDeviceTiles();
+    }
+
+    private async void HomeCardDpi_Click(object sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+        if (sender is not FrameworkElement { DataContext: DpiStageVm stage })
+        {
+            return;
+        }
+        var vm = _deviceVms?.FirstOrDefault(v => v.DpiStages.Contains(stage));
+        if (vm?.Device.Dpi is null)
+        {
+            return;
+        }
+        if (!await vm.Device.SelectDpiStageAsync(stage.Stage, showOsd: false))
+        {
+            _host?.ShowBannerMessage(Loc.T("CommandFailed"), PageMessageKind.Error);
+        }
+        _host?.RefreshDeviceTiles();
+    }
+
+    private async void HomeCardConnect_Click(object sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+        if (sender is not Button { DataContext: DeviceTileVm vm } button)
+        {
+            return;
+        }
+        button.IsEnabled = false;
+        try
+        {
+            if (!await vm.Device.ConnectAsync())
+            {
+                _host?.ShowBannerMessage(Loc.T("CommandFailed"), PageMessageKind.Warning);
+            }
+        }
+        finally
+        {
+            button.IsEnabled = true;
+        }
+        _host?.RefreshDeviceTiles();
     }
 }

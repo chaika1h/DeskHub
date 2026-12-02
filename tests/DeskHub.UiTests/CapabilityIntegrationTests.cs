@@ -185,7 +185,7 @@ public sealed class CapabilityIntegrationTests
         });
     }
 
-    private sealed class FakeMouseAdapter : IDeviceAdapter, IBatteryReporter, IDpiControl
+    internal sealed class FakeMouseAdapter : IDeviceAdapter, IBatteryReporter, IDpiControl
     {
         public FakeMouseAdapter(string name, bool connected, int initialDpi, int initialHz)
         {
@@ -254,7 +254,7 @@ public sealed class CapabilityIntegrationTests
         public void Dispose() { }
     }
 
-    private sealed class FakeHeadsetAdapter
+    internal sealed class FakeHeadsetAdapter
         : IDeviceAdapter, IBatteryReporter, IAncControl, IGamingMode, IBluetoothConnection, ITouchpadLock
     {
         private readonly bool _hasTouchLock;

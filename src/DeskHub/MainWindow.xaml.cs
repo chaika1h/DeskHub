@@ -326,6 +326,7 @@ public partial class MainWindow : Window, IPageHost
         Dispatcher.BeginInvoke(() =>
         {
             NavProfilesDot.Visibility = active is not null ? Visibility.Visible : Visibility.Collapsed;
+            HomePage.UpdateNowStrip();
             if (_currentMode == PageMode.Profiles)
             {
                 ProfilesPage.UpdateView();
@@ -335,7 +336,7 @@ public partial class MainWindow : Window, IPageHost
 
     private void OnAudioDevicesChanged(object? sender, EventArgs e)
     {
-        Dispatcher.BeginInvoke(() => HomePage.UpdateQuickAudioStrip());
+        Dispatcher.BeginInvoke(() => HomePage.RefreshAudioEndpoints());
     }
 
     private void UpdateProfilesPage()
@@ -382,7 +383,7 @@ public partial class MainWindow : Window, IPageHost
     {
         var vm = _deviceVms.FirstOrDefault(v => v.Id == device.Id);
         vm?.Refresh(_currentMode == PageMode.Device && _activeDeviceId == device.Id, _sidebarExpanded);
-        HomePage.UpdateQuickAudioStrip();
+        HomePage.UpdateNowStrip();
 
         if (_currentMode == PageMode.Device && _activeDeviceId == device.Id)
         {
@@ -425,7 +426,7 @@ public partial class MainWindow : Window, IPageHost
     private void UpdateAllViews()
     {
         RefreshDeviceVms();
-        HomePage.UpdateQuickAudioStrip();
+        HomePage.RefreshAudioEndpoints();
         UpdateActiveDevicePage(replaceStages: false);
     }
 
