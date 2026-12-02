@@ -55,6 +55,7 @@ internal sealed class GalaxyBudsService : IDisposable
 
     public string DeviceName => _deviceName;
     public ulong Address => _address != 0 ? _address : _targetAddress;
+    public bool IsBuds2 => string.Equals(_modelId, "buds2", StringComparison.OrdinalIgnoreCase);
     public bool IsPaired => _paired;
     public bool Connected => _connected;
     public bool Connecting => _connecting;
@@ -597,7 +598,7 @@ internal sealed class GalaxyBudsService : IDisposable
 
     public async Task<bool> SetExtraHighAmbientAsync(bool enabled)
     {
-        if (!_connected)
+        if (!_connected || !IsBuds2)
         {
             return false;
         }
@@ -617,7 +618,7 @@ internal sealed class GalaxyBudsService : IDisposable
 
     public async Task<bool> SetAncWithOneEarbudAsync(bool enabled)
     {
-        if (!_connected)
+        if (!_connected || !IsBuds2)
         {
             return false;
         }
@@ -637,7 +638,7 @@ internal sealed class GalaxyBudsService : IDisposable
 
     public async Task<bool> SetAudioBalanceAsync(int balance)
     {
-        if (!_connected)
+        if (!_connected || !IsBuds2)
         {
             return false;
         }
@@ -658,7 +659,7 @@ internal sealed class GalaxyBudsService : IDisposable
 
     public async Task<bool> SetTouchHoldOptionsAsync(BudsTouchHoldAction left, BudsTouchHoldAction right)
     {
-        if (!_connected)
+        if (!_connected || !IsBuds2)
         {
             return false;
         }
@@ -678,7 +679,7 @@ internal sealed class GalaxyBudsService : IDisposable
 
     public async Task<bool> SetOutsideDoubleTapAsync(bool enabled)
     {
-        if (!_connected)
+        if (!_connected || !IsBuds2)
         {
             return false;
         }

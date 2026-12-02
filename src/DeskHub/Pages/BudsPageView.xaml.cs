@@ -131,6 +131,25 @@ public partial class BudsPageView : UserControl
         PageUiHelpers.AnimateBar(BudsCaseBar, caseBat ?? 0);
         PageUiHelpers.SetBarBrush(BudsCaseBar, caseBat, warnAt, caseActive);
 
+        var isBuds2 = svc.IsBuds2;
+        var buds2Vis = isBuds2 ? Visibility.Visible : Visibility.Collapsed;
+        if (!isBuds2)
+        {
+            _balanceDebounce.Stop();
+        }
+        BudsExtraAmbientDivider.Visibility = buds2Vis;
+        BudsExtraAmbientRow.Visibility = buds2Vis;
+        BudsOneEarbudDivider.Visibility = buds2Vis;
+        BudsOneEarbudRow.Visibility = buds2Vis;
+        BudsBalanceDivider.Visibility = buds2Vis;
+        BudsBalanceSection.Visibility = buds2Vis;
+        BudsTouchHoldLeftDivider.Visibility = buds2Vis;
+        BudsTouchHoldLeftRow.Visibility = buds2Vis;
+        BudsTouchHoldRightDivider.Visibility = buds2Vis;
+        BudsTouchHoldRightRow.Visibility = buds2Vis;
+        BudsEdgeTapDivider.Visibility = buds2Vis;
+        BudsEdgeTapRow.Visibility = buds2Vis;
+
         _updating = true;
         try
         {
@@ -147,6 +166,10 @@ public partial class BudsPageView : UserControl
             PageUiHelpers.SelectEnum(BudsEqCombo, (BudsEqPreset?)s.EqPreset);
             BudsBalanceSlider.Value = s.AudioBalance;
             UpdateBalanceBadge(s.AudioBalance);
+            if (!isBuds2)
+            {
+                BudsBalanceResetBtn.Visibility = Visibility.Collapsed;
+            }
             BudsGamingCheck.IsChecked = s.GamingMode;
 
             BudsTouchLockCheck.IsChecked = s.Touch.Locked;

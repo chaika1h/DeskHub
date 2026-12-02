@@ -188,9 +188,9 @@
                                 <TextBlock x:Name="BudsTickHigh" Grid.Column="2" Text="{DynamicResource S.LevelHigh}" FontSize="11" HorizontalAlignment="Right" />
                             </Grid>
 
-                            <Border Style="{StaticResource CardDivider}" />
+                            <Border x:Name="BudsExtraAmbientDivider" Style="{StaticResource CardDivider}" />
 
-                            <Grid Style="{StaticResource RowGrid}">
+                            <Grid x:Name="BudsExtraAmbientRow" Style="{StaticResource RowGrid}">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
@@ -201,9 +201,9 @@
                             </Grid>
                         </StackPanel>
 
-                        <Border Style="{StaticResource CardDivider}" />
+                        <Border x:Name="BudsOneEarbudDivider" Style="{StaticResource CardDivider}" />
 
-                        <Grid Style="{StaticResource RowGrid}">
+                        <Grid x:Name="BudsOneEarbudRow" Style="{StaticResource RowGrid}">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
@@ -235,9 +235,9 @@
                                       DisplayMemberPath="Label" SelectionChanged="BudsEqCombo_SelectionChanged" />
                         </Grid>
 
-                        <Border Style="{StaticResource CardDivider}" />
+                        <Border x:Name="BudsBalanceDivider" Style="{StaticResource CardDivider}" />
 
-                        <StackPanel Margin="0,2">
+                        <StackPanel x:Name="BudsBalanceSection" Margin="0,2">
                             <Grid Margin="0,0,0,6">
                                 <TextBlock Text="{DynamicResource S.AudioBalance}" Style="{StaticResource RowTitle}" VerticalAlignment="Center" />
                                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
@@ -303,9 +303,9 @@
                                       Click="BudsTouchLock_Click" />
                         </Grid>
 
-                        <Border Style="{StaticResource CardDivider}" />
+                        <Border x:Name="BudsTouchHoldLeftDivider" Style="{StaticResource CardDivider}" />
 
-                        <Grid Style="{StaticResource RowGrid}">
+                        <Grid x:Name="BudsTouchHoldLeftRow" Style="{StaticResource RowGrid}">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
@@ -317,9 +317,9 @@
                                       DisplayMemberPath="Label" SelectionChanged="BudsTouchHoldCombo_SelectionChanged" />
                         </Grid>
 
-                        <Border Style="{StaticResource CardDivider}" />
+                        <Border x:Name="BudsTouchHoldRightDivider" Style="{StaticResource CardDivider}" />
 
-                        <Grid Style="{StaticResource RowGrid}">
+                        <Grid x:Name="BudsTouchHoldRightRow" Style="{StaticResource RowGrid}">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
@@ -331,9 +331,9 @@
                                       DisplayMemberPath="Label" SelectionChanged="BudsTouchHoldCombo_SelectionChanged" />
                         </Grid>
 
-                        <Border Style="{StaticResource CardDivider}" />
+                        <Border x:Name="BudsEdgeTapDivider" Style="{StaticResource CardDivider}" />
 
-                        <Grid Style="{StaticResource RowGrid}">
+                        <Grid x:Name="BudsEdgeTapRow" Style="{StaticResource RowGrid}">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
