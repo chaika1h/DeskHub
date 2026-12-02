@@ -68,6 +68,10 @@ public sealed class BudsModelGatingTests
                 Assert.Equal(Visibility.Visible, budsPage.BudsTouchHoldRightRow.Visibility);
                 Assert.Equal(Visibility.Visible, budsPage.BudsEdgeTapDivider.Visibility);
                 Assert.Equal(Visibility.Visible, budsPage.BudsEdgeTapRow.Visibility);
+                // Default touch-and-hold action is Noise controls on both sides, so both cycle pickers show.
+                Assert.Equal(Visibility.Visible, budsPage.BudsNoiseCycleLeftRow.Visibility);
+                Assert.Equal(Visibility.Visible, budsPage.BudsNoiseCycleRightRow.Visibility);
+                Assert.Equal(3, budsPage.BudsNoiseCycleLeftCombo.Items.Count);
 
                 // 2. Non-buds2 models (Buds 2 Pro, Buds FE): Buds 2-only controls and dividers must be collapsed.
                 foreach (var nonBuds2Id in new[] { "test-buds2-pro", "test-buds-fe" })
@@ -92,12 +96,15 @@ public sealed class BudsModelGatingTests
                     Assert.Equal(Visibility.Collapsed, budsPage.BudsTouchHoldRightRow.Visibility);
                     Assert.Equal(Visibility.Collapsed, budsPage.BudsEdgeTapDivider.Visibility);
                     Assert.Equal(Visibility.Collapsed, budsPage.BudsEdgeTapRow.Visibility);
+                    Assert.Equal(Visibility.Collapsed, budsPage.BudsNoiseCycleLeftRow.Visibility);
+                    Assert.Equal(Visibility.Collapsed, budsPage.BudsNoiseCycleRightRow.Visibility);
 
                     Assert.False(svc.SetExtraHighAmbientAsync(true).GetAwaiter().GetResult());
                     Assert.False(svc.SetAncWithOneEarbudAsync(true).GetAwaiter().GetResult());
                     Assert.False(svc.SetAudioBalanceAsync(20).GetAwaiter().GetResult());
                     Assert.False(svc.SetTouchHoldOptionsAsync(BudsTouchHoldAction.Volume, BudsTouchHoldAction.Volume).GetAwaiter().GetResult());
                     Assert.False(svc.SetOutsideDoubleTapAsync(true).GetAwaiter().GetResult());
+                    Assert.False(svc.SetTouchHoldNoiseCycleAsync(BudsNoiseCycle.AncOff, BudsNoiseCycle.AncOff).GetAwaiter().GetResult());
                 }
             }
             finally

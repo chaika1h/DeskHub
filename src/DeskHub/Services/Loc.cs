@@ -135,6 +135,7 @@ internal static class Loc
         ["TouchHoldLeft"] = ("Touch & hold (left)", "Basılı tut (sol)"),
         ["TouchHoldRight"] = ("Touch & hold (right)", "Basılı tut (sağ)"),
         ["TouchHoldNoise"] = ("Noise controls", "Gürültü kontrolü"),
+        ["SwitchNoiseControls"] = ("Switch noise controls", "Gürültü kontrolleri arasında geçiş"),
         ["TouchHoldVolumeDown"] = ("Volume down", "Sesi azalt"),
         ["TouchHoldVolumeUp"] = ("Volume up", "Sesi artır"),
         ["TouchHoldVoice"] = ("Voice assistant", "Sesli asistan"),

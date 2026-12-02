@@ -26,7 +26,8 @@ public partial class BudsPageView : UserControl
             _updating = false;
         }
 
-        PageUiHelpers.IgnoreMouseWheelWhenClosed(BudsEqCombo, BudsTouchHoldLeftCombo, BudsTouchHoldRightCombo);
+        PageUiHelpers.IgnoreMouseWheelWhenClosed(
+            BudsEqCombo, BudsTouchHoldLeftCombo, BudsTouchHoldRightCombo, BudsNoiseCycleLeftCombo, BudsNoiseCycleRightCombo);
 
         _balanceDebounce = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(140) };
         _balanceDebounce.Tick += async (_, _) =>
@@ -77,6 +78,15 @@ public partial class BudsPageView : UserControl
                 new(BudsTouchHoldAction.VoiceAssistant, Loc.T("TouchHoldVoice")),
                 new(BudsTouchHoldAction.Spotify, Loc.T("TouchHoldSpotify")),
             };
+
+            List<Choice<BudsNoiseCycle>> NoiseCycleChoices() =>
+            [
+                new(BudsNoiseCycle.AncAmbient, $"{Loc.T("AncShort")} ↔ {Loc.T("AncAmbient")}"),
+                new(BudsNoiseCycle.AncOff, $"{Loc.T("AncShort")} ↔ {Loc.T("AncOff")}"),
+                new(BudsNoiseCycle.AmbientOff, $"{Loc.T("AncAmbient")} ↔ {Loc.T("AncOff")}"),
+            ];
+            BudsNoiseCycleLeftCombo.ItemsSource = NoiseCycleChoices();
+            BudsNoiseCycleRightCombo.ItemsSource = NoiseCycleChoices();
         }
         finally
         {
@@ -176,6 +186,16 @@ public partial class BudsPageView : UserControl
             PageUiHelpers.SelectEnum(BudsTouchHoldRightCombo, (BudsTouchHoldAction?)s.TouchHoldRight);
             BudsTouchHoldLeftCombo.IsEnabled = !s.Touch.Locked;
             BudsTouchHoldRightCombo.IsEnabled = !s.Touch.Locked;
+
+            // "Switch noise controls" only matters on a side whose touch-and-hold action is Noise controls.
+            BudsNoiseCycleLeftRow.Visibility = isBuds2 && s.TouchHoldLeft == BudsTouchHoldAction.NoiseControl
+                ? Visibility.Visible : Visibility.Collapsed;
+            BudsNoiseCycleRightRow.Visibility = isBuds2 && s.TouchHoldRight == BudsTouchHoldAction.NoiseControl
+                ? Visibility.Visible : Visibility.Collapsed;
+            PageUiHelpers.SelectEnum(BudsNoiseCycleLeftCombo, s.TouchNoiseCycleLeft);
+            PageUiHelpers.SelectEnum(BudsNoiseCycleRightCombo, s.TouchNoiseCycleRight);
+            BudsNoiseCycleLeftCombo.IsEnabled = !s.Touch.Locked;
+            BudsNoiseCycleRightCombo.IsEnabled = !s.Touch.Locked;
             BudsEdgeTapCheck.IsChecked = s.OutsideDoubleTap;
 
             BudsSeamlessCheck.IsChecked = s.SeamlessConnection;
@@ -330,6 +350,26 @@ public partial class BudsPageView : UserControl
         }
 
         if (!await svc.SetTouchHoldOptionsAsync(left.Value, right.Value))
+            _host?.ShowBannerMessage(Loc.T("CommandFailed"), PageMessageKind.Error);
+    }
+
+    private async void BudsNoiseCycleCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_updating || _device?.Buds is not { } svc) return;
+        var changed = ReferenceEquals(sender, BudsNoiseCycleLeftCombo) ? BudsNoiseCycleLeftCombo : BudsNoiseCycleRightCombo;
+        if (changed.SelectedItem is not Choice<BudsNoiseCycle> picked) return;
+
+        var s = svc.State;
+        var left = (BudsNoiseCycleLeftCombo.SelectedItem as Choice<BudsNoiseCycle>)?.Value ?? s.TouchNoiseCycleLeft ?? picked.Value;
+        var right = (BudsNoiseCycleRightCombo.SelectedItem as Choice<BudsNoiseCycle>)?.Value ?? s.TouchNoiseCycleRight ?? picked.Value;
+        if (!BudsProtocol.SupportsDualSideNoiseCycle(s.Revision))
+        {
+            // Older firmware keeps one shared setting, so the edited side applies to both.
+            left = right = picked.Value;
+        }
+        if (left == s.TouchNoiseCycleLeft && right == s.TouchNoiseCycleRight) return;
+
+        if (!await svc.SetTouchHoldNoiseCycleAsync(left, right))
             _host?.ShowBannerMessage(Loc.T("CommandFailed"), PageMessageKind.Error);
     }
 

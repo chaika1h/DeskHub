@@ -37,6 +37,26 @@ public static class BudsProtocol
     public static byte[] BuildSetTouchpadOptions(BudsTouchHoldAction left, BudsTouchHoldAction right) =>
         BudsFrame.Encode(BudsMsgIds.SetTouchpadOption, [(byte)left, (byte)right]);
 
+    /// <summary>
+    /// Sets which two modes touch-and-hold "Noise controls" switches between (MsgId 121).
+    /// Each earbud is three flag bytes [ANC, Ambient, Off] with exactly two set; dual-side buds
+    /// (Buds 2 revision 5+) take the left earbud's three bytes first, then the right's.
+    /// Layout per GalaxyBudsClient's TouchAndHoldNoiseControls encoder and its ack parameter.
+    /// </summary>
+    public static byte[] BuildSetTouchHoldNoiseCycle(BudsNoiseCycle left, BudsNoiseCycle right, bool dualSide) =>
+        BudsFrame.Encode(BudsMsgIds.SetTouchAndHoldNoiseControls,
+            dualSide ? [.. NoiseCycleFlags(left), .. NoiseCycleFlags(right)] : NoiseCycleFlags(right));
+
+    private static byte[] NoiseCycleFlags(BudsNoiseCycle cycle) => cycle switch
+    {
+        BudsNoiseCycle.AncOff => [1, 0, 1],
+        BudsNoiseCycle.AmbientOff => [0, 1, 1],
+        _ => [1, 1, 0], // AncAmbient
+    };
+
+    /// <summary>Buds 2 report the cycle per earbud from revision 5 (GalaxyBudsClient NoiseControlModeDualSide).</summary>
+    public static bool SupportsDualSideNoiseCycle(int revision) => revision >= 5;
+
     public static byte[] BuildSetOutsideDoubleTap(bool enabled) =>
         BudsFrame.Encode(BudsMsgIds.OutsideDoubleTap, [enabled ? (byte)1 : (byte)0]);
 
@@ -196,6 +216,21 @@ public static class BudsProtocol
                 }
                 break;
 
+            case BudsMsgIds.SetTouchAndHoldNoiseControls:
+                // Ack echoes [ANC, Ambient, Off] flags: left earbud then right on dual-side firmware,
+                // one shared triple otherwise (GalaxyBudsClient TouchAndHoldNoiseControlsAckParameter).
+                if (p.Length >= 7)
+                {
+                    var left = DecodeNoiseCycle(off: p[3], ambient: p[2], anc: p[1]) ?? current.TouchNoiseCycleLeft;
+                    var right = DecodeNoiseCycle(off: p[6], ambient: p[5], anc: p[4]) ?? current.TouchNoiseCycleRight;
+                    return new(current with { TouchNoiseCycleLeft = left, TouchNoiseCycleRight = right }, false);
+                }
+                if (p.Length >= 4 && DecodeNoiseCycle(off: p[3], ambient: p[2], anc: p[1]) is { } shared)
+                {
+                    return new(current with { TouchNoiseCycleLeft = shared, TouchNoiseCycleRight = shared }, false);
+                }
+                break;
+
             case BudsMsgIds.AdjustSoundSync:
                 return new(current with { GamingMode = val == 1 }, false);
 
@@ -250,6 +285,19 @@ public static class BudsProtocol
             ? p[32] == 1
             : current.OutsideDoubleTap;
 
+        // Byte 21: touch-and-hold noise cycle. Right earbud Off/Ambient/ANC in bits 0/1/2,
+        // left earbud in bits 4/5/6 on dual-side revisions (GalaxyBudsClient ExtendedStatusUpdateDecoder).
+        var noiseCycleRight = current.TouchNoiseCycleRight;
+        var noiseCycleLeft = current.TouchNoiseCycleLeft;
+        if (isBuds2Layout && p.Length > 21)
+        {
+            var b = p[21];
+            noiseCycleRight = DecodeNoiseCycle(off: b & 0x01, ambient: b & 0x02, anc: b & 0x04) ?? noiseCycleRight;
+            noiseCycleLeft = SupportsDualSideNoiseCycle(revision)
+                ? DecodeNoiseCycle(off: b & 0x10, ambient: b & 0x20, anc: b & 0x40) ?? noiseCycleLeft
+                : noiseCycleRight;
+        }
+
         var isLeftCharging = current.IsLeftCharging;
         var isRightCharging = current.IsRightCharging;
         var isCaseCharging = current.IsCaseCharging;
@@ -277,6 +325,8 @@ public static class BudsProtocol
             Touch = touch,
             TouchHoldLeft = touchHoldL,
             TouchHoldRight = touchHoldR,
+            TouchNoiseCycleLeft = noiseCycleLeft,
+            TouchNoiseCycleRight = noiseCycleRight,
             OutsideDoubleTap = outsideDoubleTap,
             NoiseMode = noise,
             NoiseControlsWithOneEarbud = ancOneEarbud,
@@ -388,6 +438,16 @@ public static class BudsProtocol
 
     // Samsung reports 101 or 255 when the charging case is closed and unreachable; preserve last known value.
     private static int? NormalizeCaseBattery(byte raw, int? previous) => raw <= 100 ? raw : previous;
+
+    /// <summary>Exactly two of the three flags must be set; anything else is unknown (null).</summary>
+    private static BudsNoiseCycle? DecodeNoiseCycle(int off, int ambient, int anc) =>
+        (anc != 0, ambient != 0, off != 0) switch
+        {
+            (true, true, false) => BudsNoiseCycle.AncAmbient,
+            (true, false, true) => BudsNoiseCycle.AncOff,
+            (false, true, true) => BudsNoiseCycle.AmbientOff,
+            _ => null,
+        };
 
     private static BudsPlacement DecodePlacement(byte nibble) => nibble switch
     {

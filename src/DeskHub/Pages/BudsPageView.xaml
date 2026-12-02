@@ -309,6 +309,20 @@
                                       DisplayMemberPath="Label" SelectionChanged="BudsTouchHoldCombo_SelectionChanged" />
                         </Grid>
 
+                        <!-- Shown under the left row when its action is Noise controls (Samsung "Switch noise controls") -->
+                        <Grid x:Name="BudsNoiseCycleLeftRow" Style="{StaticResource RowGrid}" Visibility="Collapsed">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="&#xE815;" Style="{StaticResource RowIcon}" Opacity="0" />
+                            <TextBlock Grid.Column="1" Text="{DynamicResource S.SwitchNoiseControls}" Style="{StaticResource RowDescription}"
+                                       VerticalAlignment="Center" Margin="0,0,8,0" TextWrapping="Wrap" />
+                            <ComboBox x:Name="BudsNoiseCycleLeftCombo" Grid.Column="2" Width="164" VerticalAlignment="Center"
+                                      DisplayMemberPath="Label" SelectionChanged="BudsNoiseCycleCombo_SelectionChanged" />
+                        </Grid>
+
                         <Border x:Name="BudsTouchHoldRightDivider" Style="{StaticResource CardDivider}" />
 
                         <Grid x:Name="BudsTouchHoldRightRow" Style="{StaticResource RowGrid}">
@@ -321,6 +335,19 @@
                             <TextBlock Grid.Column="1" Text="{DynamicResource S.TouchHoldRight}" Style="{StaticResource RowTitle}" VerticalAlignment="Center" Margin="0,0,8,0" />
                             <ComboBox x:Name="BudsTouchHoldRightCombo" Grid.Column="2" Width="164" VerticalAlignment="Center"
                                       DisplayMemberPath="Label" SelectionChanged="BudsTouchHoldCombo_SelectionChanged" />
+                        </Grid>
+
+                        <Grid x:Name="BudsNoiseCycleRightRow" Style="{StaticResource RowGrid}" Visibility="Collapsed">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="&#xE815;" Style="{StaticResource RowIcon}" Opacity="0" />
+                            <TextBlock Grid.Column="1" Text="{DynamicResource S.SwitchNoiseControls}" Style="{StaticResource RowDescription}"
+                                       VerticalAlignment="Center" Margin="0,0,8,0" TextWrapping="Wrap" />
+                            <ComboBox x:Name="BudsNoiseCycleRightCombo" Grid.Column="2" Width="164" VerticalAlignment="Center"
+                                      DisplayMemberPath="Label" SelectionChanged="BudsNoiseCycleCombo_SelectionChanged" />
                         </Grid>
 
                         <Border x:Name="BudsEdgeTapDivider" Style="{StaticResource CardDivider}" />
