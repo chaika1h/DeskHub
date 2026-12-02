@@ -226,6 +226,7 @@ public partial class HomePageView : UserControl
             HomeOutputCombo.ItemsSource = _endpoints;
             HomeOutputCombo.SelectedItem = _endpoints.FirstOrDefault(e => e.IsDefault);
             HomeOutputCombo.IsEnabled = _endpoints.Count > 1;
+            HomeOutputCombo.Visibility = _endpoints.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         }
         finally
         {

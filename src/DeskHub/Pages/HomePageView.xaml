@@ -128,7 +128,7 @@
                         <Grid>
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto" />
-                                <RowDefinition Height="*" />
+                                <RowDefinition Height="Auto" />
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="Auto" />
                             </Grid.RowDefinitions>
@@ -262,13 +262,13 @@
                                                 <ColumnDefinition Width="*" />
                                                 <ColumnDefinition Width="*" />
                                             </Grid.ColumnDefinitions>
-                                            <RadioButton Grid.Column="0" Style="{StaticResource SegmentPill}" Tag="Anc"
+                                            <RadioButton Grid.Column="0" Style="{StaticResource SegmentPill}" Tag="Anc" Padding="4,0" FontSize="12.5"
                                                          Content="{DynamicResource S.AncShort}"
                                                          IsChecked="{Binding AncOn, Mode=TwoWay}" Click="HomeCardNoise_Click" />
-                                            <RadioButton Grid.Column="1" Style="{StaticResource SegmentPill}" Tag="Off"
+                                            <RadioButton Grid.Column="1" Style="{StaticResource SegmentPill}" Tag="Off" Padding="4,0" FontSize="12.5"
                                                          Content="{DynamicResource S.AncOff}"
                                                          IsChecked="{Binding AncOffOn, Mode=TwoWay}" Click="HomeCardNoise_Click" />
-                                            <RadioButton Grid.Column="2" Style="{StaticResource SegmentPill}" Tag="Ambient"
+                                            <RadioButton Grid.Column="2" Style="{StaticResource SegmentPill}" Tag="Ambient" Padding="4,0" FontSize="12.5"
                                                          Content="{Binding AmbientLabel}"
                                                          IsChecked="{Binding AmbientOn, Mode=TwoWay}" Click="HomeCardNoise_Click" />
                                         </Grid>
@@ -299,7 +299,7 @@
                                             </ItemsControl.ItemsPanel>
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate>
-                                                    <RadioButton Style="{StaticResource SegmentPill}" GroupName="{Binding GroupName}"
+                                                    <RadioButton Style="{StaticResource SegmentPill}" GroupName="{Binding GroupName}" Padding="4,0" FontSize="12.5"
                                                                  Content="{Binding Label}" IsChecked="{Binding IsActive, Mode=TwoWay}"
                                                                  Click="HomeCardDpi_Click" />
                                                 </DataTemplate>
