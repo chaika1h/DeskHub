@@ -201,7 +201,7 @@ public sealed class CapabilityIntegrationTests
         public bool Connected { get; }
         public string DefaultModelName { get; }
         public bool IsVerified => true;
-        public string? BuiltInArtKey => "viper_v3";
+        public string? BuiltInArtKey => null;
         public string? CustomCachedArtFile => null;
         public string StatusText => Connected ? Loc.T("Connected") : Loc.T("Disconnected");
         public string MetaText => $"{CurrentDpi} DPI";

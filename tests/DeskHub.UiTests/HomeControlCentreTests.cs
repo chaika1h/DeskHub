@@ -127,6 +127,11 @@ public sealed class HomeControlCentreTests
                 Assert.Equal([400, 800, 1600, 3200], viper.DpiStages.Select(s => s.Dpi).ToArray());
                 Assert.True(viper.DpiStages.Single(s => s.Stage == 2).IsActive);
 
+                // No bundled mouse picture: the card shows the vector mouse instead of an empty space.
+                Assert.Null(viper.Artwork);
+                Assert.Equal(Visibility.Visible, viper.NoArtworkVis);
+                Assert.Equal(Visibility.Visible, viper.RazerIconVis);
+
                 var offline = Tile(win, "home-sc");
                 Assert.True(offline.ShowConnect);
                 Assert.False(offline.ShowAnc);
