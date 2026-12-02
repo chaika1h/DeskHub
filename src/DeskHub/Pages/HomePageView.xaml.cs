@@ -218,7 +218,14 @@ public partial class HomePageView : UserControl
 
         var all = _devices.Devices;
         var connected = all.Count(d => d.Connected);
-        HomeConnectedText.Text = all.Count > 0 ? Loc.F("HomeConnectedCount", connected, all.Count) : Loc.T("HomeNoDevicesShort");
+        if (all.Count > 0)
+        {
+            HomeSubtitleText.Text = Loc.F("HomeConnectedCount", connected, all.Count);
+        }
+        else
+        {
+            HomeSubtitleText.SetResourceReference(TextBlock.TextProperty, "S.HomeSubtitle");
+        }
 
         _updating = true;
         try

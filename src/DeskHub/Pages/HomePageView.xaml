@@ -15,7 +15,7 @@
             </Grid.ColumnDefinitions>
             <StackPanel>
                 <TextBlock Text="{DynamicResource S.HomeTitle}" FontSize="22" FontWeight="SemiBold" />
-                <TextBlock Text="{DynamicResource S.HomeSubtitle}" Style="{StaticResource RowDescription}" />
+                <TextBlock x:Name="HomeSubtitleText" Text="{DynamicResource S.HomeSubtitle}" Style="{StaticResource RowDescription}" />
             </StackPanel>
             <Button x:Name="HomeEditButton" Grid.Column="1" VerticalAlignment="Center" Margin="0,0,8,0" Padding="12,5"
                     Click="HomeEdit_Click" ToolTip="{DynamicResource S.EditHomeTooltip}" Visibility="Collapsed">
@@ -69,7 +69,7 @@
                     <TextBlock Text="&#xE7F5;" Style="{StaticResource RowIcon}" />
                     <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,12,0">
                         <TextBlock Text="{DynamicResource S.AudioOutput}" Style="{StaticResource RowTitle}" />
-                        <TextBlock x:Name="HomeConnectedText" Style="{StaticResource RowDescription}" />
+                        <TextBlock Text="{DynamicResource S.AudioOutputHint}" Style="{StaticResource RowDescription}" />
                     </StackPanel>
                     <ComboBox x:Name="HomeOutputCombo" Grid.Column="2" Width="240" VerticalAlignment="Center"
                               DisplayMemberPath="FriendlyName" SelectionChanged="HomeOutputCombo_SelectionChanged" />
@@ -257,21 +257,30 @@
                                             BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}"
                                             BorderThickness="1" CornerRadius="8" Padding="3">
                                         <Grid>
-                                            <!-- The ambient label ("Transparency") is the longest, so its pill gets more room -->
+                                            <!-- Equal pills; a label that doesn't fit (e.g. "Transparency" on a narrow card) shrinks instead of clipping -->
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="*" />
                                                 <ColumnDefinition Width="*" />
-                                                <ColumnDefinition Width="1.6*" />
+                                                <ColumnDefinition Width="*" />
                                             </Grid.ColumnDefinitions>
                                             <RadioButton Grid.Column="0" Style="{StaticResource SegmentPill}" Tag="Anc" Padding="4,0" FontSize="12.5"
-                                                         Content="{DynamicResource S.AncShort}"
-                                                         IsChecked="{Binding AncOn, Mode=TwoWay}" Click="HomeCardNoise_Click" />
+                                                         IsChecked="{Binding AncOn, Mode=TwoWay}" Click="HomeCardNoise_Click">
+                                                <Viewbox StretchDirection="DownOnly">
+                                                    <TextBlock Text="{DynamicResource S.AncShort}" />
+                                                </Viewbox>
+                                            </RadioButton>
                                             <RadioButton Grid.Column="1" Style="{StaticResource SegmentPill}" Tag="Off" Padding="4,0" FontSize="12.5"
-                                                         Content="{DynamicResource S.AncOff}"
-                                                         IsChecked="{Binding AncOffOn, Mode=TwoWay}" Click="HomeCardNoise_Click" />
+                                                         IsChecked="{Binding AncOffOn, Mode=TwoWay}" Click="HomeCardNoise_Click">
+                                                <Viewbox StretchDirection="DownOnly">
+                                                    <TextBlock Text="{DynamicResource S.AncOff}" />
+                                                </Viewbox>
+                                            </RadioButton>
                                             <RadioButton Grid.Column="2" Style="{StaticResource SegmentPill}" Tag="Ambient" Padding="4,0" FontSize="12.5"
-                                                         Content="{Binding AmbientLabel}"
-                                                         IsChecked="{Binding AmbientOn, Mode=TwoWay}" Click="HomeCardNoise_Click" />
+                                                         IsChecked="{Binding AmbientOn, Mode=TwoWay}" Click="HomeCardNoise_Click">
+                                                <Viewbox StretchDirection="DownOnly">
+                                                    <TextBlock Text="{Binding AmbientLabel}" />
+                                                </Viewbox>
+                                            </RadioButton>
                                         </Grid>
                                     </Border>
 
@@ -309,11 +318,11 @@
                                     </Border>
 
                                     <!-- Paired Bluetooth device that isn't connected -->
-                                    <Button Visibility="{Binding ConnectVis}" HorizontalAlignment="Stretch" Padding="10,5" Margin="0,0,0,8"
-                                            Tag="Connect" Click="HomeCardConnect_Click">
+                                    <Button Visibility="{Binding ConnectVis}" HorizontalAlignment="Center" Padding="14,4" Margin="0,0,0,8"
+                                            FontSize="12.5" Tag="Connect" Click="HomeCardConnect_Click">
                                         <StackPanel Orientation="Horizontal">
-                                            <TextBlock Text="&#xE702;" FontFamily="{StaticResource IconFont}" FontSize="12"
-                                                       Margin="0,0,7,0" VerticalAlignment="Center" />
+                                            <TextBlock Text="&#xE702;" FontFamily="{StaticResource IconFont}" FontSize="11"
+                                                       Margin="0,0,6,0" VerticalAlignment="Center" />
                                             <TextBlock Text="{DynamicResource S.Connect}" VerticalAlignment="Center" />
                                         </StackPanel>
                                     </Button>

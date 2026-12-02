@@ -150,8 +150,8 @@ public sealed class HomeControlCentreTests
                 PumpDispatcher();
                 Assert.Equal(Visibility.Visible, win.HomePage.Visibility);
 
-                // Now strip: connected count.
-                Assert.Equal(Loc.F("HomeConnectedCount", 3, 4), win.HomePage.HomeConnectedText.Text);
+                // Connected count lives in the Home header subtitle.
+                Assert.Equal(Loc.F("HomeConnectedCount", 3, 4), win.HomePage.HomeSubtitleText.Text);
                 Assert.Equal(Visibility.Collapsed, win.HomePage.HomeProfileRow.Visibility);
 
                 // Edit mode hides the quick controls; leaving it brings them back.

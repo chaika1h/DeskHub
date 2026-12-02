@@ -313,7 +313,7 @@ internal static class Loc
         ["HiddenOnHomeBadge"] = ("Hidden", "Gizli"),
         ["HomeHiddenLabel"] = ("Hidden from Home:", "Ana sayfada gizli:"),
         ["HomeConnectedCount"] = ("{0} of {1} devices connected", "{1} cihazdan {0} tanesi bağlı"),
-        ["HomeNoDevicesShort"] = ("No devices added yet", "Henüz cihaz eklenmedi"),
+        ["AudioOutputHint"] = ("Where Windows plays sound", "Windows'un sesi çaldığı aygıt"),
         ["HomeOutputBadge"] = ("Output", "Çıkış"),
         ["HomeProfileActive"] = ("Auto-Profile active: {0}", "Otomatik profil etkin: {0}"),
         ["RemoveDevice"] = ("Remove from DeskHub", "DeskHub'dan kaldır"),
