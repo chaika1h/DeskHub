@@ -99,7 +99,7 @@
                             </Grid.ColumnDefinitions>
                             <TextBlock Text="&#xE790;" Style="{StaticResource RowIcon}" />
                             <TextBlock Grid.Column="1" Text="{DynamicResource S.Theme}" Style="{StaticResource RowTitle}" VerticalAlignment="Center" />
-                            <ComboBox x:Name="ThemeCombo" Grid.Column="2" MinWidth="224" VerticalAlignment="Center"
+                            <ComboBox x:Name="ThemeCombo" Grid.Column="2" Width="178" VerticalAlignment="Center"
                                       DisplayMemberPath="Label" SelectionChanged="ThemeCombo_SelectionChanged" />
                         </Grid>
 
@@ -113,7 +113,7 @@
                             </Grid.ColumnDefinitions>
                             <TextBlock Text="&#xF2B7;" Style="{StaticResource RowIcon}" />
                             <TextBlock Grid.Column="1" Text="{DynamicResource S.Language}" Style="{StaticResource RowTitle}" VerticalAlignment="Center" />
-                            <ComboBox x:Name="LanguageCombo" Grid.Column="2" MinWidth="224" VerticalAlignment="Center"
+                            <ComboBox x:Name="LanguageCombo" Grid.Column="2" Width="178" VerticalAlignment="Center"
                                       DisplayMemberPath="Label" SelectionChanged="LanguageCombo_SelectionChanged" />
                         </Grid>
 
@@ -126,11 +126,11 @@
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <TextBlock Text="&#xE7F4;" Style="{StaticResource RowIcon}" />
-                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,8,0">
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,10,0">
                                 <TextBlock Text="{DynamicResource S.TrayIconDisplay}" Style="{StaticResource RowTitle}" />
                                 <TextBlock Text="{DynamicResource S.TrayIconDisplayHint}" Style="{StaticResource RowDescription}" />
                             </StackPanel>
-                            <ComboBox x:Name="TrayPinCombo" Grid.Column="2" MinWidth="224" VerticalAlignment="Center"
+                            <ComboBox x:Name="TrayPinCombo" Grid.Column="2" Width="178" VerticalAlignment="Center"
                                       DisplayMemberPath="Label" SelectionChanged="TrayPinCombo_SelectionChanged" />
                         </Grid>
 
