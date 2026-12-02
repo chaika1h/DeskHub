@@ -125,7 +125,6 @@ public partial class BudsPageView : UserControl
         PageUiHelpers.AnimateBar(BudsRightBar, rightBat ?? 0);
         PageUiHelpers.SetBarBrush(BudsRightBar, rightBat, warnAt, rightActive);
 
-        PageUiHelpers.ApplyBuiltInArt(BudsCaseImage, "buds2_case", caseActive, offlineOpacity: 0.40);
         BudsCaseBattery.Text = caseBat is { } cb ? Loc.Percent(cb) : "—";
         BudsCaseStatus.Text = connected && s.IsCaseCharging ? Loc.T("Charging") : " ";
         PageUiHelpers.AnimateBar(BudsCaseBar, caseBat ?? 0);

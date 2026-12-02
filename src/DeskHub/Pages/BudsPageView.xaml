@@ -91,17 +91,9 @@
                         </StackPanel>
                     </Grid>
 
-                    <!-- Charging Case -->
+                    <!-- Charging Case (text + bar only, like the other device pages) -->
                     <Grid Grid.Column="4">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="52" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-                        <Image x:Name="BudsCaseImage" Width="48" Height="48" VerticalAlignment="Center" HorizontalAlignment="Left"
-                               Source="pack://application:,,,/DeskHub;component/Assets/Devices/buds2_case.png"
-                               RenderOptions.BitmapScalingMode="HighQuality"
-                               Effect="{StaticResource ProductShadowSmall}" />
-                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="8,0,0,0">
+                        <StackPanel VerticalAlignment="Center">
                             <Grid>
                                 <TextBlock Text="{DynamicResource S.CaseBattery}" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" VerticalAlignment="Bottom" />
                                 <TextBlock x:Name="BudsCaseBattery" Text="—" FontSize="19" FontWeight="SemiBold" HorizontalAlignment="Right" />
