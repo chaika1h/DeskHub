@@ -202,7 +202,7 @@
                             </Grid.ColumnDefinitions>
                             <TextBlock Text="&#xE9E9;" Style="{StaticResource RowIcon}" />
                             <TextBlock Grid.Column="1" Text="{DynamicResource S.Equalizer}" Style="{StaticResource RowTitle}" VerticalAlignment="Center" />
-                            <ComboBox x:Name="BudsEqCombo" Grid.Column="2" MinWidth="188" VerticalAlignment="Center"
+                            <ComboBox x:Name="BudsEqCombo" Grid.Column="2" MinWidth="168" VerticalAlignment="Center"
                                       DisplayMemberPath="Label" SelectionChanged="BudsEqCombo_SelectionChanged" />
                         </Grid>
 
