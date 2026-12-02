@@ -194,6 +194,31 @@ internal sealed class AudioEndpointService : IDisposable
         return best;
     }
 
+    /// <summary>
+    /// Picks the best connected audio device matching <paramref name="predicate"/>:
+    /// prefers whichever matching device is currently the default Windows playback output,
+    /// falling back to the first matching device in list order.
+    /// </summary>
+    public DeskDevice? PickPreferredAudioDevice(IEnumerable<DeskDevice> devices, Func<DeskDevice, bool> predicate)
+    {
+        var matching = devices.Where(d => d.Connected && predicate(d)).ToList();
+        if (matching.Count == 0) return null;
+        if (matching.Count == 1) return matching[0];
+
+        var endpoints = GetPlaybackDevices();
+        if (endpoints.Count > 0)
+        {
+            foreach (var dev in matching)
+            {
+                if (FindMatchingEndpoint(dev, endpoints) is { IsDefault: true })
+                {
+                    return dev;
+                }
+            }
+        }
+        return matching[0];
+    }
+
     private static string? ReadFriendlyName(IMMDevice dev)
     {
         if (dev.OpenPropertyStore(0 /* STGM_READ */, out var store) != 0 || store is null)

@@ -17,6 +17,10 @@ public static class BudsConstants
 
     public const int MinAmbientVolume = 0;
     public const int MaxAmbientVolume = 2;
+
+    public const int MinAudioBalance = 0;
+    public const int CenterAudioBalance = 16;
+    public const int MaxAudioBalance = 32;
 }
 
 /// <summary>Noise control modes on Galaxy Buds 2.</summary>
@@ -36,6 +40,15 @@ public enum BudsEqPreset : byte
     Dynamic = 3,
     Clear = 4,
     TrebleBoost = 5,
+}
+
+/// <summary>Touch-and-hold action mapping for each earbud (Samsung StandardTouchMap).</summary>
+public enum BudsTouchHoldAction : byte
+{
+    VoiceAssistant = 1,
+    NoiseControl = 2,
+    Volume = 3,
+    Spotify = 4,
 }
 
 /// <summary>Placement / wearing state reported for each earbud.</summary>
@@ -72,11 +85,18 @@ public sealed record BudsState
     public BudsPlacement PlacementRight { get; init; } = BudsPlacement.Disconnected;
     public BudsNoiseMode? NoiseMode { get; init; }
     public int AmbientVolume { get; init; } = 1;
+    public bool ExtraHighAmbient { get; init; }
+    public bool NoiseControlsWithOneEarbud { get; init; }
     public BudsEqPreset EqPreset { get; init; } = BudsEqPreset.Normal;
+    public int AudioBalance { get; init; } = BudsConstants.CenterAudioBalance;
     public bool GamingMode { get; init; }
     public BudsTouchConfig Touch { get; init; } = new();
+    public BudsTouchHoldAction TouchHoldLeft { get; init; } = BudsTouchHoldAction.NoiseControl;
+    public BudsTouchHoldAction TouchHoldRight { get; init; } = BudsTouchHoldAction.NoiseControl;
+    public bool OutsideDoubleTap { get; init; }
     public bool SeamlessConnection { get; init; }
     public bool FindMyEarbudsActive { get; init; }
+    public string? FirmwareVersion { get; init; }
     public int Revision { get; init; }
 
     /// <summary>Lowest connected earbud battery, for summary badges and notifications.</summary>
@@ -103,14 +123,20 @@ public static class BudsMsgIds
     public const byte Ack = 66;
     public const byte StatusUpdated = 96;
     public const byte ExtendedStatusUpdated = 97;
+    public const byte VersionInfo = 99;
+    public const byte SetAncWithOneEarbud = 111;
     public const byte NoiseControlsUpdate = 119;
     public const byte NoiseControls = 120;
     public const byte AmbientVolume = 132;
     public const byte AdjustSoundSync = 133; // Gaming / Low Latency mode
     public const byte Equalizer = 134;
     public const byte ManagerInfo = 136;
+    public const byte SetHearingEnhancements = 143; // L/R audio balance (0..32, center 16)
     public const byte LockTouchpad = 144;
     public const byte TouchUpdated = 145;
+    public const byte SetTouchpadOption = 146; // Left & right touch-and-hold actions
+    public const byte OutsideDoubleTap = 149; // Double-tap earbud edge for volume
+    public const byte ExtraHighAmbient = 150; // Extra-loud ambient sound
     public const byte FindMyEarbudsStart = 160;
     public const byte FindMyEarbudsStop = 161;
     public const byte SetSeamlessConnection = 175;

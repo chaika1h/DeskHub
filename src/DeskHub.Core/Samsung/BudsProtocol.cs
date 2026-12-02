@@ -19,11 +19,29 @@ public static class BudsProtocol
     public static byte[] BuildSetAmbientVolume(int level) =>
         BudsFrame.Encode(BudsMsgIds.AmbientVolume, [(byte)Math.Clamp(level, BudsConstants.MinAmbientVolume, BudsConstants.MaxAmbientVolume)]);
 
+    public static byte[] BuildSetExtraHighAmbient(bool enabled) =>
+        BudsFrame.Encode(BudsMsgIds.ExtraHighAmbient, [enabled ? (byte)1 : (byte)0]);
+
+    public static byte[] BuildSetAncWithOneEarbud(bool enabled) =>
+        BudsFrame.Encode(BudsMsgIds.SetAncWithOneEarbud, [enabled ? (byte)1 : (byte)0]);
+
     public static byte[] BuildSetEqualizer(BudsEqPreset preset) =>
         BudsFrame.Encode(BudsMsgIds.Equalizer, [(byte)preset]);
 
+    public static byte[] BuildSetAudioBalance(int balance) =>
+        BudsFrame.Encode(BudsMsgIds.SetHearingEnhancements, [(byte)Math.Clamp(balance, BudsConstants.MinAudioBalance, BudsConstants.MaxAudioBalance)]);
+
     public static byte[] BuildSetGamingMode(bool enabled) =>
         BudsFrame.Encode(BudsMsgIds.AdjustSoundSync, [enabled ? (byte)1 : (byte)0]);
+
+    public static byte[] BuildSetTouchpadOptions(BudsTouchHoldAction left, BudsTouchHoldAction right) =>
+        BudsFrame.Encode(BudsMsgIds.SetTouchpadOption, [(byte)left, (byte)right]);
+
+    public static byte[] BuildSetOutsideDoubleTap(bool enabled) =>
+        BudsFrame.Encode(BudsMsgIds.OutsideDoubleTap, [enabled ? (byte)1 : (byte)0]);
+
+    public static byte[] BuildRequestVersionInfo() =>
+        BudsFrame.Encode(BudsMsgIds.VersionInfo);
 
     /// <summary>
     /// Locks or unlocks the touchpad while preserving the user's per-gesture flags
@@ -73,20 +91,30 @@ public static class BudsProtocol
 
     // ---- incoming state updates ----------------------------------------------
 
-    public static BudsMessageResult ApplyMessage(BudsState current, BudsMessage msg)
+    public static BudsMessageResult ApplyMessage(BudsState current, BudsMessage msg, string? modelId = null)
     {
         var p = msg.Payload;
         switch (msg.MsgId)
         {
             case BudsMsgIds.ExtendedStatusUpdated:
             {
-                var next = ParseExtendedStatus(current, p);
+                var next = ParseExtendedStatus(current, p, modelId);
                 var noiseChanged = current.NoiseMode is not null && next.NoiseMode is not null && current.NoiseMode != next.NoiseMode;
                 return new(next, noiseChanged);
             }
 
             case BudsMsgIds.StatusUpdated:
                 return new(ParseStatus(current, p), false);
+
+            case BudsMsgIds.VersionInfo:
+            {
+                var fw = ParseVersionInfo(p, modelId);
+                if (!string.IsNullOrEmpty(fw))
+                {
+                    return new(current with { FirmwareVersion = fw }, false);
+                }
+                break;
+            }
 
             case BudsMsgIds.NoiseControlsUpdate:
                 if (p.Length >= 1 && Enum.IsDefined(typeof(BudsNoiseMode), p[0]))
@@ -150,6 +178,24 @@ public static class BudsProtocol
             case BudsMsgIds.AmbientVolume:
                 return new(current with { AmbientVolume = Math.Clamp((int)val, BudsConstants.MinAmbientVolume, BudsConstants.MaxAmbientVolume) }, false);
 
+            case BudsMsgIds.ExtraHighAmbient:
+                return new(current with { ExtraHighAmbient = val == 1 }, false);
+
+            case BudsMsgIds.SetAncWithOneEarbud:
+                return new(current with { NoiseControlsWithOneEarbud = val == 1 }, false);
+
+            case BudsMsgIds.OutsideDoubleTap:
+                return new(current with { OutsideDoubleTap = val == 1 }, false);
+
+            case BudsMsgIds.SetTouchpadOption:
+                if (p.Length >= 3)
+                {
+                    var left = Enum.IsDefined(typeof(BudsTouchHoldAction), p[1]) ? (BudsTouchHoldAction)p[1] : current.TouchHoldLeft;
+                    var right = Enum.IsDefined(typeof(BudsTouchHoldAction), p[2]) ? (BudsTouchHoldAction)p[2] : current.TouchHoldRight;
+                    return new(current with { TouchHoldLeft = left, TouchHoldRight = right }, false);
+                }
+                break;
+
             case BudsMsgIds.AdjustSoundSync:
                 return new(current with { GamingMode = val == 1 }, false);
 
@@ -161,7 +207,7 @@ public static class BudsProtocol
         return new(current, false);
     }
 
-    private static BudsState ParseExtendedStatus(BudsState current, byte[] p)
+    private static BudsState ParseExtendedStatus(BudsState current, byte[] p, string? modelId)
     {
         if (p.Length < 13)
         {
@@ -177,6 +223,12 @@ public static class BudsProtocol
         var gamingMode = p[8] == 1;
         var eq = Enum.IsDefined(typeof(BudsEqPreset), p[9]) ? (BudsEqPreset)p[9] : current.EqPreset;
         var touch = ParseTouchByte(p[10]);
+
+        var rawTouchL = (byte)((p[11] & 0xF0) >> 4);
+        var rawTouchR = (byte)(p[11] & 0x0F);
+        var touchHoldL = Enum.IsDefined(typeof(BudsTouchHoldAction), rawTouchL) ? (BudsTouchHoldAction)rawTouchL : current.TouchHoldLeft;
+        var touchHoldR = Enum.IsDefined(typeof(BudsTouchHoldAction), rawTouchR) ? (BudsTouchHoldAction)rawTouchR : current.TouchHoldRight;
+
         var noise = Enum.IsDefined(typeof(BudsNoiseMode), p[12]) ? (BudsNoiseMode)p[12] : current.NoiseMode;
 
         var seamless = p.Length > 19 ? p[19] == 0 : current.SeamlessConnection;
@@ -184,10 +236,24 @@ public static class BudsProtocol
             ? Math.Clamp((int)p[23], BudsConstants.MinAmbientVolume, BudsConstants.MaxAmbientVolume)
             : current.AmbientVolume;
 
+        var isBuds2Layout = string.IsNullOrEmpty(modelId) || string.Equals(modelId, "buds2", StringComparison.OrdinalIgnoreCase);
+        var audioBalance = isBuds2Layout && p.Length > 25
+            ? Math.Clamp((int)p[25], BudsConstants.MinAudioBalance, BudsConstants.MaxAudioBalance)
+            : current.AudioBalance;
+        var extraHighAmbient = isBuds2Layout && p.Length > 26
+            ? p[26] == 1
+            : current.ExtraHighAmbient;
+        var ancOneEarbud = isBuds2Layout && revision >= 3 && p.Length > 28
+            ? p[28] == 1
+            : current.NoiseControlsWithOneEarbud;
+        var outsideDoubleTap = isBuds2Layout && revision >= 5 && p.Length > 32
+            ? p[32] == 1
+            : current.OutsideDoubleTap;
+
         var isLeftCharging = current.IsLeftCharging;
         var isRightCharging = current.IsRightCharging;
         var isCaseCharging = current.IsCaseCharging;
-        if (revision >= 10 && p.Length > 36)
+        if (isBuds2Layout && revision >= 10 && p.Length > 36)
         {
             var charging = p[36];
             isLeftCharging = (charging & 0x10) != 0;
@@ -207,14 +273,67 @@ public static class BudsProtocol
             PlacementRight = placementR,
             GamingMode = gamingMode,
             EqPreset = eq,
+            AudioBalance = audioBalance,
             Touch = touch,
+            TouchHoldLeft = touchHoldL,
+            TouchHoldRight = touchHoldR,
+            OutsideDoubleTap = outsideDoubleTap,
             NoiseMode = noise,
+            NoiseControlsWithOneEarbud = ancOneEarbud,
             SeamlessConnection = seamless,
             AmbientVolume = ambientVol,
+            ExtraHighAmbient = extraHighAmbient,
             IsLeftCharging = isLeftCharging,
             IsRightCharging = isRightCharging,
             IsCaseCharging = isCaseCharging,
         };
+    }
+
+    private static readonly string[] SwYears = ["O", "P", "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z"];
+    private static readonly string[] SwMonths = ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L"];
+    private static readonly string[] SwRelChars =
+    [
+        "0", "1", "2", "3", "4", "5", "6", "7", "8", "9",
+        "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M",
+        "N", "O", "P", "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z",
+    ];
+
+    /// <summary>Decodes Samsung VERSION_INFO (MsgId 99) into a human-readable firmware build string (e.g. R177XXU0AXB1).</summary>
+    public static string? ParseVersionInfo(byte[] p, string? modelId = null)
+    {
+        if (p.Length < 8)
+        {
+            return null;
+        }
+
+        // Prefer left bud SW bytes [2..4], fall back to right bud SW bytes [5..7] if left is disconnected/zeroed.
+        var start = (p[2] != 0 || p[3] != 0 || p[4] != 0) ? 2 : 5;
+        if (p[start] == 0 && p[start + 1] == 0 && p[start + 2] == 0)
+        {
+            return null;
+        }
+
+        var variant = p[start] == 0 ? "E" : "U";
+        var yearIdx = (p[start + 1] & 0xF0) >> 4;
+        var monthIdx = p[start + 1] & 0x0F;
+        var relIdx = p[start + 2];
+        if (yearIdx >= SwYears.Length || monthIdx >= SwMonths.Length || relIdx >= SwRelChars.Length)
+        {
+            return null;
+        }
+
+        var prefix = modelId?.ToLowerInvariant() switch
+        {
+            "buds2-pro" => "510",
+            "buds-pro" => "190",
+            "buds-fe" => "400",
+            "buds-live" => "180",
+            "buds-plus" => "175",
+            "buds3" => "530",
+            "buds3-pro" => "630",
+            _ => "177",
+        };
+        return $"R{prefix}XX{variant}0A{SwYears[yearIdx]}{SwMonths[monthIdx]}{SwRelChars[relIdx]}";
     }
 
     private static BudsState ParseStatus(BudsState current, byte[] p)

@@ -454,7 +454,8 @@ public partial class App : Application
         {
             return;
         }
-        var result = await _devices.CycleActiveAncAsync();
+        var preferred = _audio?.PickPreferredAudioDevice(_devices.Devices, d => d.SupportsAncCycle);
+        var result = await _devices.CycleActiveAncAsync(preferred);
         if (result is null || !_settings.ShowAncOsd)
         {
             return;
@@ -468,7 +469,8 @@ public partial class App : Application
         {
             return;
         }
-        var result = await _devices.ToggleActiveGamingModeAsync();
+        var preferred = _audio?.PickPreferredAudioDevice(_devices.Devices, d => d.SupportsGamingToggle);
+        var result = await _devices.ToggleActiveGamingModeAsync(preferred);
         if (result is null || !_settings.ShowAncOsd)
         {
             return;

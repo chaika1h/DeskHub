@@ -17,6 +17,7 @@ internal sealed class GalaxyBudsService : IDisposable
     private readonly AppSettings _settings;
     private readonly ulong _targetAddress;
     private readonly string _defaultName;
+    private readonly string _modelId;
     private readonly Dispatcher _dispatcher = Dispatcher.CurrentDispatcher;
     private readonly DispatcherTimer _discoveryTimer;
     private readonly BudsFrameDecoder _decoder = new();
@@ -32,6 +33,7 @@ internal sealed class GalaxyBudsService : IDisposable
     private bool _connectNotified;
     private bool _receivedExtendedStatus;
     private bool _managerInfoSent;
+    private bool _versionRequested;
     private bool _lowLeftNotified;
     private bool _lowRightNotified;
     private bool _disposed;
@@ -39,11 +41,12 @@ internal sealed class GalaxyBudsService : IDisposable
     private DateTime _lastQuickSyncUtc = DateTime.MinValue;
     private BudsState _state = new();
 
-    public GalaxyBudsService(AppSettings settings, ulong targetAddress = 0, string defaultName = "Galaxy Buds 2")
+    public GalaxyBudsService(AppSettings settings, ulong targetAddress = 0, string defaultName = "Galaxy Buds 2", string modelId = "buds2")
     {
         _settings = settings;
         _targetAddress = targetAddress;
         _defaultName = string.IsNullOrWhiteSpace(defaultName) ? "Galaxy Buds 2" : defaultName;
+        _modelId = string.IsNullOrWhiteSpace(modelId) ? "buds2" : modelId;
         _deviceName = _defaultName;
         _address = targetAddress;
         _discoveryTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = DiscoveryInterval };
@@ -226,6 +229,7 @@ internal sealed class GalaxyBudsService : IDisposable
                 _connectNotified = false;
                 _receivedExtendedStatus = false;
                 _managerInfoSent = false;
+                _versionRequested = false;
             }
 
             DeviceLog.Write("Galaxy Buds 2: RFCOMM connected");
@@ -286,6 +290,23 @@ internal sealed class GalaxyBudsService : IDisposable
         });
     }
 
+    private void RequestVersionInfoAsync()
+    {
+        _versionRequested = true;
+        _ = Task.Run(() =>
+        {
+            try
+            {
+                Thread.Sleep(120);
+                SendFrame(BudsProtocol.BuildRequestVersionInfo());
+            }
+            catch (Exception ex)
+            {
+                DeviceLog.Write($"Galaxy Buds 2: VersionInfo request failed ({ex.Message})");
+            }
+        });
+    }
+
     private void ReadLoop(RfcommConnection conn, CancellationToken token)
     {
         var buffer = new byte[1024];
@@ -334,9 +355,13 @@ internal sealed class GalaxyBudsService : IDisposable
             {
                 SendManagerInfoAsync();
             }
+            if (!_versionRequested)
+            {
+                RequestVersionInfoAsync();
+            }
         }
 
-        if (msg.MsgId is BudsMsgIds.ExtendedStatusUpdated or BudsMsgIds.NoiseControlsUpdate or BudsMsgIds.Ack)
+        if (msg.MsgId is BudsMsgIds.ExtendedStatusUpdated or BudsMsgIds.NoiseControlsUpdate or BudsMsgIds.Ack or BudsMsgIds.VersionInfo)
         {
             var preview = msg.Payload.Length > 0
                 ? Convert.ToHexString(msg.Payload, 0, Math.Min(msg.Payload.Length, 16))
@@ -346,7 +371,7 @@ internal sealed class GalaxyBudsService : IDisposable
 
         _dispatcher.BeginInvoke(() =>
         {
-            var result = BudsProtocol.ApplyMessage(_state, msg);
+            var result = BudsProtocol.ApplyMessage(_state, msg, _modelId);
             _state = result.State;
 
             if (!_connectNotified && (_state.BatteryLeft is not null || _state.BatteryRight is not null))
@@ -570,6 +595,107 @@ internal sealed class GalaxyBudsService : IDisposable
         }
     }
 
+    public async Task<bool> SetExtraHighAmbientAsync(bool enabled)
+    {
+        if (!_connected)
+        {
+            return false;
+        }
+        try
+        {
+            await Task.Run(() => SendFrame(BudsProtocol.BuildSetExtraHighAmbient(enabled)));
+            _state = _state with { ExtraHighAmbient = enabled };
+            Changed?.Invoke(this, EventArgs.Empty);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            DeviceLog.Write($"Galaxy Buds 2 set extra high ambient failed: {ex.Message}");
+            return false;
+        }
+    }
+
+    public async Task<bool> SetAncWithOneEarbudAsync(bool enabled)
+    {
+        if (!_connected)
+        {
+            return false;
+        }
+        try
+        {
+            await Task.Run(() => SendFrame(BudsProtocol.BuildSetAncWithOneEarbud(enabled)));
+            _state = _state with { NoiseControlsWithOneEarbud = enabled };
+            Changed?.Invoke(this, EventArgs.Empty);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            DeviceLog.Write($"Galaxy Buds 2 set ANC with one earbud failed: {ex.Message}");
+            return false;
+        }
+    }
+
+    public async Task<bool> SetAudioBalanceAsync(int balance)
+    {
+        if (!_connected)
+        {
+            return false;
+        }
+        var clamped = Math.Clamp(balance, BudsConstants.MinAudioBalance, BudsConstants.MaxAudioBalance);
+        try
+        {
+            await Task.Run(() => SendFrame(BudsProtocol.BuildSetAudioBalance(clamped)));
+            _state = _state with { AudioBalance = clamped };
+            Changed?.Invoke(this, EventArgs.Empty);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            DeviceLog.Write($"Galaxy Buds 2 set audio balance failed: {ex.Message}");
+            return false;
+        }
+    }
+
+    public async Task<bool> SetTouchHoldOptionsAsync(BudsTouchHoldAction left, BudsTouchHoldAction right)
+    {
+        if (!_connected)
+        {
+            return false;
+        }
+        try
+        {
+            await Task.Run(() => SendFrame(BudsProtocol.BuildSetTouchpadOptions(left, right)));
+            _state = _state with { TouchHoldLeft = left, TouchHoldRight = right };
+            Changed?.Invoke(this, EventArgs.Empty);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            DeviceLog.Write($"Galaxy Buds 2 set touch hold options failed: {ex.Message}");
+            return false;
+        }
+    }
+
+    public async Task<bool> SetOutsideDoubleTapAsync(bool enabled)
+    {
+        if (!_connected)
+        {
+            return false;
+        }
+        try
+        {
+            await Task.Run(() => SendFrame(BudsProtocol.BuildSetOutsideDoubleTap(enabled)));
+            _state = _state with { OutsideDoubleTap = enabled };
+            Changed?.Invoke(this, EventArgs.Empty);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            DeviceLog.Write($"Galaxy Buds 2 set outside double-tap failed: {ex.Message}");
+            return false;
+        }
+    }
+
     public async Task<bool> SetFindMyEarbudsAsync(bool start)
     {
         if (!_connected)
@@ -618,6 +744,7 @@ internal sealed class GalaxyBudsService : IDisposable
             _connectNotified = false;
             _receivedExtendedStatus = false;
             _managerInfoSent = false;
+            _versionRequested = false;
         }
         try { cts?.Cancel(); } catch (ObjectDisposedException) { }
         cts?.Dispose();

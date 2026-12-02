@@ -65,6 +65,7 @@ public partial class CmfPageView : UserControl
         {
             CmfEqCombo.ItemsSource = new List<Choice<NothingEqPreset>>
             {
+                new(NothingEqPreset.DiracOpteo, Loc.T("EqDirac")),
                 new(NothingEqPreset.Pop, Loc.T("EqPop")),
                 new(NothingEqPreset.Rock, Loc.T("EqRock")),
                 new(NothingEqPreset.Electronic, Loc.T("EqElectronic")),
@@ -99,6 +100,7 @@ public partial class CmfPageView : UserControl
 
         var supportsSpatial = dev.NothingSpec?.SupportsSpatial ?? true;
         var supportsPersonal = dev.NothingSpec?.SupportsPersonalSound ?? true;
+        var supportsCustomEq = dev.NothingSpec?.SupportsCustomEq ?? true;
         CmfSpatialSection.Visibility = supportsSpatial ? Visibility.Visible : Visibility.Collapsed;
         CmfPersonalRow.Visibility = supportsPersonal ? Visibility.Visible : Visibility.Collapsed;
         CmfPersonalDivider.Visibility = supportsPersonal ? Visibility.Visible : Visibility.Collapsed;
@@ -130,7 +132,7 @@ public partial class CmfPageView : UserControl
             UpdateStrengthTicks(strengthIndex);
 
             PageUiHelpers.SelectEnum(CmfEqCombo, s.EqPreset);
-            PageUiHelpers.SetPanelRevealed(CmfCustomEqPanel, connected && s.EqPreset == NothingEqPreset.Custom);
+            PageUiHelpers.SetPanelRevealed(CmfCustomEqPanel, connected && supportsCustomEq && s.EqPreset == NothingEqPreset.Custom);
             CmfBassSlider.Value = s.CustomEq.Bass;
             CmfMidSlider.Value = s.CustomEq.Mid;
             CmfTrebleSlider.Value = s.CustomEq.Treble;
@@ -233,6 +235,26 @@ public partial class CmfPageView : UserControl
         UpdateCustomEqLabels();
         _customEqDebounce.Stop();
         _customEqDebounce.Start();
+    }
+
+    private async void CmfCustomEqReset_Click(object sender, RoutedEventArgs e)
+    {
+        _customEqDebounce.Stop();
+        _updating = true;
+        try
+        {
+            CmfBassSlider.Value = 0;
+            CmfMidSlider.Value = 0;
+            CmfTrebleSlider.Value = 0;
+            UpdateCustomEqLabels();
+        }
+        finally
+        {
+            _updating = false;
+        }
+
+        if (_device?.Nothing is { } svc && !await svc.SetCustomEqAsync(NothingCustomEq.Flat))
+            _host?.ShowBannerMessage(Loc.T("CommandFailed"), PageMessageKind.Error);
     }
 
     private async void CmfSpatialPill_Click(object sender, RoutedEventArgs e)

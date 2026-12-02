@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Threading;
 using DeskHub.Core.Samsung;
 using DeskHub.Services;
 
@@ -7,6 +8,7 @@ namespace DeskHub.Pages;
 
 public partial class BudsPageView : UserControl
 {
+    private readonly DispatcherTimer _balanceDebounce;
     private AppSettings? _settings;
     private IPageHost? _host;
     private DeskDevice? _device;
@@ -24,7 +26,17 @@ public partial class BudsPageView : UserControl
             _updating = false;
         }
 
-        PageUiHelpers.IgnoreMouseWheelWhenClosed(BudsEqCombo);
+        PageUiHelpers.IgnoreMouseWheelWhenClosed(BudsEqCombo, BudsTouchHoldLeftCombo, BudsTouchHoldRightCombo);
+
+        _balanceDebounce = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(140) };
+        _balanceDebounce.Tick += async (_, _) =>
+        {
+            _balanceDebounce.Stop();
+            if (_device?.Buds is not { } svc) return;
+            var val = Math.Clamp((int)Math.Round(BudsBalanceSlider.Value), BudsConstants.MinAudioBalance, BudsConstants.MaxAudioBalance);
+            if (!await svc.SetAudioBalanceAsync(val))
+                _host?.ShowBannerMessage(Loc.T("CommandFailed"), PageMessageKind.Error);
+        };
     }
 
     internal void Initialize(AppSettings settings, IPageHost host)
@@ -32,6 +44,8 @@ public partial class BudsPageView : UserControl
         _settings = settings;
         _host = host;
     }
+
+    internal void StopTimers() => _balanceDebounce.Stop();
 
     internal void PopulateChoices()
     {
@@ -46,6 +60,22 @@ public partial class BudsPageView : UserControl
                 new(BudsEqPreset.Dynamic, Loc.T("EqDynamic")),
                 new(BudsEqPreset.Clear, Loc.T("EqClear")),
                 new(BudsEqPreset.TrebleBoost, Loc.T("EqTrebleBoost")),
+            };
+
+            BudsTouchHoldLeftCombo.ItemsSource = new List<Choice<BudsTouchHoldAction>>
+            {
+                new(BudsTouchHoldAction.NoiseControl, Loc.T("TouchHoldNoise")),
+                new(BudsTouchHoldAction.Volume, Loc.T("TouchHoldVolumeDown")),
+                new(BudsTouchHoldAction.VoiceAssistant, Loc.T("TouchHoldVoice")),
+                new(BudsTouchHoldAction.Spotify, Loc.T("TouchHoldSpotify")),
+            };
+
+            BudsTouchHoldRightCombo.ItemsSource = new List<Choice<BudsTouchHoldAction>>
+            {
+                new(BudsTouchHoldAction.NoiseControl, Loc.T("TouchHoldNoise")),
+                new(BudsTouchHoldAction.Volume, Loc.T("TouchHoldVolumeUp")),
+                new(BudsTouchHoldAction.VoiceAssistant, Loc.T("TouchHoldVoice")),
+                new(BudsTouchHoldAction.Spotify, Loc.T("TouchHoldSpotify")),
             };
         }
         finally
@@ -66,7 +96,8 @@ public partial class BudsPageView : UserControl
 
         BudsHeaderName.Text = dev.DisplayName;
         PageUiHelpers.ApplyHeaderArt(BudsHeaderImage, dev, connected);
-        BudsStatusText.Text = svc.StatusText;
+        var fwSuffix = connected && !string.IsNullOrEmpty(s.FirmwareVersion) ? $" · v{s.FirmwareVersion}" : string.Empty;
+        BudsStatusText.Text = svc.StatusText + fwSuffix;
         BudsDisconnectButton.Visibility = connected ? Visibility.Visible : Visibility.Collapsed;
         BudsConnectButton.Visibility = !connected && dev.Config.BluetoothAddress != 0 ? Visibility.Visible : Visibility.Collapsed;
         BudsOfflineHint.Visibility = connected ? Visibility.Collapsed : Visibility.Visible;
@@ -110,10 +141,21 @@ public partial class BudsPageView : UserControl
             PageUiHelpers.SetPanelRevealed(BudsAmbientVolPanel, connected && s.NoiseMode == BudsNoiseMode.Ambient);
             BudsAmbientVolSlider.Value = s.AmbientVolume;
             UpdateAmbientTicks(s.AmbientVolume);
+            BudsExtraAmbientCheck.IsChecked = s.ExtraHighAmbient;
+            BudsOneEarbudCheck.IsChecked = s.NoiseControlsWithOneEarbud;
 
             PageUiHelpers.SelectEnum(BudsEqCombo, (BudsEqPreset?)s.EqPreset);
+            BudsBalanceSlider.Value = s.AudioBalance;
+            UpdateBalanceBadge(s.AudioBalance);
             BudsGamingCheck.IsChecked = s.GamingMode;
+
             BudsTouchLockCheck.IsChecked = s.Touch.Locked;
+            PageUiHelpers.SelectEnum(BudsTouchHoldLeftCombo, (BudsTouchHoldAction?)s.TouchHoldLeft);
+            PageUiHelpers.SelectEnum(BudsTouchHoldRightCombo, (BudsTouchHoldAction?)s.TouchHoldRight);
+            BudsTouchHoldLeftCombo.IsEnabled = !s.Touch.Locked;
+            BudsTouchHoldRightCombo.IsEnabled = !s.Touch.Locked;
+            BudsEdgeTapCheck.IsChecked = s.OutsideDoubleTap;
+
             BudsSeamlessCheck.IsChecked = s.SeamlessConnection;
             BudsFindButton.Content = Loc.T(s.FindMyEarbudsActive ? "StopBeep" : "StartBeep");
         }
@@ -140,6 +182,18 @@ public partial class BudsPageView : UserControl
             ticks[i].SetResourceReference(TextBlock.ForegroundProperty,
                 i == level ? "AccentTextFillColorPrimaryBrush" : "TextFillColorSecondaryBrush");
         }
+    }
+
+    private void UpdateBalanceBadge(int balance)
+    {
+        if (BudsBalanceBadge is null || BudsBalanceResetBtn is null) return;
+        var offset = balance - BudsConstants.CenterAudioBalance;
+        BudsBalanceBadge.Text = offset == 0
+            ? Loc.T("BalanceCenter")
+            : offset < 0
+                ? $"L {-offset}"
+                : $"R {offset}";
+        BudsBalanceResetBtn.Visibility = offset != 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private async void RefreshBuds_Click(object sender, RoutedEventArgs e)
@@ -179,6 +233,18 @@ public partial class BudsPageView : UserControl
         }
     }
 
+    private async void BudsExtraAmbient_Click(object sender, RoutedEventArgs e)
+    {
+        if (_device?.Buds is { } svc && !await svc.SetExtraHighAmbientAsync(BudsExtraAmbientCheck.IsChecked == true))
+            _host?.ShowBannerMessage(Loc.T("CommandFailed"), PageMessageKind.Error);
+    }
+
+    private async void BudsOneEarbud_Click(object sender, RoutedEventArgs e)
+    {
+        if (_device?.Buds is { } svc && !await svc.SetAncWithOneEarbudAsync(BudsOneEarbudCheck.IsChecked == true))
+            _host?.ShowBannerMessage(Loc.T("CommandFailed"), PageMessageKind.Error);
+    }
+
     private async void BudsEqCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (!_updating && _device?.Buds is { } svc && BudsEqCombo.SelectedItem is Choice<BudsEqPreset> choice && choice.Value != svc.State.EqPreset)
@@ -186,6 +252,33 @@ public partial class BudsPageView : UserControl
             if (!await svc.SetEqPresetAsync(choice.Value))
                 _host?.ShowBannerMessage(Loc.T("CommandFailed"), PageMessageKind.Error);
         }
+    }
+
+    private void BudsBalanceSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        var val = Math.Clamp((int)Math.Round(e.NewValue), BudsConstants.MinAudioBalance, BudsConstants.MaxAudioBalance);
+        UpdateBalanceBadge(val);
+        if (_updating) return;
+        _balanceDebounce.Stop();
+        _balanceDebounce.Start();
+    }
+
+    private async void BudsBalanceReset_Click(object sender, RoutedEventArgs e)
+    {
+        _balanceDebounce.Stop();
+        _updating = true;
+        try
+        {
+            BudsBalanceSlider.Value = BudsConstants.CenterAudioBalance;
+            UpdateBalanceBadge(BudsConstants.CenterAudioBalance);
+        }
+        finally
+        {
+            _updating = false;
+        }
+
+        if (_device?.Buds is { } svc && !await svc.SetAudioBalanceAsync(BudsConstants.CenterAudioBalance))
+            _host?.ShowBannerMessage(Loc.T("CommandFailed"), PageMessageKind.Error);
     }
 
     private async void BudsGaming_Click(object sender, RoutedEventArgs e)
@@ -197,6 +290,30 @@ public partial class BudsPageView : UserControl
     private async void BudsTouchLock_Click(object sender, RoutedEventArgs e)
     {
         if (_device?.Buds is { } svc && !await svc.SetTouchpadLockAsync(BudsTouchLockCheck.IsChecked == true))
+            _host?.ShowBannerMessage(Loc.T("CommandFailed"), PageMessageKind.Error);
+    }
+
+    private async void BudsTouchHoldCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_updating || _device?.Buds is not { } svc) return;
+        if (BudsTouchHoldLeftCombo.SelectedItem is not Choice<BudsTouchHoldAction> left ||
+            BudsTouchHoldRightCombo.SelectedItem is not Choice<BudsTouchHoldAction> right)
+        {
+            return;
+        }
+
+        if (left.Value == svc.State.TouchHoldLeft && right.Value == svc.State.TouchHoldRight)
+        {
+            return;
+        }
+
+        if (!await svc.SetTouchHoldOptionsAsync(left.Value, right.Value))
+            _host?.ShowBannerMessage(Loc.T("CommandFailed"), PageMessageKind.Error);
+    }
+
+    private async void BudsEdgeTap_Click(object sender, RoutedEventArgs e)
+    {
+        if (_device?.Buds is { } svc && !await svc.SetOutsideDoubleTapAsync(BudsEdgeTapCheck.IsChecked == true))
             _host?.ShowBannerMessage(Loc.T("CommandFailed"), PageMessageKind.Error);
     }
 

@@ -119,6 +119,8 @@ internal sealed class CmfHeadphoneService : IDisposable
                 SendFrame(NothingProtocol.BuildReadSpatial(_ops.Next()));
                 Thread.Sleep(40);
                 SendFrame(NothingProtocol.BuildReadLowLatency(_ops.Next()));
+                Thread.Sleep(40);
+                SendFrame(NothingProtocol.BuildReadPersonalSound(_ops.Next()));
             }
             catch (Exception ex)
             {

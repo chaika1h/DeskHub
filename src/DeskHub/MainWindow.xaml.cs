@@ -47,8 +47,9 @@ public partial class MainWindow : Window, IPageHost
         };
         Deactivated += (_, _) => TitleCaption.SetResourceReference(TextBlock.ForegroundProperty, "TextFillColorDisabledBrush");
 
+        var app = (App)Application.Current;
         SidebarDevicesList.ItemsSource = _deviceVms;
-        HomePage.Initialize(_devices, this, _deviceVms);
+        HomePage.Initialize(_devices, this, _deviceVms, app.Audio);
         GenericBtPage.Initialize(_settings, this);
         AddDevicePage.Initialize(_devices, this);
         LogitechPage.Initialize(_settings, this);
@@ -70,21 +71,23 @@ public partial class MainWindow : Window, IPageHost
         SettingsPage.UpdateInstallCard();
         SettingsPage.LoadSettingsControls();
 
-        var app = (App)Application.Current;
         _devices.RosterChanged += OnRosterChanged;
         _devices.DeviceUpdated += OnDeviceUpdated;
         app.AvailableUpdateChanged += OnAvailableUpdateChanged;
         app.Profiles.ActiveProfileChanged += OnActiveProfileChanged;
+        app.Audio.AudioDevicesChanged += OnAudioDevicesChanged;
         Loc.Changed += OnLanguageChanged;
         Closed += (_, _) =>
         {
             _messageTimer.Stop();
             CmfPage.StopTimers();
+            BudsPage.StopTimers();
             SoundcorePage.StopTimers();
             _devices.RosterChanged -= OnRosterChanged;
             _devices.DeviceUpdated -= OnDeviceUpdated;
             app.AvailableUpdateChanged -= OnAvailableUpdateChanged;
             app.Profiles.ActiveProfileChanged -= OnActiveProfileChanged;
+            app.Audio.AudioDevicesChanged -= OnAudioDevicesChanged;
             Loc.Changed -= OnLanguageChanged;
         };
 
@@ -328,6 +331,11 @@ public partial class MainWindow : Window, IPageHost
                 ProfilesPage.UpdateView();
             }
         });
+    }
+
+    private void OnAudioDevicesChanged(object? sender, EventArgs e)
+    {
+        Dispatcher.BeginInvoke(() => HomePage.UpdateQuickAudioStrip());
     }
 
     private void UpdateProfilesPage()

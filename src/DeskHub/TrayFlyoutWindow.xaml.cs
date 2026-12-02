@@ -419,8 +419,24 @@ public partial class TrayFlyoutWindow : Window
         Grid.SetColumn(titleStack, 1);
         row.Children.Add(titleStack);
 
-        // Right: Battery % + subtle chevron
+        // Right: Battery % (+ charging bolt) + subtle chevron
         var rightStack = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        if (dev.IsChargingAny)
+        {
+            var bolt = new Path
+            {
+                Data = Geometry.Parse("M6,0.5 L1.5,7.2 L5.2,7.2 L4,12.5 L9.5,5.2 L5.8,5.2 Z"),
+                Width = 9,
+                Height = 11.5,
+                Stretch = Stretch.Uniform,
+                Margin = new Thickness(0, 0, 4, 0),
+                VerticalAlignment = VerticalAlignment.Center,
+                ToolTip = Loc.T("Charging"),
+            };
+            bolt.SetResourceReference(Shape.FillProperty, "SystemFillColorSuccessBrush");
+            rightStack.Children.Add(bolt);
+        }
+
         var batText = new TextBlock
         {
             Text = dev.BatteryDisplayText,
