@@ -121,9 +121,19 @@ public static class DeviceCatalog
         NothingAudioModels.FirstOrDefault(m => string.Equals(m.ModelId, modelId, StringComparison.OrdinalIgnoreCase))
         ?? NothingAudioModels[0];
 
+    public const string GenericSamsungBudsModelId = "buds-generic";
+
+    /// <summary>
+    /// Fallback for a Galaxy Buds model we don't recognise (by device ID or name). It is Experimental and is
+    /// deliberately not "buds2", so it never gets the verified badge or the Buds 2-only controls and commands.
+    /// Reuses the Buds 2 artwork, like the shared case image, as a neutral Galaxy Buds look.
+    /// </summary>
+    public static SamsungBudsSpec GenericSamsungBuds { get; } =
+        new(GenericSamsungBudsModelId, "Galaxy Buds", new HashSet<int>(), "buds2_hero", "buds2_left", "buds2_right");
+
     public static SamsungBudsSpec FindSamsungModel(string? modelId) =>
         SamsungBudsModels.FirstOrDefault(m => string.Equals(m.ModelId, modelId, StringComparison.OrdinalIgnoreCase))
-        ?? SamsungBudsModels[0];
+        ?? GenericSamsungBuds;
 
     public static SoundcoreModelProfile FindSoundcoreModel(string? modelId) =>
         SoundcoreModels.FindByModelId(modelId);
@@ -217,6 +227,6 @@ public static class DeviceCatalog
             return FindSamsungModel("buds-live");
         if (name.Contains("Buds+", StringComparison.OrdinalIgnoreCase))
             return FindSamsungModel("buds-plus");
-        return SamsungBudsModels[0];
+        return GenericSamsungBuds;
     }
 }
