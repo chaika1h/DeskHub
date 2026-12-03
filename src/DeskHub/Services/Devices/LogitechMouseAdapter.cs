@@ -41,6 +41,9 @@ internal sealed class LogitechMouseAdapter : IDeviceAdapter, IBatteryReporter, I
 
     public int LowBatteryThreshold => _settings.LogitechLowBatteryPercent;
 
+    /// <summary>What the mouse reported on its last probe; before that, the model's wired-only flag.</summary>
+    public bool HasBattery => Service.Snapshot is { } snap ? snap.HasBatteryFeature : !Spec.IsWiredOnly;
+
     public BatteryReading ReadBattery()
     {
         var pct = Service.Connected ? Service.Battery : (Service.ReceiverPresent ? Service.Battery : null);

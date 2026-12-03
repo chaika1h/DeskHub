@@ -445,7 +445,11 @@ public partial class TrayFlyoutWindow : Window
             VerticalAlignment = VerticalAlignment.Center,
             Opacity = dev.SummaryBatteryPercent is not null ? (connected ? 1.0 : 0.55) : 0.4,
         };
-        rightStack.Children.Add(batText);
+        if (dev.Battery is not null)
+        {
+            // No "—" for devices without a battery (e.g. a wired G102 / G203).
+            rightStack.Children.Add(batText);
+        }
 
         var chevron = new TextBlock
         {

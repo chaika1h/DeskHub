@@ -122,8 +122,15 @@ public sealed class LogitechMouse : IDisposable
             PollingRateHz: rateHz,
             SupportedPollingRatesHz: supportedRates,
             SupportsOnboardProfiles: onboardSupport,
-            IsOnboardMode: isOnboard);
+            IsOnboardMode: isOnboard,
+            HasBatteryFeature: HasBatteryFeature());
     }
+
+    /// <summary>True when the mouse exposes any HID++ battery feature (wired-only mice such as the G102 don't).</summary>
+    public bool HasBatteryFeature() =>
+        GetFeatureIndex(HidppFeatures.UnifiedBattery) is not null ||
+        GetFeatureIndex(HidppFeatures.BatteryStatus) is not null ||
+        GetFeatureIndex(HidppFeatures.BatteryVoltage) is not null;
 
     public LogitechBatteryInfo? ReadBattery()
     {

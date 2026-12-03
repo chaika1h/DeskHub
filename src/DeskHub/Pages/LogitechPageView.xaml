@@ -34,7 +34,7 @@
                     </StackPanel>
                 </StackPanel>
 
-                <StackPanel Grid.Column="2" VerticalAlignment="Center" Width="130" Margin="0,0,14,0">
+                <StackPanel x:Name="LogiBatteryPanel" Grid.Column="2" VerticalAlignment="Center" Width="130" Margin="0,0,14,0">
                     <Grid Margin="0,0,0,4">
                         <TextBlock x:Name="LogiChargingText" Text="{DynamicResource S.Charging}" FontSize="11"
                                    Foreground="{DynamicResource SystemFillColorSuccessBrush}" VerticalAlignment="Bottom" Visibility="Collapsed" />
@@ -132,9 +132,9 @@
                                       DisplayMemberPath="Label" SelectionChanged="LogiPollingCombo_SelectionChanged" />
                         </Grid>
 
-                        <Border Style="{StaticResource CardDivider}" />
+                        <Border x:Name="LogiLowBatteryDivider" Style="{StaticResource CardDivider}" />
 
-                        <Grid Style="{StaticResource RowGrid}">
+                        <Grid x:Name="LogiLowBatteryRow" Style="{StaticResource RowGrid}">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />

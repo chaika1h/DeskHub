@@ -206,6 +206,7 @@ public sealed class LogitechHidppTests
         Assert.Equal(1000, snap.PollingRateHz);
         Assert.Contains(4000, snap.SupportedPollingRatesHz);
         Assert.False(snap.IsOnboardMode);
+        Assert.True(snap.HasBatteryFeature);
 
         Assert.True(mouse.SetDpi(1600));
         Assert.Equal(1600, mouse.ReadCurrentDpi());
@@ -589,5 +590,107 @@ public sealed class LogitechHidppTests
 
         Assert.Equal("logi:C547:01", DeviceCatalog.MakeLogitechId(0xC547, 1));
         Assert.All(LogitechModels.Models, m => Assert.False(m.IsVerified));
+    }
+
+    [Theory]
+    [InlineData("G102 LIGHTSYNC Gaming Mouse")]
+    [InlineData("G102 Prodigy Gaming Mouse")]
+    [InlineData("G203 LIGHTSYNC Gaming Mouse")]
+    [InlineData("G203 Prodigy Gaming Mouse")]
+    [InlineData("G103 Gaming Mouse")]
+    public void G102_and_G203_match_by_name_as_one_wired_model(string name)
+    {
+        var spec = LogitechModels.MatchByNameOrPid(name, 0x0000);
+
+        Assert.Equal("g102-g203", spec.ModelId);
+        Assert.True(spec.IsWiredOnly);
+        Assert.Equal(1000, spec.MaxPollingHz);
+        Assert.False(spec.IsVerified);
+    }
+
+    [Theory]
+    [InlineData((ushort)0xC084)]
+    [InlineData((ushort)0xC092)]
+    [InlineData((ushort)0xC09D)]
+    public void G102_and_G203_usb_ids_match_when_the_name_is_unknown(ushort pid)
+    {
+        Assert.Equal("g102-g203", LogitechModels.MatchByNameOrPid(null, pid).ModelId);
+    }
+
+    [Fact]
+    public void Device_name_wins_over_the_usb_id_table()
+    {
+        // 0xC09D is listed for G102 / G203; a mouse that reports itself as the DEX is still the DEX.
+        Assert.Equal("g-pro-x-superlight-2-dex", LogitechModels.MatchByNameOrPid("PRO X SUPERLIGHT 2 DEX", 0xC09D).ModelId);
+    }
+
+    [Fact]
+    public void Every_wired_usb_id_points_at_a_catalog_model_and_none_at_the_wireless_only_g305()
+    {
+        foreach (var (pid, modelId) in LogitechModels.WiredMousePids)
+        {
+            Assert.True(
+                LogitechModels.Models.Any(m => m.ModelId == modelId),
+                $"Wired PID {pid:X4} maps to unknown model '{modelId}'");
+        }
+
+        // The G305 is wireless-only (receiver); it has no USB-cable product ID.
+        Assert.DoesNotContain(LogitechModels.WiredMousePids, kv => kv.Key >= 0xC000 && kv.Value == "g305-lightspeed");
+    }
+
+    [Fact]
+    public void Wired_mouse_without_battery_features_reports_no_battery()
+    {
+        const byte direct = HidppReport.DirectDeviceIndex;
+        const byte featName = 1;
+        const byte featDpi = 2;
+        var nameBytes = Encoding.UTF8.GetBytes("G102 LIGHTSYNC Gaming Mouse");
+
+        var channel = new FakeHidppChannel(req =>
+        {
+            if (req[1] != direct) return null;
+            var feat = req[2];
+            var func = (byte)(req[3] >> 4);
+
+            if (feat == 0x00 && func == 0x01) // Root.ping
+                return MakeLongReply(direct, 0x00, 0x01, 4, 2, req[6]);
+
+            if (feat == 0x00 && func == 0x00) // Root.getFeature: name and DPI only, no battery features
+            {
+                var id = (ushort)((req[4] << 8) | req[5]);
+                byte idx = id switch
+                {
+                    HidppFeatures.DeviceName => featName,
+                    HidppFeatures.AdjustableDpi => featDpi,
+                    _ => 0,
+                };
+                return MakeLongReply(direct, 0x00, 0x00, idx, 0, 0);
+            }
+
+            if (feat == featName && func == 0x00)
+                return MakeLongReply(direct, featName, 0x00, (byte)nameBytes.Length);
+
+            if (feat == featName && func == 0x01)
+                return MakeLongReply(direct, featName, 0x01, nameBytes.Skip(req[4]).Take(16).ToArray());
+
+            if (feat == featDpi && func == 0x01) // getSensorDpiList -> range 200..8000 step 50
+                return MakeLongReply(direct, featDpi, 0x01, 0x00, 0x00, 0xC8, 0xE0, 0x32, 0x1F, 0x40);
+
+            if (feat == featDpi && func == 0x02) // getSensorDpi -> 800
+                return MakeLongReply(direct, featDpi, 0x02, 0x00, 0x03, 0x20, 0x03, 0x20);
+
+            return null;
+        });
+
+        using var mouse = new LogitechMouse(() => channel);
+        var snap = mouse.ReadSnapshot();
+
+        Assert.NotNull(snap);
+        Assert.Equal("G102 LIGHTSYNC Gaming Mouse", snap!.DeviceName);
+        Assert.False(snap.HasBatteryFeature);
+        Assert.Null(snap.Battery);
+        Assert.Equal(800, snap.CurrentDpi);
+        Assert.Equal(8000, snap.DpiRange?.MaxDpi);
+        Assert.Equal("g102-g203", LogitechModels.MatchByNameOrPid(snap.DeviceName, 0xC092).ModelId);
     }
 }

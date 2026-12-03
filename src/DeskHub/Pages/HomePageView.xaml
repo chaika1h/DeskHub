@@ -243,7 +243,7 @@
                                            Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,2,0,0" />
                             </StackPanel>
 
-                            <StackPanel Grid.Row="2" Opacity="{Binding HomeCardContentOpacity}">
+                            <StackPanel Grid.Row="2" Opacity="{Binding HomeCardContentOpacity}" Visibility="{Binding BatteryVis}">
                                 <Grid Margin="0,0,0,6">
                                     <TextBlock Text="{DynamicResource S.Battery}" FontSize="11.5"
                                                Foreground="{DynamicResource TextFillColorSecondaryBrush}" VerticalAlignment="Bottom" />

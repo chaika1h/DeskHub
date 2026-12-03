@@ -187,13 +187,17 @@ public sealed class CapabilityIntegrationTests
 
     internal sealed class FakeMouseAdapter : IDeviceAdapter, IBatteryReporter, IDpiControl
     {
-        public FakeMouseAdapter(string name, bool connected, int initialDpi, int initialHz)
+        public FakeMouseAdapter(string name, bool connected, int initialDpi, int initialHz, bool hasBattery = true)
         {
             DefaultModelName = name;
             Connected = connected;
             CurrentDpi = initialDpi;
             CurrentPollingHz = initialHz;
+            HasBattery = hasBattery;
         }
+
+        /// <summary>False simulates a wired-only mouse such as a G102.</summary>
+        public bool HasBattery { get; }
 
         public int CurrentDpi { get; private set; }
         public int CurrentPollingHz { get; private set; }

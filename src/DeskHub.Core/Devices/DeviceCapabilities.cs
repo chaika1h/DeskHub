@@ -69,6 +69,9 @@ public sealed record BatteryReading(
 /// <summary>Capability for any device that reports battery state.</summary>
 public interface IBatteryReporter
 {
+    /// <summary>False for devices with no battery at all (e.g. a wired-only mouse), so the UI hides battery rows.</summary>
+    bool HasBattery => true;
+
     int LowBatteryThreshold { get; }
     BatteryReading ReadBattery();
 }
