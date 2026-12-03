@@ -38,15 +38,21 @@ public sealed record LogitechSnapshot(
     int? PollingRateHz,
     IReadOnlyList<int> SupportedPollingRatesHz,
     bool SupportsOnboardProfiles,
-    bool? IsOnboardMode);
+    bool? IsOnboardMode,
+    bool HasBatteryFeature = true);
 
 /// <summary>Metadata &amp; artwork mapping for a Logitech mouse model.</summary>
+/// <param name="IsWiredOnly">
+/// Cable-only mouse with no battery. Only used until the first HID++ probe, which reports
+/// whether the mouse actually has a battery feature.
+/// </param>
 public sealed record LogitechMouseSpec(
     string ModelId,
     string DefaultName,
     string BuiltInArtKey,
     int MaxPollingHz = 1000,
-    bool IsVerified = false);
+    bool IsVerified = false,
+    bool IsWiredOnly = false);
 
 /// <summary>Catalog of Logitech USB receivers, direct wired mice, and model-to-art matching.</summary>
 public static class LogitechModels
@@ -82,9 +88,10 @@ public static class LogitechModels
         [0xC096] = "g502-x-plus",
         [0xC097] = "g502-x-lightspeed",
         [0xC09B] = "g-pro-x-superlight-2",
-        [0xC09D] = "g-pro-x-superlight-2-dex",
-        [0xC092] = "g203-lightsync",
-        [0xC084] = "g305-lightspeed",
+        // G102 / G103 / G203 (Prodigy and LIGHTSYNC), per libratbag's logitech-g102-g203.device.
+        [0xC084] = "g102-g203",
+        [0xC092] = "g102-g203",
+        [0xC09D] = "g102-g203",
         [0x4074] = "g305-lightspeed",
         [0x4093] = "g-pro-x-superlight",
         [0x40A4] = "g-pro-x-superlight-2",
@@ -110,6 +117,7 @@ public static class LogitechModels
         new("mx-master-3", "MX Master 3", "logi_mxmaster", 125),
         new("mx-anywhere-3s", "MX Anywhere 3S", "logi_mxmaster", 125),
         new("mx-anywhere-3", "MX Anywhere 3", "logi_mxmaster", 125),
+        new("g102-g203", "G102 / G203", "logi_generic", 1000, IsWiredOnly: true),
         new("logitech-generic", "Logitech Mouse", "logi_generic", 1000),
     ];
 
@@ -135,6 +143,9 @@ public static class LogitechModels
                 return FindByModelId("g-pro-wireless");
             if (n.Contains("G305", StringComparison.OrdinalIgnoreCase) || n.Contains("G304", StringComparison.OrdinalIgnoreCase))
                 return FindByModelId("g305-lightspeed");
+            if (n.Contains("G102", StringComparison.OrdinalIgnoreCase) || n.Contains("G103", StringComparison.OrdinalIgnoreCase) ||
+                n.Contains("G203", StringComparison.OrdinalIgnoreCase))
+                return FindByModelId("g102-g203");
             if (n.Contains("G502 X Plus", StringComparison.OrdinalIgnoreCase))
                 return FindByModelId("g502-x-plus");
             if (n.Contains("G502 X", StringComparison.OrdinalIgnoreCase))

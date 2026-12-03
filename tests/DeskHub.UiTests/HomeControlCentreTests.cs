@@ -180,6 +180,51 @@ public sealed class HomeControlCentreTests
     }
 
     [Fact]
+    public void Wired_mouse_without_a_battery_has_no_battery_row_on_its_Home_card()
+    {
+        _host.RunOnSta((app, bindingErrors) =>
+        {
+            var settings = new AppSettings { Devices = [], AutoCheckUpdates = false, ProfilesEnabled = false };
+            using var devices = new DeviceManager(settings);
+            using var audio = new AudioEndpointService();
+            using var profiles = new AutoProfileService(settings, devices, audio);
+            devices.SeedAdapterForTests(
+                new SavedDevice { Id = "home-g102", Kind = DeviceKind.LogitechMouse, ModelId = "g102-g203", DisplayName = "G102 LIGHTSYNC" },
+                new CapabilityIntegrationTests.FakeMouseAdapter("G102 / G203", connected: true, initialDpi: 800, initialHz: 1000, hasBattery: false));
+            devices.SeedAdapterForTests(
+                new SavedDevice { Id = "home-viper", Kind = DeviceKind.RazerMouse, ModelId = "viper-v3-hyperspeed", DisplayName = "Viper V3 HyperSpeed" },
+                new CapabilityIntegrationTests.FakeMouseAdapter("Viper V3 HyperSpeed", connected: true, initialDpi: 800, initialHz: 1000));
+            app.InitializeForUiTests(settings, devices, audio, profiles);
+
+            var win = CreateWindow(settings, devices);
+            try
+            {
+                win.Show();
+                win.NavigateToHome();
+                win.UpdateLayout();
+                PumpDispatcher();
+
+                var wired = Tile(win, "home-g102");
+                Assert.Null(wired.Device.Battery);
+                Assert.Equal(Visibility.Collapsed, wired.BatteryVis);
+                Assert.True(wired.ShowDpi);
+                Assert.Equal(string.Empty, wired.Device.SidebarBatteryText);
+
+                Assert.NotNull(Tile(win, "home-viper").Device.Battery);
+                Assert.Equal(Visibility.Visible, Tile(win, "home-viper").BatteryVis);
+            }
+            finally
+            {
+                win.Close();
+                PumpDispatcher();
+            }
+
+            var errors = bindingErrors.Snapshot();
+            Assert.True(errors.Count == 0, $"WPF data-binding errors on Home:{Environment.NewLine}{string.Join(Environment.NewLine, errors)}");
+        });
+    }
+
+    [Fact]
     public void Home_renders_in_light_and_dark_and_saves_screenshots_when_requested()
     {
         _host.RunOnSta((app, bindingErrors) =>

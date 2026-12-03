@@ -42,6 +42,12 @@ public partial class LogitechPageView : UserControl
             : Loc.F("LogitechSlot", dev.Config.HidppDeviceIndex);
         PageUiHelpers.ApplyHeaderArt(LogiHeaderImage, dev, connected, LogiHeaderFallback);
 
+        // Wired-only mice (e.g. G102 / G203) have no battery: hide the meter and the low-battery alert.
+        var batteryVis = dev.Battery is not null ? Visibility.Visible : Visibility.Collapsed;
+        LogiBatteryPanel.Visibility = batteryVis;
+        LogiLowBatteryDivider.Visibility = batteryVis;
+        LogiLowBatteryRow.Visibility = batteryVis;
+
         var bat = dev.SummaryBatteryPercent;
         LogiBatteryText.Text = bat is { } p ? Loc.Percent(p) : "—";
         LogiBatteryText.Opacity = bat is not null ? (connected ? 1.0 : 0.55) : 0.45;

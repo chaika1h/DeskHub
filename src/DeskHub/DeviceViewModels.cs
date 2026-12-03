@@ -37,6 +37,8 @@ internal sealed class DeviceTileVm : INotifyPropertyChanged
     public bool IsConnected { get; private set; }
     public bool IsCharging { get; private set; }
     public Visibility ChargingVis => IsCharging ? Visibility.Visible : Visibility.Collapsed;
+    /// <summary>Collapsed for devices with no battery at all (e.g. a wired G102), instead of an empty "—" bar.</summary>
+    public Visibility BatteryVis => Device.Battery is not null ? Visibility.Visible : Visibility.Collapsed;
     public bool IsActive { get; private set; }
     public string? ActiveTag => IsActive ? "Active" : null;
     public Visibility ActiveIndicatorVis => IsActive ? Visibility.Visible : Visibility.Collapsed;

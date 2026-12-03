@@ -69,7 +69,7 @@ internal sealed class DeskDevice : IDisposable
     public bool HiddenOnHome => Config.HiddenOnHome;
 
     // Typed per-feature capabilities (non-null only when the hardware/model actually supports the capability)
-    public IBatteryReporter? Battery => _adapter as IBatteryReporter;
+    public IBatteryReporter? Battery => _adapter is IBatteryReporter { HasBattery: true } battery ? battery : null;
     public IAncControl? Anc => _adapter is IAncControl { SupportsNoiseControl: true } anc ? anc : null;
     public IGamingMode? GamingMode => _adapter is IGamingMode { SupportsGamingMode: true } gaming ? gaming : null;
     public IDpiControl? Dpi => _adapter as IDpiControl;

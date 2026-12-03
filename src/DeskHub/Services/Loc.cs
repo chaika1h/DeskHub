@@ -159,7 +159,7 @@ internal static class Loc
         ["CommandFailed"] = ("Couldn't send setting to the device.", "Ayar cihaza gönderilemedi."),
 
         // EQ Preset names
-        ["EqDirac"] = ("Dirac Opteo", "Dirac Opteo"),
+        ["EqDirac"] = ("Dirac OPTEO", "Dirac OPTEO"),
         ["EqRock"] = ("Rock", "Rock"),
         ["EqElectronic"] = ("Electronic", "Elektronik"),
         ["EqPop"] = ("Pop", "Pop"),
