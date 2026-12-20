@@ -15,10 +15,10 @@ namespace DeskHub.Tray;
 internal static class IconRenderer
 {
     /// <summary>Renders the static DeskHub hub emblem, with a red alert dot when any device is low.</summary>
-    public static IntPtr RenderHub(bool anyLowBattery)
+    public static IntPtr RenderHub(bool anyLowBattery, bool? lightTaskbarOverride = null)
     {
         var size = Math.Max(16, NativeMethods.GetSystemMetrics(NativeMethods.SM_CXSMICON));
-        var lightTaskbar = IsTaskbarLight();
+        var lightTaskbar = lightTaskbarOverride ?? IsTaskbarLight();
         var fg = lightTaskbar ? Color.FromRgb(0x1A, 0x1A, 0x1A) : Colors.White;
         var strokeColor = lightTaskbar ? Color.FromArgb(0xCC, 0x1A, 0x1A, 0x1A) : Color.FromArgb(0xCC, 0xFF, 0xFF, 0xFF);
         var alertColor = lightTaskbar ? Color.FromRgb(0xC4, 0x2B, 0x1C) : Color.FromRgb(0xFF, 0x5A, 0x5A);
@@ -68,15 +68,15 @@ internal static class IconRenderer
     }
 
     /// <summary>Renders a pinned device's live battery percentage + bottom level bar.</summary>
-    public static IntPtr RenderPercent(int? percent, bool low, bool stale = false)
+    public static IntPtr RenderPercent(int? percent, bool low, bool stale = false, bool? lightTaskbarOverride = null)
     {
         if (percent is null)
         {
-            return RenderHub(anyLowBattery: low);
+            return RenderHub(anyLowBattery: low, lightTaskbarOverride);
         }
 
         var size = Math.Max(16, NativeMethods.GetSystemMetrics(NativeMethods.SM_CXSMICON));
-        var lightTaskbar = IsTaskbarLight();
+        var lightTaskbar = lightTaskbarOverride ?? IsTaskbarLight();
 
         var foreground = low
             ? (lightTaskbar ? Color.FromRgb(0xC4, 0x2B, 0x1C) : Color.FromRgb(0xFF, 0x63, 0x63))
@@ -129,7 +129,7 @@ internal static class IconRenderer
         dc.DrawText(formatted, new Point(x, y));
     }
 
-    private static bool IsTaskbarLight()
+    internal static bool IsTaskbarLight()
     {
         try
         {

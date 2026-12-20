@@ -605,4 +605,16 @@ internal static class NativeMethods
 
     [DllImport("kernel32.dll", SetLastError = true)]
     public static extern uint WaitForSingleObject(IntPtr hHandle, uint dwMilliseconds);
+
+    // ---- Registry change notification (theme watching) ---------------------------
+
+    public const uint REG_NOTIFY_CHANGE_LAST_SET = 0x00000004;
+
+    [DllImport("advapi32.dll", SetLastError = false)]
+    public static extern int RegNotifyChangeKeyValue(
+        SafeRegistryHandle hKey,
+        [MarshalAs(UnmanagedType.Bool)] bool bWatchSubtree,
+        uint dwNotifyFilter,
+        SafeWaitHandle hEvent,
+        [MarshalAs(UnmanagedType.Bool)] bool fAsynchronous);
 }
