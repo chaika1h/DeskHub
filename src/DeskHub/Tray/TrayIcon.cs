@@ -1,5 +1,7 @@
 using System.Runtime.InteropServices;
 using System.Windows.Interop;
+using System.Windows.Threading;
+using Microsoft.Win32;
 using DeskHub.Core.Devices;
 using DeskHub.Core.Input;
 using DeskHub.Native;
@@ -42,6 +44,8 @@ internal sealed class TrayIcon : IDisposable
     private const int WM_RBUTTONUP = 0x0205;
     private const int WM_DEVICECHANGE = 0x0219;
     private const int WM_SETTINGCHANGE = 0x001A;
+    private const int WM_THEMECHANGED = 0x031A;
+    private const int WM_DWMCOLORIZATIONCOLORCHANGED = 0x0320;
     private const int WM_NULL = 0x0000;
     private const int WM_POWERBROADCAST = 0x0218;
     private const int PBT_APMRESUMESUSPEND = 0x0007;
@@ -73,8 +77,15 @@ internal sealed class TrayIcon : IDisposable
     private readonly HwndSource _window;
     private readonly int _taskbarCreated;
     private readonly IntPtr _powerNotification;
+    private readonly DispatcherTimer _themeSettleTimer;
+    private RegistryKey? _personalizeKey;
+    private AutoResetEvent? _personalizeEvent;
+    private RegisteredWaitHandle? _personalizeWait;
     private IntPtr _icon;
     private bool _added;
+    private volatile bool _disposed;
+    private int _themeRefreshPending;
+    private bool? _lastLightTaskbar;
     private bool _ancHotkeyRegistered;
     private bool _gamingHotkeyRegistered;
     private bool _flyoutHotkeyRegistered;
@@ -94,6 +105,24 @@ internal sealed class TrayIcon : IDisposable
         _window.AddHook(WndProc);
         var guid = ConsoleDisplayState;
         _powerNotification = NativeMethods.RegisterPowerSettingNotification(_window.Handle, ref guid, 0);
+
+        _themeSettleTimer = new DispatcherTimer(DispatcherPriority.Normal, _window.Dispatcher)
+        {
+            Interval = TimeSpan.FromMilliseconds(400),
+        };
+        _themeSettleTimer.Tick += (_, _) =>
+        {
+            _themeSettleTimer.Stop();
+            if (_disposed)
+            {
+                return;
+            }
+            SettingsChanged?.Invoke(this, EventArgs.Empty);
+            Apply();
+        };
+
+        SystemEvents.UserPreferenceChanged += OnUserPreferenceChanged;
+        StartPersonalizeWatcher();
     }
 
     public event EventHandler? Resumed;
@@ -162,11 +191,121 @@ internal sealed class TrayIcon : IDisposable
         NativeMethods.Shell_NotifyIcon(NativeMethods.NIM_MODIFY, ref data);
     }
 
+    public void RefreshThemeIfChanged()
+    {
+        if (_disposed || !_added)
+        {
+            return;
+        }
+        if (IconRenderer.IsTaskbarLight() != _lastLightTaskbar)
+        {
+            Apply();
+        }
+    }
+
+    private void StartPersonalizeWatcher()
+    {
+        try
+        {
+            _personalizeKey = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
+            if (_personalizeKey is null)
+            {
+                return;
+            }
+            _personalizeEvent = new AutoResetEvent(false);
+            if (!ArmPersonalizeWatcher())
+            {
+                _personalizeEvent.Dispose();
+                _personalizeEvent = null;
+                _personalizeKey.Dispose();
+                _personalizeKey = null;
+                return;
+            }
+            _personalizeWait = ThreadPool.RegisterWaitForSingleObject(
+                _personalizeEvent,
+                OnPersonalizeRegistryChanged,
+                null,
+                Timeout.Infinite,
+                executeOnlyOnce: false);
+        }
+        catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or ObjectDisposedException)
+        {
+        }
+    }
+
+    private bool ArmPersonalizeWatcher()
+    {
+        if (_disposed || _personalizeKey is null || _personalizeEvent is null)
+        {
+            return false;
+        }
+        return NativeMethods.RegNotifyChangeKeyValue(
+            _personalizeKey.Handle,
+            bWatchSubtree: false,
+            NativeMethods.REG_NOTIFY_CHANGE_LAST_SET,
+            _personalizeEvent.SafeWaitHandle,
+            fAsynchronous: true) == 0;
+    }
+
+    private void OnPersonalizeRegistryChanged(object? state, bool timedOut)
+    {
+        if (_disposed || timedOut)
+        {
+            return;
+        }
+        _window.Dispatcher.BeginInvoke(() =>
+        {
+            if (_disposed)
+            {
+                return;
+            }
+            ArmPersonalizeWatcher();
+            ScheduleThemeRefresh();
+        });
+    }
+
+    private void OnUserPreferenceChanged(object? sender, UserPreferenceChangedEventArgs e)
+    {
+        if (e.Category is UserPreferenceCategory.General or UserPreferenceCategory.Color or UserPreferenceCategory.VisualStyle)
+        {
+            ScheduleThemeRefresh();
+        }
+    }
+
+    private void ScheduleThemeRefresh()
+    {
+        if (_disposed || Interlocked.Exchange(ref _themeRefreshPending, 1) != 0)
+        {
+            return;
+        }
+        _window.Dispatcher.BeginInvoke(() =>
+        {
+            Interlocked.Exchange(ref _themeRefreshPending, 0);
+            if (_disposed)
+            {
+                return;
+            }
+            SettingsChanged?.Invoke(this, EventArgs.Empty);
+            Apply();
+            // Re-apply once after the taskbar finishes switching themes, in case
+            // SystemUsesLightTheme was written after AppsUseLightTheme or Explorer
+            // dropped the first update mid-transition.
+            _themeSettleTimer.Stop();
+            _themeSettleTimer.Start();
+        });
+    }
+
     private void Apply()
     {
+        if (_disposed)
+        {
+            return;
+        }
+
+        var lightTaskbar = IconRenderer.IsTaskbarLight();
         var newIcon = _state.PinnedPercent is not null
-            ? IconRenderer.RenderPercent(_state.PinnedPercent, _state.PinnedLow, _state.PinnedStale)
-            : IconRenderer.RenderHub(_state.AnyLowBattery);
+            ? IconRenderer.RenderPercent(_state.PinnedPercent, _state.PinnedLow, _state.PinnedStale, lightTaskbar)
+            : IconRenderer.RenderHub(_state.AnyLowBattery, lightTaskbar);
 
         var tip = _state.Tooltip.Length > 127 ? _state.Tooltip[..127] : _state.Tooltip;
         var data = NewData();
@@ -189,6 +328,7 @@ internal sealed class TrayIcon : IDisposable
             NativeMethods.DestroyIcon(_icon);
         }
         _icon = newIcon;
+        _lastLightTaskbar = lightTaskbar;
     }
 
     private NativeMethods.NOTIFYICONDATA NewData() => new()
@@ -288,10 +428,9 @@ internal sealed class TrayIcon : IDisposable
         {
             DevicesChanged?.Invoke(this, EventArgs.Empty);
         }
-        else if (msg == WM_SETTINGCHANGE)
+        else if (msg is WM_SETTINGCHANGE or WM_THEMECHANGED or WM_DWMCOLORIZATIONCOLORCHANGED)
         {
-            SettingsChanged?.Invoke(this, EventArgs.Empty);
-            Apply();
+            ScheduleThemeRefresh();
         }
         return IntPtr.Zero;
     }
@@ -446,6 +585,16 @@ internal sealed class TrayIcon : IDisposable
 
     public void Dispose()
     {
+        _disposed = true;
+        _themeSettleTimer.Stop();
+        SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
+        _personalizeWait?.Unregister(null);
+        _personalizeWait = null;
+        _personalizeKey?.Dispose();
+        _personalizeKey = null;
+        _personalizeEvent?.Dispose();
+        _personalizeEvent = null;
+
         if (_ancHotkeyRegistered)
         {
             NativeMethods.UnregisterHotKey(_window.Handle, AncHotkeyId);

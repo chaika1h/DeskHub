@@ -184,7 +184,11 @@ public partial class App : Application
         _tray.SettingsChanged += (_, _) => ThemeManager.Refresh();
 
         var themeCheck = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMinutes(1) };
-        themeCheck.Tick += (_, _) => ThemeManager.Refresh();
+        themeCheck.Tick += (_, _) =>
+        {
+            ThemeManager.Refresh();
+            _tray?.RefreshThemeIfChanged();
+        };
         themeCheck.Start();
 
         _tray.OpenHomeRequested += (_, _) => ShowMainWindow();
