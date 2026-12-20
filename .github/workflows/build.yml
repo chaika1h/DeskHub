@@ -33,6 +33,7 @@ jobs:
           name: ui-screenshots
           path: ${{ runner.temp }}/ui-screenshots
           if-no-files-found: ignore
+          retention-days: 7
 
       - name: Publish DeskHub
         run: dotnet publish src/DeskHub -c Release -p:SelfContained=false -o dist
@@ -74,9 +75,11 @@ jobs:
           name: smoke-test-logs
           path: ${{ runner.temp }}/deskhub-smoke
           if-no-files-found: ignore
+          retention-days: 7
 
       - name: Upload DeskHub.exe artifact
         uses: actions/upload-artifact@v4
         with:
           name: DeskHub-win-x64
           path: dist/DeskHub.exe
+          retention-days: 7
