@@ -11,7 +11,8 @@ param(
     [string] $CompareWith
 )
 $ErrorActionPreference = 'Stop'
-$rendererPattern = '^(d3d9|wpfgfx|PresentationCore|PresentationFramework|PresentationNative|DirectWriteForwarder)'
+# PresentationNative isn't listed: WPF's message loop (Dispatcher) uses it, and it doesn't draw or load Direct3D.
+$rendererPattern = '^(d3d9|wpfgfx|PresentationCore|PresentationFramework|DirectWriteForwarder)'
 
 function New-DataDir([string] $name) {
     $dir = Join-Path ([IO.Path]::GetTempPath()) "deskhub-$name-$([Guid]::NewGuid().ToString('N'))"
