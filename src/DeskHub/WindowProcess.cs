@@ -42,6 +42,7 @@ internal sealed class WindowProcess(HubController hub, Action exitDeskHub, bool 
             Session? session = null;
             try
             {
+                var isNew = _session is null;
                 session = _session ??= Start();
                 // Windows only lets a process take the focus if the one the user clicked on allows it.
                 NativeMethods.AllowSetForegroundWindow(session.ProcessId);
@@ -49,6 +50,10 @@ internal sealed class WindowProcess(HubController hub, Action exitDeskHub, bool 
                 if (id == _latestRequest)
                 {
                     await request(session.Window);
+                    if (isNew)
+                    {
+                        DeviceLog.Write($"The window process started and showed its window in {session.Age.TotalMilliseconds:F0} ms.");
+                    }
                 }
                 return true;
             }
@@ -127,6 +132,8 @@ internal sealed class WindowProcess(HubController hub, Action exitDeskHub, bool 
         }
 
         public int ProcessId { get; }
+
+        public TimeSpan Age => _sinceStart.Elapsed;
 
         /// <summary>Completes when the window process can show things, and fails if it never gets there.</summary>
         public Task Ready => _ready.Task;
@@ -298,7 +305,6 @@ internal sealed class WindowProcess(HubController hub, Action exitDeskHub, bool 
 
         public void WindowReady()
         {
-            DeviceLog.Write($"Window process ready after {_sinceStart.ElapsedMilliseconds} ms.");
             _ready.TrySetResult();
             OnSettingsSaved(null, EventArgs.Empty);
         }

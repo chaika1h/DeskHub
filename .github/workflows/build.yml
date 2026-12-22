@@ -45,6 +45,21 @@ jobs:
             throw "DeskHub.exe --smoke-test failed with exit code $($p.ExitCode)"
           }
 
+      - name: TEMPORARY compare start-up with and without ReadyToRun
+        shell: pwsh
+        run: |
+          dotnet publish src/DeskHub -c Release -p:SelfContained=false -p:PublishReadyToRun=false -o dist-jit | Out-Null
+          Get-Item dist/DeskHub.exe, dist-jit/DeskHub.exe | ForEach-Object { "{0} {1:F1} MB" -f $_.FullName, ($_.Length / 1MB) }
+          foreach ($round in 0..5) {
+            foreach ($kind in 'dist', 'dist-jit') {
+              $env:DESKHUB_DATA_DIR = Join-Path $env:RUNNER_TEMP "ab-$kind-$round"
+              $null = New-Item -ItemType Directory -Force $env:DESKHUB_DATA_DIR
+              $p = Start-Process "$kind/DeskHub.exe" -ArgumentList '--smoke-test' -PassThru -Wait
+              $line = Select-String -Path "$env:DESKHUB_DATA_DIR/device.log" -Pattern 'showed its window in (\d+)'
+              "AB $kind round $round exit $($p.ExitCode) ms $($line.Matches.Groups[1].Value)"
+            }
+          }
+
       - name: Check the tray and window processes
         shell: pwsh
         run: ./tests/check-tray-process.ps1 -Exe dist/DeskHub.exe -ScreenshotDir "${{ runner.temp }}/ui-screenshots"
