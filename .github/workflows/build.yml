@@ -59,7 +59,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download v0.9.5 --pattern DeskHub.exe --dir old
+          New-Item -ItemType Directory old | Out-Null
+          gh release download v0.9.5 --pattern DeskHub-win-x64.exe --output old/DeskHub.exe
           ./tests/check-tray-process.ps1 -Exe dist/DeskHub.exe -CompareWith old/DeskHub.exe
 
       - name: Print smoke-test logs on failure
