@@ -15,7 +15,7 @@
     <AssemblyName>DeskHub</AssemblyName>
     <Product>DeskHub</Product>
     <Description>Lightweight Windows 11 Fluent control hub for Razer, Logitech, Nothing/CMF, Samsung Galaxy Buds, and Soundcore peripherals</Description>
-    <Version>0.9.5</Version>
+    <Version>0.9.6</Version>
     <!-- App.xaml generates its own Main; ours decides whether WPF is needed at all. -->
     <StartupObject>DeskHub.Program</StartupObject>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
