@@ -76,9 +76,10 @@ function Send-Hotkey {
 }
 
 function Find-Control($window, [string] $id) {
-    $condition = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::AutomationIdProperty, $id)
+    # Not named $condition, which Wait-For has its own of.
+    $byId = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::AutomationIdProperty, $id)
     $root = [Windows.Automation.AutomationElement]::FromHandle($window.MainWindowHandle)
-    Wait-For "control $id" { $root.FindFirst([Windows.Automation.TreeScope]::Descendants, $condition) } 10
+    Wait-For "control $id" { $root.FindFirst([Windows.Automation.TreeScope]::Descendants, $byId) } 10
 }
 
 function Open-WindowFromSecondCopy {
