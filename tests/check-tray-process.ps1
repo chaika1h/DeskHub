@@ -101,7 +101,10 @@ $log = Join-Path $dir 'device.log'
     AutoCheckUpdates = $false
     LeftClickOpensFlyout = $false
     FlyoutToggleHotkey = @{ Modifiers = 3; VirtualKey = 0x51 }
-    Profiles = @(@{ Id = 'check'; Name = 'Check'; ProcessName = 'pwsh'; TriggerMode = 'WhileRunning'; MouseDpi = 800 })
+    Profiles = @(
+        @{ Id = 'check'; Name = 'Check'; ProcessName = 'pwsh'; TriggerMode = 'WhileRunning'; MouseDpi = 800 }
+        @{ Id = 'focus'; Name = 'Focus'; ProcessName = 'charmap'; TriggerMode = 'WhileFocused'; MouseDpi = 800 }
+    )
 } | ConvertTo-Json -Depth 5 | Set-Content $settingsFile
 $env:DESKHUB_DATA_DIR = $dir
 
@@ -110,6 +113,10 @@ try {
     $null = Wait-For 'the toast' { (Test-Path $log) -and (Select-String -Path $log -Pattern 'Auto-profile activated' -Quiet) }
     Start-Sleep -Seconds 1
     Assert-TrayClean 'showing a toast'
+
+    # Stands in for a game with a profile that is active while the game has the focus.
+    $game = Start-Process charmap -PassThru
+    $null = Wait-For 'the focus profile' { Select-String -Path $log -Pattern 'activated: Focus' -Quiet }
 
     # The quick panel, opened and closed by its hotkey.
     $watch = [Diagnostics.Stopwatch]::StartNew()
@@ -125,9 +132,11 @@ try {
     # Proves that this check can see the renderer at all.
     if (-not ($renderer -match '^wpfgfx')) { throw "Expected the window process to load WPF, but found: $renderer" }
     Assert-TrayClean 'quick panel open'
+    if (Select-String -Path $log -Pattern 'reverted: Focus' -Quiet) { throw 'Opening the quick panel switched off the profile.' }
     Send-Hotkey
     if (-not $panel.WaitForExit(12000)) { throw 'The window process kept running after the quick panel closed.' }
     Assert-TrayClean 'quick panel closed'
+    $game | Stop-Process
 
     # The main window, opened by starting DeskHub again.
     $window = Open-WindowFromSecondCopy
@@ -165,5 +174,6 @@ try {
 }
 finally {
     Get-DeskHub | Stop-Process -Force
+    if ($game -and -not $game.HasExited) { $game | Stop-Process }
     Get-ChildItem $dir -Filter *.log | ForEach-Object { Write-Host "=== $($_.Name) ==="; Get-Content $_.FullName }
 }

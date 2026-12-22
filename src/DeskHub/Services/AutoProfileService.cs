@@ -34,6 +34,9 @@ internal interface IAutoProfiles
 /// </summary>
 internal sealed class AutoProfileService : IAutoProfiles, IDisposable
 {
+    /// <summary>The name of both DeskHub processes.</summary>
+    private static readonly string OwnProcessName = ReadOwnProcessName();
+
     private readonly AppSettings _settings;
     private readonly DeviceManager _devices;
     private readonly AudioEndpointService _audio;
@@ -75,7 +78,7 @@ internal sealed class AutoProfileService : IAutoProfiles, IDisposable
                 _winEventDelegate,
                 0,
                 0,
-                NativeMethods.WINEVENT_OUTOFCONTEXT | NativeMethods.WINEVENT_SKIPOWNPROCESS);
+                NativeMethods.WINEVENT_OUTOFCONTEXT);
         }
 
         _focusedProcess = ReadForegroundProcessName();
@@ -118,6 +121,11 @@ internal sealed class AutoProfileService : IAutoProfiles, IDisposable
     {
         if (_disposed) return;
         var proc = ReadProcessNameForHwnd(hwnd);
+        if (proc == OwnProcessName)
+        {
+            // Opening the quick panel over a game must not switch off the game's profile.
+            return;
+        }
         _dispatcher.BeginInvoke(() =>
         {
             _focusedProcess = proc;
@@ -345,6 +353,12 @@ internal sealed class AutoProfileService : IAutoProfiles, IDisposable
         }
 
         return list.OrderBy(a => a.WindowTitle, StringComparer.CurrentCultureIgnoreCase).ToList();
+    }
+
+    private static string ReadOwnProcessName()
+    {
+        using var process = Process.GetCurrentProcess();
+        return process.ProcessName;
     }
 
     private static string? ReadForegroundProcessName() => ReadProcessNameForHwnd(NativeMethods.GetForegroundWindow());
