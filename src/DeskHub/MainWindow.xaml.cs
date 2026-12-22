@@ -74,7 +74,7 @@ public partial class MainWindow : Window, IPageHost
         _devices.RosterChanged += OnRosterChanged;
         _devices.DeviceUpdated += OnDeviceUpdated;
         app.AvailableUpdateChanged += OnAvailableUpdateChanged;
-        app.Profiles.ActiveProfileChanged += OnActiveProfileChanged;
+        app.Profiles.Changed += OnActiveProfileChanged;
         app.Audio.AudioDevicesChanged += OnAudioDevicesChanged;
         Loc.Changed += OnLanguageChanged;
         Closed += (_, _) =>
@@ -86,7 +86,7 @@ public partial class MainWindow : Window, IPageHost
             _devices.RosterChanged -= OnRosterChanged;
             _devices.DeviceUpdated -= OnDeviceUpdated;
             app.AvailableUpdateChanged -= OnAvailableUpdateChanged;
-            app.Profiles.ActiveProfileChanged -= OnActiveProfileChanged;
+            app.Profiles.Changed -= OnActiveProfileChanged;
             app.Audio.AudioDevicesChanged -= OnAudioDevicesChanged;
             Loc.Changed -= OnLanguageChanged;
         };
@@ -115,7 +115,7 @@ public partial class MainWindow : Window, IPageHost
         var corner = NativeMethods.DWMWCP_ROUND;
         NativeMethods.DwmSetWindowAttribute(hwnd, NativeMethods.DWMWA_WINDOW_CORNER_PREFERENCE, ref corner, sizeof(int));
 
-        var dark = ThemeManager.Current == ThemeMode.Dark ? 1 : 0;
+        var dark = ThemeManager.IsDark ? 1 : 0;
         NativeMethods.DwmSetWindowAttribute(hwnd, NativeMethods.DWMWA_USE_IMMERSIVE_DARK_MODE, ref dark, sizeof(int));
 
         if (Environment.OSVersion.Version.Build >= 22523)
@@ -321,8 +321,9 @@ public partial class MainWindow : Window, IPageHost
 
     private void NavProfiles_Click(object sender, RoutedEventArgs e) => NavigateToProfiles();
 
-    private void OnActiveProfileChanged(object? sender, AutoProfile? active)
+    private void OnActiveProfileChanged(object? sender, EventArgs e)
     {
+        var active = ((App)Application.Current).Profiles.ActiveProfile;
         Dispatcher.BeginInvoke(() =>
         {
             NavProfilesDot.Visibility = active is not null ? Visibility.Visible : Visibility.Collapsed;

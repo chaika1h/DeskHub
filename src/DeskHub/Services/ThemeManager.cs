@@ -1,4 +1,3 @@
-using System.Windows;
 using Microsoft.Win32;
 using DeskHub.Native;
 
@@ -14,7 +13,8 @@ public enum AppTheme
 /// <summary>
 /// Applies the chosen theme. "System" is resolved here from the Windows app-theme
 /// setting and re-checked on every settings broadcast, so tools that flip the theme
-/// on a schedule (such as PowerToys Light Switch) are followed immediately.
+/// on a schedule (such as PowerToys Light Switch) are followed immediately. WPF windows are
+/// updated by UiResources, so the tray process can use this without loading WPF.
 /// </summary>
 internal static class ThemeManager
 {
@@ -45,19 +45,6 @@ internal static class ThemeManager
         }
         _appliedDark = dark;
 
-        var mode = dark ? ThemeMode.Dark : ThemeMode.Light;
-        if (Application.Current is { } app)
-        {
-            app.ThemeMode = mode;
-            foreach (Window window in app.Windows)
-            {
-                window.ThemeMode = mode;
-                (window as OsdWindow)?.ApplyBackdrop();
-                (window as MainWindow)?.ApplyBackdrop();
-                (window as TrayFlyoutWindow)?.ApplyBackdrop();
-            }
-        }
-
         try
         {
             // Native (tray) menus: 1 = follow system, 2 = force dark, 3 = force light.
@@ -76,8 +63,8 @@ internal static class ThemeManager
         ThemeChanged?.Invoke(null, EventArgs.Empty);
     }
 
-    /// <summary>The theme a new window should start with.</summary>
-    public static ThemeMode Current => _appliedDark == true ? ThemeMode.Dark : ThemeMode.Light;
+    /// <summary>Whether DeskHub is currently shown in its dark theme.</summary>
+    public static bool IsDark => _appliedDark == true;
 
     private static bool SystemUsesLightApps()
     {

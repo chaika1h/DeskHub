@@ -170,7 +170,7 @@ public partial class ProfilesPageView : UserControl
             copy.Name = $"{profile.Name} (2)";
             _settings.Profiles.Add(copy);
             _settings.Save();
-            ((App)Application.Current).ApplySettingsChanged();
+            _ = ((App)Application.Current).ApplySettingsAsync();
             UpdateView();
         };
         right.Children.Add(dupBtn);
@@ -181,7 +181,7 @@ public partial class ProfilesPageView : UserControl
             if (_settings is null) return;
             _settings.Profiles.RemoveAll(p => string.Equals(p.Id, profile.Id, StringComparison.Ordinal));
             _settings.Save();
-            ((App)Application.Current).ApplySettingsChanged();
+            _ = ((App)Application.Current).ApplySettingsAsync();
             UpdateView();
         };
         right.Children.Add(delBtn);
@@ -197,7 +197,7 @@ public partial class ProfilesPageView : UserControl
             if (_settings is null) return;
             profile.Enabled = toggle.IsChecked == true;
             _settings.Save();
-            ((App)Application.Current).ApplySettingsChanged();
+            _ = ((App)Application.Current).ApplySettingsAsync();
             UpdateView();
         };
         right.Children.Add(toggle);
@@ -369,7 +369,7 @@ public partial class ProfilesPageView : UserControl
         target.AudioOutputName = audioChoice?.Value is not null ? audioChoice.Label : null;
 
         _settings.Save();
-        ((App)Application.Current).ApplySettingsChanged();
+        _ = ((App)Application.Current).ApplySettingsAsync();
         ProfileEditorCard.Visibility = Visibility.Collapsed;
         _editingProfileId = null;
         UpdateView();
@@ -381,7 +381,7 @@ public partial class ProfilesPageView : UserControl
         if (_settings is null) return;
         _settings.ProfilesEnabled = ProfilesEnabledCheck.IsChecked == true;
         _settings.Save();
-        ((App)Application.Current).ApplySettingsChanged();
+        _ = ((App)Application.Current).ApplySettingsAsync();
         UpdateView();
     }
 

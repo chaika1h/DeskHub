@@ -2,6 +2,7 @@ using System.IO;
 using System.Windows.Threading;
 using DeskHub.Core.Nothing;
 using DeskHub.Native;
+using DeskHub.Services.Devices;
 
 namespace DeskHub.Services;
 
@@ -10,7 +11,7 @@ namespace DeskHub.Services;
 /// When connected, holds a passive blocking RFCOMM reader thread (zero polling) so live
 /// battery updates and earcup ANC button changes arrive instantaneously.
 /// </summary>
-internal sealed class CmfHeadphoneService : IDisposable
+internal sealed class CmfHeadphoneService : INothingHeadphones, IDisposable
 {
     private static readonly TimeSpan DiscoveryInterval = TimeSpan.FromSeconds(4);
 
@@ -54,6 +55,7 @@ internal sealed class CmfHeadphoneService : IDisposable
     public bool Connected => _connected;
     public bool Connecting => _connecting;
     public NothingState State => _state;
+    public NothingAncMode PreferredAnc => _preferredAnc;
 
     public string StatusText => _connected
         ? Loc.T("Connected")
@@ -582,6 +584,8 @@ internal sealed class CmfHeadphoneService : IDisposable
             return false;
         }
     }
+
+    public Task<bool> ConnectAsync() => BluetoothAdapterHelpers.ConnectAsync(Address, OnDevicesChanged, RefreshAsync);
 
     public async Task<bool> DisconnectAsync()
     {

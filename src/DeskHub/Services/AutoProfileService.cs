@@ -15,13 +15,28 @@ internal sealed record RunningAppChoice(string ProcessName, string WindowTitle)
         : $"{WindowTitle} ({ProcessName}.exe)";
 }
 
+/// <summary>What the window needs to know about auto-profiles, which run in the tray process.</summary>
+internal interface IAutoProfiles
+{
+    AutoProfile? ActiveProfile { get; }
+
+    /// <summary>Raised when another profile, or none, became active.</summary>
+    event EventHandler? Changed;
+
+    /// <summary>Reverts the active profile and leaves it off until its app restarts or gets the focus again.</summary>
+    Task ForceRevertAsync();
+}
+
 /// <summary>
 /// Watches foreground window changes (zero-CPU Win32 SetWinEventHook) and running processes
 /// (lightweight 2.5s timer when needed), applying the active Game / App Auto-Profile and
 /// cleanly restoring pre-profile peripheral &amp; audio state when the profile ends.
 /// </summary>
-internal sealed class AutoProfileService : IDisposable
+internal sealed class AutoProfileService : IAutoProfiles, IDisposable
 {
+    /// <summary>The name of both DeskHub processes.</summary>
+    private static readonly string OwnProcessName = ReadOwnProcessName();
+
     private readonly AppSettings _settings;
     private readonly DeviceManager _devices;
     private readonly AudioEndpointService _audio;
@@ -49,7 +64,7 @@ internal sealed class AutoProfileService : IDisposable
 
     public AutoProfile? ActiveProfile { get; private set; }
 
-    public event EventHandler<AutoProfile?>? ActiveProfileChanged;
+    public event EventHandler? Changed;
     public event EventHandler<(string Glyph, string Text)>? ToastRequested;
 
     public void Start()
@@ -63,7 +78,7 @@ internal sealed class AutoProfileService : IDisposable
                 _winEventDelegate,
                 0,
                 0,
-                NativeMethods.WINEVENT_OUTOFCONTEXT | NativeMethods.WINEVENT_SKIPOWNPROCESS);
+                NativeMethods.WINEVENT_OUTOFCONTEXT);
         }
 
         _focusedProcess = ReadForegroundProcessName();
@@ -76,9 +91,10 @@ internal sealed class AutoProfileService : IDisposable
         _suppressedProfileId = null;
         UpdateTimerState();
         _ = EvaluateAsync();
+        // The active profile itself may have been edited.
+        Changed?.Invoke(this, EventArgs.Empty);
     }
 
-    /// <summary>Manually reverts the currently active profile and suppresses it until the app restarts / refocuses.</summary>
     public async Task ForceRevertAsync()
     {
         if (ActiveProfile is { } current)
@@ -107,6 +123,11 @@ internal sealed class AutoProfileService : IDisposable
     {
         if (_disposed) return;
         var proc = ReadProcessNameForHwnd(hwnd);
+        if (proc == OwnProcessName)
+        {
+            // Opening the quick panel over a game must not switch off the game's profile.
+            return;
+        }
         _dispatcher.BeginInvoke(() =>
         {
             _focusedProcess = proc;
@@ -131,6 +152,8 @@ internal sealed class AutoProfileService : IDisposable
         var runningSet = hasRunningProfiles
             ? await Task.Run(ReadRunningProcessNames)
             : new HashSet<string>(StringComparer.Ordinal);
+
+        if (_disposed) return;
 
         var matched = AutoProfileResolver.Resolve(_settings.Profiles, _focusedProcess, runningSet);
 
@@ -183,7 +206,7 @@ internal sealed class AutoProfileService : IDisposable
             await ApplyProfileCoreAsync(profile);
 
             DeviceLog.Write($"Auto-profile activated: {profile.Name} ({profile.ProcessName})");
-            ActiveProfileChanged?.Invoke(this, ActiveProfile);
+            Changed?.Invoke(this, EventArgs.Empty);
             ToastRequested?.Invoke(this, ("\uE7FC", Loc.F("ProfileActivatedToast", profile.Name)));
         }
         finally
@@ -210,7 +233,7 @@ internal sealed class AutoProfileService : IDisposable
             if (prev is not null)
             {
                 DeviceLog.Write($"Auto-profile reverted: {prev.Name}");
-                ActiveProfileChanged?.Invoke(this, null);
+                Changed?.Invoke(this, EventArgs.Empty);
                 if (showToast)
                 {
                     ToastRequested?.Invoke(this, ("\uE7FC", Loc.F("ProfileEndedToast", prev.Name)));
@@ -332,6 +355,12 @@ internal sealed class AutoProfileService : IDisposable
         }
 
         return list.OrderBy(a => a.WindowTitle, StringComparer.CurrentCultureIgnoreCase).ToList();
+    }
+
+    private static string ReadOwnProcessName()
+    {
+        using var process = Process.GetCurrentProcess();
+        return process.ProcessName;
     }
 
     private static string? ReadForegroundProcessName() => ReadProcessNameForHwnd(NativeMethods.GetForegroundWindow());

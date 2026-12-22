@@ -1,5 +1,6 @@
 using System.Windows.Threading;
 using DeskHub.Core.Devices;
+using DeskHub.Core.Ipc;
 using DeskHub.Core.Razer;
 using DeskHub.Native;
 
@@ -7,33 +8,42 @@ namespace DeskHub.Services.Devices;
 
 internal sealed class RazerMouseAdapter : IDeviceAdapter, IBatteryReporter, IDpiControl
 {
+    private readonly MouseService _driver;
     private readonly HidEventListener _hidEvents;
     private readonly DispatcherTimer _hidEventsRestart;
     private bool _disposed;
 
-    public RazerMouseAdapter(SavedDevice config, AppSettings settings, Func<string> getDisplayName)
+    public RazerMouseAdapter(SavedDevice config, AppSettings settings, Func<string> getDisplayName, PeerLink? link = null)
     {
         Spec = DeviceCatalog.FindRazerByModelIdOrPid(config.ModelId, config.UsbPid);
-        Service = new MouseService(settings, Spec.ProductId);
+        _driver = new MouseService(settings, Spec.ProductId);
+        Service = link.Resolve<IRazerMouse>(config, _driver);
         Service.Changed += (_, _) => Changed?.Invoke(this, EventArgs.Empty);
-        Service.DpiChanged += (_, dpi) => DpiChanged?.Invoke(this, dpi);
-        Service.LowBattery += (_, pct) => LowBatteryNotification?.Invoke(this, (
+        _driver.DpiChanged += (_, dpi) => DpiChanged?.Invoke(this, dpi);
+        _driver.LowBattery += (_, pct) => LowBatteryNotification?.Invoke(this, (
             Loc.T("LowBatteryTitle"),
             Loc.F("DeviceLowBatteryText", getDisplayName(), pct)));
 
         _hidEvents = new HidEventListener(Spec.ProductId);
-        _hidEvents.ReportReceived += _ => Service.OnDeviceEvent();
+        _hidEvents.ReportReceived += _ => _driver.OnDeviceEvent();
         _hidEventsRestart = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
         _hidEventsRestart.Tick += (_, _) =>
         {
             _hidEventsRestart.Stop();
             _hidEvents.Restart();
         };
-        Service.Reconnected += (_, _) => _hidEvents.Restart();
+        _driver.Reconnected += (_, _) => _hidEvents.Restart();
+
+        if (link is not null)
+        {
+            // Only the window process shows pictures.
+            _ = RazerArtService.EnsureCachedAsync(Spec.ProductId);
+        }
     }
 
     public RazerMouseSpec Spec { get; }
-    public MouseService Service { get; }
+    public IRazerMouse Service { get; }
+    IDeviceService IDeviceAdapter.Service => Service;
 
     public bool Connected => Service.Connected;
     public string DefaultModelName => Spec.DefaultName;
@@ -65,19 +75,8 @@ internal sealed class RazerMouseAdapter : IDeviceAdapter, IBatteryReporter, IDpi
         return (stages, snap.DpiStages?.ActiveStage ?? 0, snap.PollingRateHz);
     }
 
-    public async Task<bool> SelectStageAsync(int oneBasedStage, bool showOsd = true)
-    {
-        if (Service.Snapshot?.DpiStages is not { } stages || oneBasedStage < 1 || oneBasedStage > stages.Stages.Count)
-        {
-            return false;
-        }
-        var err = await Service.SetDpiStagesAsync(stages with { ActiveStage = oneBasedStage });
-        if (err is null && showOsd)
-        {
-            DpiChanged?.Invoke(this, new DpiChange(stages.Stages[oneBasedStage - 1], oneBasedStage, stages.Stages.Count));
-        }
-        return err is null;
-    }
+    public Task<bool> SelectStageAsync(int oneBasedStage, bool showOsd = true) =>
+        Service.SelectStageAsync(oneBasedStage, showOsd);
 
     public async Task<bool> SetDpiDirectAsync(int dpi)
     {
@@ -126,21 +125,20 @@ internal sealed class RazerMouseAdapter : IDeviceAdapter, IBatteryReporter, IDpi
 
     public void Start()
     {
-        _ = RazerArtService.EnsureCachedAsync(Spec.ProductId);
-        Service.Start();
+        _driver.Start();
         _hidEvents.Restart();
     }
 
     public void OnDevicesChanged()
     {
-        Service.OnDevicesChanged();
+        _driver.OnDevicesChanged();
         _hidEventsRestart.Stop();
         _hidEventsRestart.Start();
     }
 
     public void OnResumed()
     {
-        Service.OnResumed();
+        _driver.OnResumed();
         _hidEventsRestart.Stop();
         _hidEventsRestart.Start();
     }
@@ -155,7 +153,7 @@ internal sealed class RazerMouseAdapter : IDeviceAdapter, IBatteryReporter, IDpi
         _disposed = true;
         _hidEventsRestart.Stop();
         _hidEvents.Dispose();
-        Service.Dispose();
+        _driver.Dispose();
     }
 
     private sealed record RazerDpiSnapshot(DpiStages? Stages, int? PollingHz);

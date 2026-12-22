@@ -1,4 +1,5 @@
 using DeskHub.Core.Devices;
+using DeskHub.Core.Ipc;
 using DeskHub.Core.Nothing;
 
 namespace DeskHub.Services.Devices;
@@ -7,34 +8,30 @@ internal sealed class NothingAudioAdapter : IDeviceAdapter, IBatteryReporter, IA
 {
     private const string HeadphoneGlyph = "\uE7F6";
     private readonly AppSettings _settings;
-    private readonly ulong _bluetoothAddress;
-    private NothingAncMode _lastAncStrength = NothingAncMode.Adaptive;
+    private readonly CmfHeadphoneService _driver;
     private bool _disposed;
 
-    public NothingAudioAdapter(SavedDevice config, AppSettings settings, Func<string> getDisplayName)
+    public NothingAudioAdapter(SavedDevice config, AppSettings settings, Func<string> getDisplayName, PeerLink? link = null)
     {
         _settings = settings;
-        _bluetoothAddress = config.BluetoothAddress;
         Spec = DeviceCatalog.FindNothingModel(config.ModelId);
-        Service = new CmfHeadphoneService(settings, config.BluetoothAddress, getDisplayName());
-        Service.Changed += (_, _) =>
-        {
-            RememberAncStrength();
-            Changed?.Invoke(this, EventArgs.Empty);
-        };
-        Service.AncChangedByDevice += (_, mode) => ExternalModeChanged?.Invoke(this, ToChange(mode));
-        Service.HeadsetConnected += (_, pct) =>
+        _driver = new CmfHeadphoneService(settings, config.BluetoothAddress, getDisplayName());
+        Service = link.Resolve<INothingHeadphones>(config, _driver);
+        Service.Changed += (_, _) => Changed?.Invoke(this, EventArgs.Empty);
+        _driver.AncChangedByDevice += (_, mode) => ExternalModeChanged?.Invoke(this, ToChange(mode));
+        _driver.HeadsetConnected += (_, pct) =>
         {
             var text = pct is { } p ? $"{getDisplayName()} · {Loc.Percent(p)}" : getDisplayName();
             ConnectedToastRequested?.Invoke(this, (HeadphoneGlyph, text));
         };
-        Service.LowBattery += (_, pct) => LowBatteryNotification?.Invoke(this, (
+        _driver.LowBattery += (_, pct) => LowBatteryNotification?.Invoke(this, (
             Loc.T("HeadphoneLowBatteryTitle"),
             Loc.F("DeviceLowBatteryText", getDisplayName(), pct)));
     }
 
     public NothingAudioSpec Spec { get; }
-    public CmfHeadphoneService Service { get; }
+    public INothingHeadphones Service { get; }
+    IDeviceService IDeviceAdapter.Service => Service;
 
     public bool Connected => Service.Connected;
     public string DefaultModelName => Spec.DefaultName;
@@ -82,21 +79,11 @@ internal sealed class NothingAudioAdapter : IDeviceAdapter, IBatteryReporter, IA
     public async Task<NoiseControlChange?> CycleModeAsync() =>
         await Service.CycleAncModeAsync() is { } mode ? ToChange(mode) : null;
 
-    /// <summary>Remembers the user's ANC strength (Low/Mid/High/Adaptive) so switching back to ANC restores it.</summary>
-    private void RememberAncStrength()
-    {
-        if (Service.State.AncMode is { } mode && NothingProtocol.IsNoiseCancelling(mode))
-        {
-            _lastAncStrength = mode;
-        }
-    }
-
     public async Task<NoiseControlChange?> SetModeAsync(NoiseControlMode mode, bool fromUserUi = true)
     {
-        RememberAncStrength();
         var native = mode switch
         {
-            NoiseControlMode.Anc => _lastAncStrength,
+            NoiseControlMode.Anc => Service.PreferredAnc,
             NoiseControlMode.Ambient => NothingAncMode.Transparency,
             _ => NothingAncMode.Off,
         };
@@ -134,7 +121,7 @@ internal sealed class NothingAudioAdapter : IDeviceAdapter, IBatteryReporter, IA
     public Task<bool> SetGamingModeAsync(bool enabled) => Service.SetLowLatencyAsync(enabled);
 
     public bool SupportsDisconnect => true;
-    public Task<bool> ConnectAsync() => BluetoothAdapterHelpers.ConnectAsync(_bluetoothAddress, OnDevicesChanged, RefreshAsync);
+    public Task<bool> ConnectAsync() => Service.ConnectAsync();
     public Task<bool> DisconnectAsync() => Service.DisconnectAsync();
 
     public event EventHandler? Changed;
@@ -143,9 +130,9 @@ internal sealed class NothingAudioAdapter : IDeviceAdapter, IBatteryReporter, IA
     public event EventHandler<(string Glyph, string Text)>? ConnectedToastRequested;
     public event EventHandler<(string Title, string Body)>? LowBatteryNotification;
 
-    public void Start() => Service.Start();
-    public void OnDevicesChanged() => Service.OnDevicesChanged();
-    public void OnResumed() => Service.OnResumed();
+    public void Start() => _driver.Start();
+    public void OnDevicesChanged() => _driver.OnDevicesChanged();
+    public void OnResumed() => _driver.OnResumed();
     public void SetFastPolling(bool fast) { }
     public void RequestQuickSync() => Service.RequestQuickSync();
     public Task RefreshAsync() => Service.RefreshAsync();
@@ -154,7 +141,7 @@ internal sealed class NothingAudioAdapter : IDeviceAdapter, IBatteryReporter, IA
     {
         if (_disposed) return;
         _disposed = true;
-        Service.Dispose();
+        _driver.Dispose();
     }
 
     private static NoiseControlChange ToChange(NothingAncMode mode)

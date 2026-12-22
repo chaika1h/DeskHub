@@ -8,13 +8,14 @@ namespace DeskHub.Services;
 /// </summary>
 internal static class DeviceLog
 {
-    private static readonly object Gate = new();
+    // Both DeskHub processes write to the file.
+    private static readonly Mutex Gate = new(initiallyOwned: false, @"Local\DeskHub.DeviceLog");
 
     public static string FilePath => AppDataPaths.DeviceLogPath;
 
     public static void Write(string message)
     {
-        lock (Gate)
+        using (Enter())
         {
             try
             {
@@ -30,6 +31,24 @@ internal static class DeviceLog
             {
             }
         }
+    }
+
+    private static Releaser Enter()
+    {
+        try
+        {
+            Gate.WaitOne();
+        }
+        catch (AbandonedMutexException)
+        {
+            // The other process ended while writing. The file is still fine.
+        }
+        return default;
+    }
+
+    private readonly struct Releaser : IDisposable
+    {
+        public void Dispose() => Gate.ReleaseMutex();
     }
 
     /// <summary>
@@ -67,7 +86,7 @@ internal static class DeviceLog
         sb.AppendLine();
         sb.AppendLine("Recent device.log:");
         string rawTail;
-        lock (Gate)
+        using (Enter())
         {
             try
             {

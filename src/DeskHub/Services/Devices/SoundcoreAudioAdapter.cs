@@ -1,4 +1,5 @@
 using DeskHub.Core.Devices;
+using DeskHub.Core.Ipc;
 using DeskHub.Core.Soundcore;
 
 namespace DeskHub.Services.Devices;
@@ -6,23 +7,19 @@ namespace DeskHub.Services.Devices;
 internal sealed class SoundcoreAudioAdapter : IDeviceAdapter, IBatteryReporter, IAncControl, IGamingMode, IBluetoothConnection
 {
     private readonly AppSettings _settings;
-    private readonly ulong _bluetoothAddress;
+    private readonly SoundcoreService _driver;
     private bool _disposed;
 
-    public SoundcoreAudioAdapter(SavedDevice config, AppSettings settings, Func<string> getDisplayName)
+    public SoundcoreAudioAdapter(SavedDevice config, AppSettings settings, Func<string> getDisplayName, PeerLink? link = null)
     {
         _settings = settings;
-        _bluetoothAddress = config.BluetoothAddress;
-        Spec = DeviceCatalog.FindSoundcoreModel(config.ModelId);
-        Service = new SoundcoreService(settings, config.BluetoothAddress, Spec, getDisplayName());
+        var model = DeviceCatalog.FindSoundcoreModel(config.ModelId);
+        _driver = new SoundcoreService(settings, config.BluetoothAddress, model, getDisplayName());
+        Service = link.Resolve<ISoundcoreAudio>(config, _driver);
         Service.Changed += (_, _) => Changed?.Invoke(this, EventArgs.Empty);
-        Service.ModelAutoDetected += (_, model) =>
-        {
-            Spec = model;
-            ModelIdDetected?.Invoke(this, model.ModelId);
-        };
-        Service.AmbientChangedByDevice += (_, mode) => ExternalModeChanged?.Invoke(this, ToChange(mode));
-        Service.DeviceConnected += (_, state) =>
+        _driver.ModelAutoDetected += (_, detected) => ModelIdDetected?.Invoke(this, detected.ModelId);
+        _driver.AmbientChangedByDevice += (_, mode) => ExternalModeChanged?.Invoke(this, ToChange(mode));
+        _driver.DeviceConnected += (_, state) =>
         {
             string text;
             if (state.Model.IsEarbuds)
@@ -38,15 +35,16 @@ internal sealed class SoundcoreAudioAdapter : IDeviceAdapter, IBatteryReporter, 
             }
             ConnectedToastRequested?.Invoke(this, (state.Model.IsEarbuds ? "\uE95B" : "\uE7F6", text));
         };
-        Service.LowBattery += (_, info) => LowBatteryNotification?.Invoke(this, (
+        _driver.LowBattery += (_, info) => LowBatteryNotification?.Invoke(this, (
             Spec.IsEarbuds ? Loc.T("BudsLowBatteryTitle") : Loc.T("HeadphoneLowBatteryTitle"),
             info.Side is { } side
                 ? Loc.F("BudsLowBatteryText", $"{getDisplayName()} ({side})", info.Percent)
                 : Loc.F("DeviceLowBatteryText", getDisplayName(), info.Percent)));
     }
 
-    public SoundcoreModelProfile Spec { get; private set; }
-    public SoundcoreService Service { get; }
+    public SoundcoreModelProfile Spec => Service.Model;
+    public ISoundcoreAudio Service { get; }
+    IDeviceService IDeviceAdapter.Service => Service;
 
     public bool Connected => Service.Connected;
     public string DefaultModelName => Spec.DefaultName;
@@ -85,11 +83,7 @@ internal sealed class SoundcoreAudioAdapter : IDeviceAdapter, IBatteryReporter, 
             IsChargingPrimary: s.IsChargingSingle);
     }
 
-    public void ApplyManualModel(SoundcoreModelProfile model)
-    {
-        Spec = model;
-        Service.ApplyManualModel(model);
-    }
+    public void ApplyManualModel(SoundcoreModelProfile model) => Service.ApplyManualModel(model);
 
     public bool SupportsNoiseControl => Spec.SupportsNoiseControl;
     public string AmbientLabelKey => "AncTransparency";
@@ -156,7 +150,7 @@ internal sealed class SoundcoreAudioAdapter : IDeviceAdapter, IBatteryReporter, 
         SupportsGamingMode ? Service.SetGamingModeAsync(enabled) : Task.FromResult(false);
 
     public bool SupportsDisconnect => true;
-    public Task<bool> ConnectAsync() => BluetoothAdapterHelpers.ConnectAsync(_bluetoothAddress, OnDevicesChanged, RefreshAsync);
+    public Task<bool> ConnectAsync() => Service.ConnectAsync();
     public Task<bool> DisconnectAsync() => Service.DisconnectAsync();
 
     public event EventHandler? Changed;
@@ -165,9 +159,9 @@ internal sealed class SoundcoreAudioAdapter : IDeviceAdapter, IBatteryReporter, 
     public event EventHandler<(string Glyph, string Text)>? ConnectedToastRequested;
     public event EventHandler<(string Title, string Body)>? LowBatteryNotification;
 
-    public void Start() => Service.Start();
-    public void OnDevicesChanged() => Service.OnDevicesChanged();
-    public void OnResumed() => Service.OnResumed();
+    public void Start() => _driver.Start();
+    public void OnDevicesChanged() => _driver.OnDevicesChanged();
+    public void OnResumed() => _driver.OnResumed();
     public void SetFastPolling(bool fast) { }
     public void RequestQuickSync() => Service.RequestQuickSync();
     public Task RefreshAsync() => Service.RefreshAsync();
@@ -176,7 +170,7 @@ internal sealed class SoundcoreAudioAdapter : IDeviceAdapter, IBatteryReporter, 
     {
         if (_disposed) return;
         _disposed = true;
-        Service.Dispose();
+        _driver.Dispose();
     }
 
     private NoiseControlChange ToChange(SoundcoreAmbientMode mode)

@@ -1,3 +1,6 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
 namespace DeskHub.Core.Soundcore;
 
 public enum SoundcoreBatteryKind
@@ -104,6 +107,7 @@ public sealed record SoundcoreModesSpec(
 /// <summary>One field in a Soundcore <c>01 01</c> state packet (<c>Length == -1</c> marks Liberty 4's dynamic gap).</summary>
 public readonly record struct SoundcoreField(string Key, int Length, bool Optional = false);
 
+[JsonConverter(typeof(SoundcoreModelJsonConverter))]
 public sealed record SoundcoreModelProfile(
     string ModelId,
     string Code,
@@ -146,6 +150,16 @@ public sealed record SoundcoreModelProfile(
     public bool SupportsEasyChat => IsTlv;
     public bool SupportsSoundField => IsTlv;
     public bool SupportsVoicePickup => IsTlv;
+}
+
+/// <summary>Writes a model as its ID only, because every DeskHub process has the same model table.</summary>
+public sealed class SoundcoreModelJsonConverter : JsonConverter<SoundcoreModelProfile>
+{
+    public override SoundcoreModelProfile Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
+        SoundcoreModels.FindByModelId(reader.GetString());
+
+    public override void Write(Utf8JsonWriter writer, SoundcoreModelProfile value, JsonSerializerOptions options) =>
+        writer.WriteStringValue(value.ModelId);
 }
 
 /// <summary>

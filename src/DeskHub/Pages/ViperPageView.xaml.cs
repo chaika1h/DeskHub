@@ -108,7 +108,7 @@ public partial class ViperPageView : UserControl
             _stages[i].Number = i + 1;
             _stages[i].Label = Loc.F("Stage", i + 1);
             _stages[i].CanRemove = _stages.Count > 1;
-            _stages[i].Brush = StageColors.Brush(i + 1);
+            _stages[i].Brush = UiResources.Brush(StageColors.For(i + 1));
         }
         AddStageButton.IsEnabled = _stages.Count < ViperCommands.MaxStages;
     }

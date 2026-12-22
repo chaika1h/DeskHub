@@ -2,6 +2,7 @@ using System.Windows.Threading;
 using DeskHub.Core.Devices;
 using DeskHub.Core.Razer;
 using DeskHub.Native;
+using DeskHub.Services.Devices;
 
 namespace DeskHub.Services;
 
@@ -10,7 +11,7 @@ namespace DeskHub.Services;
 /// and keeps the battery level fresh: every 30 s while the window is open,
 /// every 5 minutes otherwise.
 /// </summary>
-internal sealed class MouseService : IDisposable
+internal sealed class MouseService : IRazerMouse, IDisposable
 {
     private static readonly TimeSpan FastInterval = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan SlowInterval = TimeSpan.FromMinutes(3);
@@ -274,6 +275,20 @@ internal sealed class MouseService : IDisposable
             // A change made from this window shouldn't pop up the DPI display.
             _lastDpi = Snapshot.CurrentDpi;
         });
+
+    public async Task<bool> SelectStageAsync(int oneBasedStage, bool showOsd)
+    {
+        if (Snapshot?.DpiStages is not { } stages || oneBasedStage < 1 || oneBasedStage > stages.Stages.Count ||
+            await SetDpiStagesAsync(stages with { ActiveStage = oneBasedStage }) is not null)
+        {
+            return false;
+        }
+        if (showOsd)
+        {
+            DpiChanged?.Invoke(this, new DpiChange(stages.Stages[oneBasedStage - 1], oneBasedStage, stages.Stages.Count));
+        }
+        return true;
+    }
 
     public async Task<string?> SetChemistryAsync(BatteryChemistry chemistry)
     {
