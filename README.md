@@ -56,7 +56,7 @@ Pair your Bluetooth devices in Windows Bluetooth Settings as usual. Close vendor
 
 Run DeskHub. In **Settings → Install on this PC**, DeskHub copies itself to `%LOCALAPPDATA%\Programs\DeskHub`, creates a Start Menu shortcut, adds a **Settings → Apps** uninstall entry, and migrates any previous `ViperControl` settings.
 
-Settings and diagnostic logs (`device.log`, `events.log`, `memory.log`) are stored in `%LOCALAPPDATA%\DeskHub` (overrideable via `DESKHUB_DATA_DIR` for testing).
+Settings and diagnostic logs (`device.log`, `events.log`, `memory.log`) are stored in `%LOCALAPPDATA%\DeskHub` (overrideable via `DESKHUB_DATA_DIR` for testing). `device.log` also records when DeskHub starts, exits or crashes.
 
 ## Building from source
 

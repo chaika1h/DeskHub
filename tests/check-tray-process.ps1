@@ -2,6 +2,7 @@
 .SYNOPSIS
   Checks DeskHub's two processes on real Windows. The tray process must never load WPF's renderer or
   Direct3D 9, and the window process, which does load them, must end when its windows are closed.
+  Also checks that device.log says when DeskHub exited or crashed.
   NVIDIA Advanced Optimus refuses to switch GPUs while a process with Direct3D 9 is running.
   Needs an interactive desktop, no other DeskHub running, and none installed.
 #>
@@ -93,6 +94,17 @@ function Open-WindowFromSecondCopy {
     $window
 }
 
+function Assert-Logged([string] $pattern) {
+    $null = Wait-For "the log to say '$pattern'" { Select-String -Path $log -Pattern $pattern -Quiet } 15
+}
+
+function Invoke-Crash([string] $kind) {
+    $crashing = Start-Process $Exe -ArgumentList '--tray', "--crash-test=$kind" -PassThru
+    $null = $crashing.Handle
+    if (-not $crashing.WaitForExit(30000)) { throw "The $kind crash didn't end the process." }
+    Write-Host ('Crash by {0}: exit code 0x{1:X8}' -f $kind, $crashing.ExitCode)
+}
+
 if (Get-DeskHub) { throw 'DeskHub is already running.' }
 $dir = Join-Path ([IO.Path]::GetTempPath()) "deskhub-check-$([Guid]::NewGuid().ToString('N'))"
 $null = New-Item -ItemType Directory $dir
@@ -176,6 +188,23 @@ try {
     $errors = Select-String -Path $log -Pattern 'Unhandled|failed|ending it'
     if ($errors) { throw "DeskHub logged errors:`n$($errors -join "`n")" }
     Write-Host 'OK: only the window process loads WPF and Direct3D 9, and it leaves when its windows close.'
+
+    # The log must say how DeskHub ended: by exiting, by a bug of its own, or by a crash that only Windows saw.
+    Assert-Logged 'The window process ended unexpectedly'
+    Assert-Logged 'DeskHub exited\.'
+    if (Select-String -Path $log -Pattern 'ended without exiting' -Quiet) { throw 'A normal exit was logged as a crash.' }
+
+    Invoke-Crash 'exception'
+    Assert-Logged 'DeskHub crashed: unhandled exception in the tray process, thread Crash test: System.InvalidOperationException'
+    Invoke-Crash 'native'
+    if (Select-String -Path $log -Pattern 'ended without exiting' -Quiet) { throw 'A crash that was logged was reported again.' }
+    $tray = Start-Process $Exe -ArgumentList '--tray' -PassThru
+    Assert-Logged 'ended without exiting'
+    Assert-Logged 'Windows recorded a crash at .+: exception 0x'
+    Assert-TrayClean 'after looking up a crash'
+    $null = [Threading.EventWaitHandle]::OpenExisting('Local\DeskHub.Exit').Set()
+    if (-not $tray.WaitForExit(10000)) { throw 'The tray process did not exit after looking up a crash.' }
+    Write-Host 'OK: exits and crashes are in the log.'
 }
 finally {
     Get-DeskHub | Stop-Process -Force

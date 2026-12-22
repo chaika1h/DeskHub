@@ -77,8 +77,6 @@ public partial class App : Application, IWindowProcess
         }
 
         var options = LaunchOptions.Parse(e.Args);
-        AppDomain.CurrentDomain.UnhandledException += (_, args) =>
-            DeviceLog.Write($"Unhandled exception in the window process: {args.ExceptionObject}");
         DispatcherUnhandledException += (_, args) =>
         {
             args.Handled = true;

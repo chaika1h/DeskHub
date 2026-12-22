@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using DeskHub.Services;
 
 namespace DeskHub;
 
@@ -14,6 +15,7 @@ internal static class Program
     private static int Main(string[] args)
     {
         var options = LaunchOptions.Parse(args);
+        CrashLog.CatchUnhandledExceptions(options.WindowPipe is null ? "tray" : "window");
         return options.WindowPipe is null ? TrayHost.Run(options) : RunWindow();
     }
 
