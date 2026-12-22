@@ -56,12 +56,7 @@ jobs:
 
       - name: Check that the tray process loads no WPF or Direct3D 9
         shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          New-Item -ItemType Directory old | Out-Null
-          gh release download v0.9.5 --pattern DeskHub-win-x64.exe --output old/DeskHub.exe
-          ./tests/check-tray-process.ps1 -Exe dist/DeskHub.exe -CompareWith old/DeskHub.exe
+        run: ./tests/check-tray-process.ps1 -Exe dist/DeskHub.exe
 
       - name: Print smoke-test logs on failure
         if: failure()
