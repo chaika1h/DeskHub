@@ -186,7 +186,7 @@ public partial class LogitechPageView : UserControl
         if (_updating || _settings is null || LogiLowBatteryCombo.SelectedItem is not Choice<int> choice) return;
         _settings.LogitechLowBatteryPercent = choice.Value;
         _settings.Save();
-        ((App)Application.Current).ApplySettingsChanged();
+        _ = ((App)Application.Current).ApplySettingsAsync();
         _host?.RefreshAllViews();
     }
 

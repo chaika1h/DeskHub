@@ -1,32 +1,33 @@
 using DeskHub.Core.Devices;
+using DeskHub.Core.Ipc;
 using DeskHub.Core.Logitech;
 
 namespace DeskHub.Services.Devices;
 
 internal sealed class LogitechMouseAdapter : IDeviceAdapter, IBatteryReporter, IDpiControl
 {
+    private readonly SavedDevice _config;
     private readonly AppSettings _settings;
+    private readonly LogitechMouseService _driver;
     private bool _disposed;
 
-    public LogitechMouseAdapter(SavedDevice config, AppSettings settings, Func<string> getDisplayName)
+    public LogitechMouseAdapter(SavedDevice config, AppSettings settings, Func<string> getDisplayName, PeerLink? link = null)
     {
+        _config = config;
         _settings = settings;
-        Spec = DeviceCatalog.FindLogitechModel(config.ModelId);
-        Service = new LogitechMouseService(config, settings);
+        _driver = new LogitechMouseService(config, settings);
+        Service = link.Resolve<ILogitechMouse>(config, _driver);
         Service.Changed += (_, _) => Changed?.Invoke(this, EventArgs.Empty);
-        Service.DpiChanged += (_, dpi) => DpiChanged?.Invoke(this, dpi);
-        Service.LowBattery += (_, pct) => LowBatteryNotification?.Invoke(this, (
+        _driver.DpiChanged += (_, dpi) => DpiChanged?.Invoke(this, dpi);
+        _driver.LowBattery += (_, pct) => LowBatteryNotification?.Invoke(this, (
             Loc.T("LowBatteryTitle"),
             Loc.F("DeviceLowBatteryText", getDisplayName(), pct)));
-        Service.ModelDetected += (_, spec) =>
-        {
-            Spec = spec;
-            ModelIdDetected?.Invoke(this, spec.ModelId);
-        };
+        _driver.ModelDetected += (_, spec) => ModelIdDetected?.Invoke(this, spec.ModelId);
     }
 
-    public LogitechMouseSpec Spec { get; private set; }
-    public LogitechMouseService Service { get; }
+    public LogitechMouseSpec Spec => DeviceCatalog.FindLogitechModel(_config.ModelId);
+    public ILogitechMouse Service { get; }
+    IDeviceService IDeviceAdapter.Service => Service;
 
     public bool Connected => Service.Connected;
     public string DefaultModelName => Spec.DefaultName;
@@ -85,9 +86,9 @@ internal sealed class LogitechMouseAdapter : IDeviceAdapter, IBatteryReporter, I
     public event EventHandler<(string Glyph, string Text)>? ConnectedToastRequested { add { } remove { } }
     public event EventHandler<(string Title, string Body)>? LowBatteryNotification;
 
-    public void Start() => Service.Start();
-    public void OnDevicesChanged() => Service.OnDevicesChanged();
-    public void OnResumed() => Service.OnResumed();
+    public void Start() => _driver.Start();
+    public void OnDevicesChanged() => _driver.OnDevicesChanged();
+    public void OnResumed() => _driver.OnResumed();
     public void SetFastPolling(bool fast) => Service.SetFastPolling(fast);
     public void RequestQuickSync() { }
     public Task RefreshAsync() => Service.RefreshBatteryAndDpiAsync();
@@ -96,7 +97,7 @@ internal sealed class LogitechMouseAdapter : IDeviceAdapter, IBatteryReporter, I
     {
         if (_disposed) return;
         _disposed = true;
-        Service.Dispose();
+        _driver.Dispose();
     }
 
     private sealed record LogitechDpiSnapshot(int? Dpi, int? PollingHz);

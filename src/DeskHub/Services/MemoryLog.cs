@@ -4,7 +4,7 @@ using System.IO;
 namespace DeskHub.Services;
 
 /// <summary>
-/// Records the app's memory use at notable moments to %LOCALAPPDATA%\DeskHub\memory.log,
+/// Records the tray process's memory use at notable moments to %LOCALAPPDATA%\DeskHub\memory.log,
 /// so memory can be tuned from real numbers. Task Manager's "Memory" column is closest to
 /// the working set shown here.
 /// </summary>

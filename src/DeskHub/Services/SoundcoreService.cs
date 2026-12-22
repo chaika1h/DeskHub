@@ -2,6 +2,7 @@ using System.IO;
 using System.Windows.Threading;
 using DeskHub.Core.Soundcore;
 using DeskHub.Native;
+using DeskHub.Services.Devices;
 
 namespace DeskHub.Services;
 
@@ -10,7 +11,7 @@ namespace DeskHub.Services;
 /// (Q20i/Q21i NC, Q11i, Life Q30/Q35, Space One/Pro/Q45/2, Liberty 3 Pro/4/4 NC/4 Pro/5,
 /// Space A40, P20i/P30i/P40i, Sport X20, and unlisted Soundcore fallback).
 /// </summary>
-internal sealed class SoundcoreService : IDisposable
+internal sealed class SoundcoreService : ISoundcoreAudio, IDisposable
 {
     private static readonly TimeSpan DiscoveryInterval = TimeSpan.FromSeconds(4);
     private static readonly TimeSpan PeriodicSyncInterval = TimeSpan.FromSeconds(15);
@@ -279,6 +280,8 @@ internal sealed class SoundcoreService : IDisposable
 
     public Task<bool> SetFindDeviceAsync(bool active) =>
         SendBuildAsync(s => s.BuildSetFindDevice(active), confirmSync: false);
+
+    public Task<bool> ConnectAsync() => BluetoothAdapterHelpers.ConnectAsync(Address, OnDevicesChanged, RefreshAsync);
 
     public Task<bool> DisconnectAsync()
     {

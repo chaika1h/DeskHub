@@ -1,4 +1,5 @@
 using DeskHub.Core.Devices;
+using DeskHub.Core.Ipc;
 using DeskHub.Core.Samsung;
 
 namespace DeskHub.Services.Devices;
@@ -8,18 +9,18 @@ internal sealed class SamsungBudsAdapter
 {
     private const string EarbudsGlyph = "\uE95B";
     private readonly AppSettings _settings;
-    private readonly ulong _bluetoothAddress;
+    private readonly GalaxyBudsService _driver;
     private bool _disposed;
 
-    public SamsungBudsAdapter(SavedDevice config, AppSettings settings, Func<string> getDisplayName)
+    public SamsungBudsAdapter(SavedDevice config, AppSettings settings, Func<string> getDisplayName, PeerLink? link = null)
     {
         _settings = settings;
-        _bluetoothAddress = config.BluetoothAddress;
         Spec = DeviceCatalog.FindSamsungModel(config.ModelId);
-        Service = new GalaxyBudsService(settings, config.BluetoothAddress, getDisplayName(), Spec.ModelId);
+        _driver = new GalaxyBudsService(settings, config.BluetoothAddress, getDisplayName(), Spec.ModelId);
+        Service = link.Resolve<IGalaxyBuds>(config, _driver);
         Service.Changed += (_, _) => Changed?.Invoke(this, EventArgs.Empty);
-        Service.NoiseModeChangedByDevice += (_, mode) => ExternalModeChanged?.Invoke(this, ToChange(mode));
-        Service.BudsConnected += (_, state) =>
+        _driver.NoiseModeChangedByDevice += (_, mode) => ExternalModeChanged?.Invoke(this, ToChange(mode));
+        _driver.BudsConnected += (_, state) =>
         {
             var parts = new List<string>();
             if (state.BatteryLeft is { } l) parts.Add($"L {Loc.Percent(l)}");
@@ -27,13 +28,14 @@ internal sealed class SamsungBudsAdapter
             var text = parts.Count > 0 ? $"{getDisplayName()} · {string.Join(" · ", parts)}" : getDisplayName();
             ConnectedToastRequested?.Invoke(this, (EarbudsGlyph, text));
         };
-        Service.LowBattery += (_, info) => LowBatteryNotification?.Invoke(this, (
+        _driver.LowBattery += (_, info) => LowBatteryNotification?.Invoke(this, (
             Loc.T("BudsLowBatteryTitle"),
             Loc.F("BudsLowBatteryText", $"{getDisplayName()} ({info.Side})", info.Percent)));
     }
 
     public SamsungBudsSpec Spec { get; }
-    public GalaxyBudsService Service { get; }
+    public IGalaxyBuds Service { get; }
+    IDeviceService IDeviceAdapter.Service => Service;
 
     public bool Connected => Service.Connected;
     public string DefaultModelName => Spec.DefaultName;
@@ -129,7 +131,7 @@ internal sealed class SamsungBudsAdapter
     public Task<bool> SetTouchpadLockAsync(bool locked) => Service.SetTouchpadLockAsync(locked);
 
     public bool SupportsDisconnect => true;
-    public Task<bool> ConnectAsync() => BluetoothAdapterHelpers.ConnectAsync(_bluetoothAddress, OnDevicesChanged, RefreshAsync);
+    public Task<bool> ConnectAsync() => Service.ConnectAsync();
     public Task<bool> DisconnectAsync() => Service.DisconnectAsync();
 
     public event EventHandler? Changed;
@@ -138,9 +140,9 @@ internal sealed class SamsungBudsAdapter
     public event EventHandler<(string Glyph, string Text)>? ConnectedToastRequested;
     public event EventHandler<(string Title, string Body)>? LowBatteryNotification;
 
-    public void Start() => Service.Start();
-    public void OnDevicesChanged() => Service.OnDevicesChanged();
-    public void OnResumed() => Service.OnResumed();
+    public void Start() => _driver.Start();
+    public void OnDevicesChanged() => _driver.OnDevicesChanged();
+    public void OnResumed() => _driver.OnResumed();
     public void SetFastPolling(bool fast) { }
     public void RequestQuickSync() => Service.RequestQuickSync();
     public Task RefreshAsync() => Service.RefreshAsync();
@@ -149,7 +151,7 @@ internal sealed class SamsungBudsAdapter
     {
         if (_disposed) return;
         _disposed = true;
-        Service.Dispose();
+        _driver.Dispose();
     }
 
     private static NoiseControlChange ToChange(BudsNoiseMode mode)

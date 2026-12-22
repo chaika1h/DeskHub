@@ -1,4 +1,5 @@
 using DeskHub.Core.Devices;
+using DeskHub.Core.Ipc;
 using DeskHub.Core.Logitech;
 using DeskHub.Core.Nothing;
 using DeskHub.Core.Razer;
@@ -31,12 +32,18 @@ internal sealed record DiscoveredDevice(
 internal sealed class DeviceManager : IDisposable
 {
     private readonly AppSettings _settings;
+    private readonly PeerLink? _link;
     private readonly List<DeskDevice> _devices = [];
     private bool _disposed;
 
-    public DeviceManager(AppSettings settings)
+    /// <param name="link">
+    /// Set in the window process. Its devices then only mirror those of the tray process, and changes to
+    /// the list reach that process through the settings (see <see cref="SyncWithSettings"/>).
+    /// </param>
+    public DeviceManager(AppSettings settings, PeerLink? link = null)
     {
         _settings = settings;
+        _link = link;
         RazerArtService.ArtReady += OnRazerArtReady;
     }
 
@@ -95,6 +102,26 @@ internal sealed class DeviceManager : IDisposable
             }
             AttachAndStart(saved);
         }
+    }
+
+    /// <summary>
+    /// Adds, removes and reorders devices to match the list in the settings, after the other DeskHub
+    /// process changed it. Devices that stay keep their connection.
+    /// </summary>
+    public void SyncWithSettings()
+    {
+        var saved = _settings.Devices ?? [];
+        foreach (var device in _devices.Where(d => !saved.Contains(d.Config)).ToList())
+        {
+            _devices.Remove(device);
+            device.Dispose();
+        }
+        foreach (var added in saved.Where(s => !string.IsNullOrWhiteSpace(s.Id) && FindById(s.Id) is null))
+        {
+            AttachAndStart(added);
+        }
+        _devices.Sort((a, b) => saved.IndexOf(a.Config).CompareTo(saved.IndexOf(b.Config)));
+        RosterChanged?.Invoke(this, EventArgs.Empty);
     }
 
     private List<SavedDevice> AutoDiscoverInitialDevices()
@@ -564,11 +591,11 @@ internal sealed class DeviceManager : IDisposable
         return device;
     }
 
-    private DeskDevice AttachAndStart(SavedDevice saved) => AttachDevice(saved, start: true);
+    private DeskDevice AttachAndStart(SavedDevice saved) => AttachDevice(saved, start: _link is null);
 
     private DeskDevice AttachDevice(SavedDevice saved, bool start)
     {
-        var device = new DeskDevice(saved, _settings);
+        var device = new DeskDevice(saved, _settings, _link);
         WireAndAddDevice(device, start);
         return device;
     }

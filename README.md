@@ -72,7 +72,7 @@ dist/DeskHub.exe --smoke-test                   # Windows only (real binary star
 Project layout:
 
 - `src/DeskHub.Core`: Platform-agnostic device protocols (`Razer`, `Logitech`, `Nothing`, `Samsung`, `Soundcore`), `LogRedactor`, and `UpdateIntegrity` with zero NuGet dependencies.
-- `src/DeskHub`: Windows 11 Fluent WPF app, Win32 HID & Winsock2 Bluetooth RFCOMM transports, tray flyout, OSD, profiles, hotkeys, and updater. In the tray it runs as a separate process without WPF (`BackgroundHost`), because WPF keeps Direct3D 9 loaded and that blocks NVIDIA Advanced Optimus GPU switching.
+- `src/DeskHub`: Windows 11 Fluent WPF app, Win32 HID & Winsock2 Bluetooth RFCOMM transports, tray flyout, OSD, profiles, hotkeys, and updater. It runs as two processes: the tray process (`TrayHost`) owns the devices and settings and never loads WPF, and the window process (`App`) exists only while a window or the flyout is open and reaches the devices through a named pipe (`DeskHub.Core/Ipc`). WPF keeps Direct3D 9 loaded until its process ends, and that blocks NVIDIA Advanced Optimus GPU switching.
 - `tests/DeskHub.Tests`: Cross-platform protocol, redaction, and update integrity unit tests.
 - `tests/DeskHub.UiTests`: Windows WPF smoke tests rendering `MainWindow`, every device page, and `TrayFlyoutWindow` across Light/Dark themes and English/Turkish locales with strict binding-error assertions.
 

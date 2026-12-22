@@ -19,6 +19,9 @@ internal interface IDeviceAdapter : IDisposable
     string MetaText { get; }
     string? FirmwareVersion { get; }
 
+    /// <summary>What the window process mirrors to control this device; null if it can't.</summary>
+    IDeviceService? Service => null;
+
     void Start();
     void OnDevicesChanged();
     void OnResumed();

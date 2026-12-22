@@ -86,6 +86,7 @@ internal sealed class TrayIcon : IDisposable
     private volatile bool _disposed;
     private int _themeRefreshPending;
     private bool? _lastLightTaskbar;
+    private bool _doubleClicking;
     private bool _ancHotkeyRegistered;
     private bool _gamingHotkeyRegistered;
     private bool _flyoutHotkeyRegistered;
@@ -341,6 +342,10 @@ internal sealed class TrayIcon : IDisposable
         {
             switch ((int)lParam & 0xFFFF)
             {
+                case WM_LBUTTONUP when _doubleClicking:
+                    // Ends a double-click, which has been handled already.
+                    _doubleClicking = false;
+                    break;
                 case WM_LBUTTONUP:
                     if (LeftClicked is not null)
                     {
@@ -353,6 +358,7 @@ internal sealed class TrayIcon : IDisposable
                     }
                     break;
                 case WM_LBUTTONDBLCLK:
+                    _doubleClicking = true;
                     if (DoubleClicked is not null)
                     {
                         DoubleClicked.Invoke(this, EventArgs.Empty);

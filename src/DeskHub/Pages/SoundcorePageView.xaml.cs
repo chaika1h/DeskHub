@@ -4,6 +4,7 @@ using System.Windows.Input;
 using System.Windows.Threading;
 using DeskHub.Core.Soundcore;
 using DeskHub.Services;
+using DeskHub.Services.Devices;
 
 namespace DeskHub.Pages;
 
@@ -490,7 +491,7 @@ public partial class SoundcorePageView : UserControl
         }
     }
 
-    private async Task SendAncDotLevelAsync(SoundcoreService svc, int level)
+    private async Task SendAncDotLevelAsync(ISoundcoreAudio svc, int level)
     {
         if (!await svc.SetAncLevelAsync(level))
             _host?.ShowBannerMessage(Loc.T("CommandFailed"), PageMessageKind.Error);

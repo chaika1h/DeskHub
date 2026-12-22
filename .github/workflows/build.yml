@@ -26,15 +26,6 @@ jobs:
         env:
           DESKHUB_SCREENSHOT_DIR: ${{ runner.temp }}/ui-screenshots
 
-      - name: Upload UI screenshots
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: ui-screenshots
-          path: ${{ runner.temp }}/ui-screenshots
-          if-no-files-found: ignore
-          retention-days: 7
-
       - name: Publish DeskHub
         run: dotnet publish src/DeskHub -c Release -p:SelfContained=false -o dist
 
@@ -54,9 +45,18 @@ jobs:
             throw "DeskHub.exe --smoke-test failed with exit code $($p.ExitCode)"
           }
 
-      - name: Check that the tray process loads no WPF or Direct3D 9
+      - name: Check the tray and window processes
         shell: pwsh
-        run: ./tests/check-tray-process.ps1 -Exe dist/DeskHub.exe
+        run: ./tests/check-tray-process.ps1 -Exe dist/DeskHub.exe -ScreenshotDir "${{ runner.temp }}/ui-screenshots"
+
+      - name: Upload UI screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-screenshots
+          path: ${{ runner.temp }}/ui-screenshots
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Print smoke-test logs on failure
         if: failure()

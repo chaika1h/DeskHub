@@ -1,5 +1,6 @@
 using System.Windows.Media;
 using DeskHub.Core.Devices;
+using DeskHub.Core.Ipc;
 using DeskHub.Core.Logitech;
 using DeskHub.Core.Nothing;
 using DeskHub.Core.Samsung;
@@ -18,10 +19,11 @@ internal sealed class DeskDevice : IDisposable
     private readonly IDeviceAdapter _adapter;
     private bool _disposed;
 
-    public DeskDevice(SavedDevice config, AppSettings settings)
+    /// <param name="link">Set in the window process: the device itself is driven by the tray process at the other end.</param>
+    public DeskDevice(SavedDevice config, AppSettings settings, PeerLink? link = null)
     {
         Config = config;
-        _adapter = CreateAdapter(config, settings, () => DisplayName);
+        _adapter = CreateAdapter(config, settings, () => DisplayName, link);
         WireAdapterEvents();
     }
 
@@ -49,15 +51,16 @@ internal sealed class DeskDevice : IDisposable
         }
     }
 
-    private static IDeviceAdapter CreateAdapter(SavedDevice config, AppSettings settings, Func<string> getDisplayName) =>
+    private static IDeviceAdapter CreateAdapter(
+        SavedDevice config, AppSettings settings, Func<string> getDisplayName, PeerLink? link) =>
         config.Kind switch
         {
-            DeviceKind.RazerMouse => new RazerMouseAdapter(config, settings, getDisplayName),
-            DeviceKind.LogitechMouse => new LogitechMouseAdapter(config, settings, getDisplayName),
-            DeviceKind.NothingAudio => new NothingAudioAdapter(config, settings, getDisplayName),
-            DeviceKind.SamsungBuds => new SamsungBudsAdapter(config, settings, getDisplayName),
-            DeviceKind.SoundcoreAudio => new SoundcoreAudioAdapter(config, settings, getDisplayName),
-            _ => new GenericBluetoothAdapter(config, settings, getDisplayName),
+            DeviceKind.RazerMouse => new RazerMouseAdapter(config, settings, getDisplayName, link),
+            DeviceKind.LogitechMouse => new LogitechMouseAdapter(config, settings, getDisplayName, link),
+            DeviceKind.NothingAudio => new NothingAudioAdapter(config, settings, getDisplayName, link),
+            DeviceKind.SamsungBuds => new SamsungBudsAdapter(config, settings, getDisplayName, link),
+            DeviceKind.SoundcoreAudio => new SoundcoreAudioAdapter(config, settings, getDisplayName, link),
+            _ => new GenericBluetoothAdapter(config, settings, getDisplayName, link),
         };
 
     public SavedDevice Config { get; }
@@ -89,12 +92,14 @@ internal sealed class DeskDevice : IDisposable
     public SamsungBudsSpec? SamsungSpec => (_adapter as SamsungBudsAdapter)?.Spec;
     public SoundcoreModelProfile? SoundcoreSpec => (_adapter as SoundcoreAudioAdapter)?.Spec;
 
-    public MouseService? Mouse => (_adapter as RazerMouseAdapter)?.Service;
-    public LogitechMouseService? Logitech => (_adapter as LogitechMouseAdapter)?.Service;
-    public CmfHeadphoneService? Nothing => (_adapter as NothingAudioAdapter)?.Service;
-    public GalaxyBudsService? Buds => (_adapter as SamsungBudsAdapter)?.Service;
-    public SoundcoreService? Soundcore => (_adapter as SoundcoreAudioAdapter)?.Service;
-    public GenericBluetoothService? GenericBt => (_adapter as GenericBluetoothAdapter)?.Service;
+    public IRazerMouse? Mouse => (_adapter as RazerMouseAdapter)?.Service;
+    public ILogitechMouse? Logitech => (_adapter as LogitechMouseAdapter)?.Service;
+    public INothingHeadphones? Nothing => (_adapter as NothingAudioAdapter)?.Service;
+    public IGalaxyBuds? Buds => (_adapter as SamsungBudsAdapter)?.Service;
+    public ISoundcoreAudio? Soundcore => (_adapter as SoundcoreAudioAdapter)?.Service;
+    public IGenericBluetooth? GenericBt => (_adapter as GenericBluetoothAdapter)?.Service;
+
+    public IDeviceService? Service => _adapter.Service;
 
     // Adapter-delegated identity & status
     public string DefaultModelName => _adapter.DefaultModelName;

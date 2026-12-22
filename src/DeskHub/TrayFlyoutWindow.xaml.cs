@@ -26,7 +26,7 @@ public partial class TrayFlyoutWindow : Window
 
     private readonly DeviceManager _devices;
     private readonly AudioEndpointService _audio;
-    private readonly AutoProfileService _profiles;
+    private readonly IAutoProfiles _profiles;
     private readonly UpdateRelease? _availableUpdate;
     private List<AudioPlaybackDevice> _audioEndpoints = [];
     private bool _updatingAudioCombo;
@@ -35,7 +35,7 @@ public partial class TrayFlyoutWindow : Window
     internal TrayFlyoutWindow(
         DeviceManager devices,
         AudioEndpointService audio,
-        AutoProfileService profiles,
+        IAutoProfiles profiles,
         UpdateRelease? availableUpdate)
     {
         _devices = devices;
@@ -62,13 +62,13 @@ public partial class TrayFlyoutWindow : Window
         _devices.DeviceUpdated += OnDevicesChanged;
         _devices.RosterChanged += OnRosterChanged;
         _audio.AudioDevicesChanged += OnAudioDevicesChanged;
-        _profiles.ActiveProfileChanged += OnActiveProfileChanged;
+        _profiles.Changed += OnActiveProfileChanged;
         Closed += (_, _) =>
         {
             _devices.DeviceUpdated -= OnDevicesChanged;
             _devices.RosterChanged -= OnRosterChanged;
             _audio.AudioDevicesChanged -= OnAudioDevicesChanged;
-            _profiles.ActiveProfileChanged -= OnActiveProfileChanged;
+            _profiles.Changed -= OnActiveProfileChanged;
         };
     }
 
@@ -808,7 +808,7 @@ public partial class TrayFlyoutWindow : Window
         });
     }
 
-    private void OnActiveProfileChanged(object? sender, Core.Profiles.AutoProfile? profile)
+    private void OnActiveProfileChanged(object? sender, EventArgs e)
     {
         if (_closing) return;
         Dispatcher.BeginInvoke(RefreshActiveProfileBanner);

@@ -54,11 +54,11 @@ internal static class RazerArtService
     /// <summary>
     /// Ensures the official Razer render for <paramref name="productId"/> is cached on disk.
     /// Safe to fire-and-forget; never throws and only attempts each canonical PID once per session.
-    /// Skipped in the tray process: trimming the image needs WPF, and nothing there shows it.
+    /// Must not be called in the tray process, because trimming the image needs WPF.
     /// </summary>
     public static async Task EnsureCachedAsync(ushort productId)
     {
-        if (productId == 0 || BackgroundHost.IsRunning)
+        if (productId == 0)
         {
             return;
         }

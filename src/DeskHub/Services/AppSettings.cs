@@ -1,9 +1,11 @@
 using System.IO;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using Microsoft.Win32;
 using DeskHub.Core.Devices;
 using DeskHub.Core.Input;
+using DeskHub.Core.Ipc;
 using DeskHub.Core.Profiles;
 using DeskHub.Core.Razer;
 
@@ -133,6 +135,15 @@ internal sealed class AppSettings
     [JsonIgnore]
     public HotkeyBinding EffectiveFlyoutHotkey => FlyoutToggleHotkey ?? HotkeyBinding.Empty;
 
+    /// <summary>
+    /// Replaces writing the file. Set in the window process, because only the tray process writes settings.json.
+    /// </summary>
+    [JsonIgnore]
+    public Action? SaveElsewhere { get; set; }
+
+    /// <summary>Raised after the settings were saved.</summary>
+    public event EventHandler? Saved;
+
     public string GetOrCreateLogSalt()
     {
         if (string.IsNullOrWhiteSpace(LogSalt))
@@ -168,7 +179,70 @@ internal sealed class AppSettings
         return new AppSettings();
     }
 
+    public JsonObject ToJson() => JsonSerializer.SerializeToNode(this, Json)!.AsObject();
+
+    public static AppSettings FromJson(JsonObject json) => json.Deserialize<AppSettings>(Json)!;
+
+    /// <summary>
+    /// Takes over the given properties. Devices and profiles that are already here keep their object,
+    /// because the rest of the app holds on to them.
+    /// </summary>
+    public void Merge(JsonObject changes)
+    {
+        var all = ToJson();
+        JsonChanges.Apply(changes, all);
+        var merged = FromJson(all);
+        Devices = MergeList(Devices, merged.Devices, d => d.Id);
+        Profiles = MergeList(Profiles, merged.Profiles, p => p.Id) ?? [];
+        CopyProperties(merged, this, except: [nameof(Devices), nameof(Profiles)]);
+    }
+
+    private static List<T>? MergeList<T>(List<T>? current, List<T>? incoming, Func<T, string> id) where T : class
+    {
+        if (current is null || incoming is null)
+        {
+            return incoming;
+        }
+        var merged = incoming.Select(item =>
+        {
+            if (current.Find(c => string.Equals(id(c), id(item), StringComparison.Ordinal)) is not { } existing)
+            {
+                return item;
+            }
+            CopyProperties(item, existing);
+            return existing;
+        }).ToList();
+        current.Clear();
+        current.AddRange(merged);
+        return current;
+    }
+
+    private static void CopyProperties<T>(T from, T to, params string[] except)
+    {
+        foreach (var property in typeof(T).GetProperties())
+        {
+            if (property.CanWrite && !except.Contains(property.Name) &&
+                !Attribute.IsDefined(property, typeof(JsonIgnoreAttribute)))
+            {
+                property.SetValue(to, property.GetValue(from));
+            }
+        }
+    }
+
     public void Save()
+    {
+        if (SaveElsewhere is { } save)
+        {
+            save();
+        }
+        else
+        {
+            WriteFile();
+        }
+        Saved?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void WriteFile()
     {
         try
         {

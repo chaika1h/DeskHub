@@ -1,5 +1,6 @@
 using System.Windows.Threading;
 using DeskHub.Native;
+using DeskHub.Services.Devices;
 
 namespace DeskHub.Services;
 
@@ -8,7 +9,7 @@ namespace DeskHub.Services;
 /// connection status, reads Windows PnP Bluetooth battery % (HFP / BLE GATT), and
 /// supports 1-click ACL disconnect.
 /// </summary>
-internal sealed class GenericBluetoothService : IDisposable
+internal sealed class GenericBluetoothService : IGenericBluetooth, IDisposable
 {
     private static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(5);
 
@@ -67,6 +68,8 @@ internal sealed class GenericBluetoothService : IDisposable
         ProbeAsync();
         return Task.CompletedTask;
     }
+
+    public Task<bool> ConnectAsync() => BluetoothAdapterHelpers.ConnectAsync(Address, OnDevicesChanged, RefreshAsync);
 
     public async Task<bool> DisconnectAsync()
     {

@@ -1,4 +1,5 @@
 using System.Windows.Threading;
+using DeskHub.Native;
 
 namespace DeskHub;
 
@@ -27,7 +28,12 @@ internal sealed class SingleInstance : IDisposable
     /// <summary>False when another copy was already running when this one started.</summary>
     public bool IsFirst { get; }
 
-    public void AskRunningCopyToShow() => _showEvent.Set();
+    public void AskRunningCopyToShow()
+    {
+        // The user started this copy, so this is the one that may hand out the focus.
+        NativeMethods.AllowSetForegroundWindow(NativeMethods.ASFW_ANY);
+        _showEvent.Set();
+    }
 
     public void AskRunningCopyToExit() => _exitEvent.Set();
 

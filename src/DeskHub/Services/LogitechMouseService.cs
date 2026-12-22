@@ -3,6 +3,7 @@ using DeskHub.Core.Devices;
 using DeskHub.Core.Logitech;
 using DeskHub.Core.Razer;
 using DeskHub.Native;
+using DeskHub.Services.Devices;
 
 namespace DeskHub.Services;
 
@@ -11,7 +12,7 @@ namespace DeskHub.Services;
 /// Serializes all HID++ transactions off the UI thread, tracks battery + DPI + polling rate,
 /// and persists DeskHub DPI quick-stages cleanly.
 /// </summary>
-internal sealed class LogitechMouseService : IDisposable
+internal sealed class LogitechMouseService : ILogitechMouse, IDisposable
 {
     private static readonly TimeSpan FastInterval = TimeSpan.FromSeconds(25);
     private static readonly TimeSpan SlowInterval = TimeSpan.FromMinutes(3);

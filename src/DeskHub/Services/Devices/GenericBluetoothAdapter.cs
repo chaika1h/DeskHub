@@ -1,30 +1,32 @@
 using DeskHub.Core.Devices;
+using DeskHub.Core.Ipc;
 
 namespace DeskHub.Services.Devices;
 
 internal sealed class GenericBluetoothAdapter : IDeviceAdapter, IBatteryReporter, IBluetoothConnection
 {
     private readonly AppSettings _settings;
-    private readonly ulong _bluetoothAddress;
+    private readonly GenericBluetoothService _driver;
     private bool _disposed;
 
-    public GenericBluetoothAdapter(SavedDevice config, AppSettings settings, Func<string> getDisplayName)
+    public GenericBluetoothAdapter(SavedDevice config, AppSettings settings, Func<string> getDisplayName, PeerLink? link = null)
     {
         _settings = settings;
-        _bluetoothAddress = config.BluetoothAddress;
-        Service = new GenericBluetoothService(settings, config.BluetoothAddress, getDisplayName());
+        _driver = new GenericBluetoothService(settings, config.BluetoothAddress, getDisplayName());
+        Service = link.Resolve<IGenericBluetooth>(config, _driver);
         Service.Changed += (_, _) => Changed?.Invoke(this, EventArgs.Empty);
-        Service.DeviceConnected += (_, pct) =>
+        _driver.DeviceConnected += (_, pct) =>
         {
             var text = pct is { } p ? $"{getDisplayName()} · {Loc.Percent(p)}" : getDisplayName();
             ConnectedToastRequested?.Invoke(this, ("\uE702", text));
         };
-        Service.LowBattery += (_, pct) => LowBatteryNotification?.Invoke(this, (
+        _driver.LowBattery += (_, pct) => LowBatteryNotification?.Invoke(this, (
             Loc.T("HeadphoneLowBatteryTitle"),
             Loc.F("DeviceLowBatteryText", getDisplayName(), pct)));
     }
 
-    public GenericBluetoothService Service { get; }
+    public IGenericBluetooth Service { get; }
+    IDeviceService IDeviceAdapter.Service => Service;
 
     public bool Connected => Service.Connected;
     public string DefaultModelName => "Bluetooth Device";
@@ -41,7 +43,7 @@ internal sealed class GenericBluetoothAdapter : IDeviceAdapter, IBatteryReporter
         new(PrimaryPercent: Service.Connected ? Service.BatteryPercent : null);
 
     public bool SupportsDisconnect => true;
-    public Task<bool> ConnectAsync() => BluetoothAdapterHelpers.ConnectAsync(_bluetoothAddress, OnDevicesChanged, RefreshAsync);
+    public Task<bool> ConnectAsync() => Service.ConnectAsync();
     public Task<bool> DisconnectAsync() => Service.DisconnectAsync();
 
     public event EventHandler? Changed;
@@ -49,9 +51,9 @@ internal sealed class GenericBluetoothAdapter : IDeviceAdapter, IBatteryReporter
     public event EventHandler<(string Glyph, string Text)>? ConnectedToastRequested;
     public event EventHandler<(string Title, string Body)>? LowBatteryNotification;
 
-    public void Start() => Service.Start();
-    public void OnDevicesChanged() => Service.OnDevicesChanged();
-    public void OnResumed() => Service.OnResumed();
+    public void Start() => _driver.Start();
+    public void OnDevicesChanged() => _driver.OnDevicesChanged();
+    public void OnResumed() => _driver.OnResumed();
     public void SetFastPolling(bool fast) { }
     public void RequestQuickSync() { }
     public Task RefreshAsync() => Service.RefreshAsync();
@@ -60,6 +62,6 @@ internal sealed class GenericBluetoothAdapter : IDeviceAdapter, IBatteryReporter
     {
         if (_disposed) return;
         _disposed = true;
-        Service.Dispose();
+        _driver.Dispose();
     }
 }

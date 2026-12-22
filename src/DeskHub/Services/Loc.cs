@@ -232,6 +232,9 @@ internal static class Loc
         ["CloseRunningFailed"] = ("DeskHub is still running. Exit it from the tray icon and try again.",
                                   "DeskHub hâlâ çalışıyor. Bildirim alanındaki simgeden çıkıp yeniden deneyin."),
 
+        ["WindowFailed"] = ("DeskHub couldn't open its window. See device.log for details.",
+                            "DeskHub penceresini açamadı. Ayrıntılar device.log dosyasında."),
+
         // Updates
         ["Updates"] = ("Updates", "Güncellemeler"),
         ["CurrentVersion"] = ("Version {0}", "Sürüm {0}"),

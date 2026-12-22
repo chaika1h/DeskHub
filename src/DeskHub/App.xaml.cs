@@ -1,38 +1,56 @@
+using System.ComponentModel;
+using System.Diagnostics;
+using System.IO;
+using System.IO.Pipes;
+using System.Runtime.InteropServices;
+using System.Text.Json.Nodes;
 using System.Windows;
 using System.Windows.Threading;
+using DeskHub.Core.Ipc;
 using DeskHub.Native;
 using DeskHub.Services;
 
 namespace DeskHub;
 
 /// <summary>
-/// The windowed DeskHub process. It runs while the main window is open; closing the window hands
-/// over to the tray process (<see cref="BackgroundHost"/>), which doesn't load WPF.
+/// The window process. The tray process (<see cref="TrayHost"/>) starts it to show the main window or
+/// the quick panel, and it ends when neither is open any more. Devices and settings belong to the tray
+/// process; this one only mirrors them.
 /// </summary>
-public partial class App : Application, IHubShell
+public partial class App : Application, IWindowProcess
 {
-    private SingleInstance? _instance;
-    private HubController? _hub;
+    /// <summary>
+    /// How long to stay after the quick panel closes. Reopening it is instant during that time, but
+    /// Direct3D 9 also stays loaded, which blocks switching GPUs on some laptops.
+    /// </summary>
+    private static readonly TimeSpan LingerAfterQuickPanel = TimeSpan.FromSeconds(5);
+
+    private readonly DispatcherTimer _leaveTimer = new() { Interval = LingerAfterQuickPanel };
+    private PeerLink? _link;
+    private ITrayProcess? _tray;
+    private AppSettings? _settings;
+    private SettingsSync? _settingsSync;
+    private DeviceManager? _devices;
+    private AudioEndpointService? _audio;
+    private IAutoProfiles? _profiles;
     private MainWindow? _window;
     private TrayFlyoutWindow? _flyout;
     private DateTime _lastFlyoutClosedUtc = DateTime.MinValue;
-    private UpdateRelease? _availableUpdate;
     private bool _leaving;
 
     public App()
     {
         UiResources.FollowServices();
+        _leaveTimer.Tick += (_, _) => Leave();
     }
 
-    internal AppSettings Settings => _hub!.Settings;
-    internal DeviceManager DeviceManager => _hub!.Devices;
-    internal AudioEndpointService Audio => _hub!.Audio;
-    internal AutoProfileService Profiles => _hub!.Profiles;
-    internal UpdateRelease? AvailableUpdate => _availableUpdate;
+    internal AudioEndpointService Audio => _audio!;
+    internal IAutoProfiles Profiles => _profiles!;
+    internal UpdateRelease? AvailableUpdate => _tray?.AvailableUpdate;
 
     internal event EventHandler? AvailableUpdateChanged;
 
-    /// <summary>Prevents real OnStartup (tray, WinEventHook, mutex, MessageBox) when hosted inside DeskHub.UiTests.</summary>
+    /// <summary>Prevents the real OnStartup when hosted inside DeskHub.UiTests.</summary>
     internal static bool SuppressStartupForTests { get; set; }
 
     /// <summary>Test-only setup path so WPF UI smoke tests can construct MainWindow with isolated services.</summary>
@@ -40,14 +58,17 @@ public partial class App : Application, IHubShell
         AppSettings settings,
         DeviceManager devices,
         AudioEndpointService audio,
-        AutoProfileService profiles)
+        IAutoProfiles profiles)
     {
-        _hub = new HubController(settings, devices, audio, profiles);
+        _settings = settings;
+        _devices = devices;
+        _audio = audio;
+        _profiles = profiles;
         Loc.Apply(settings.Language);
         ThemeManager.Apply(settings.Theme);
     }
 
-    protected override void OnStartup(StartupEventArgs e)
+    protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
         if (SuppressStartupForTests)
@@ -56,164 +77,112 @@ public partial class App : Application, IHubShell
         }
 
         var options = LaunchOptions.Parse(e.Args);
-        if (options.SmokeTest)
+        AppDomain.CurrentDomain.UnhandledException += (_, args) =>
+            DeviceLog.Write($"Unhandled exception in the window process: {args.ExceptionObject}");
+        DispatcherUnhandledException += (_, args) =>
         {
-            AppDomain.CurrentDomain.UnhandledException += (_, args) =>
+            args.Handled = true;
+            if (args.Exception is LinkClosedException)
             {
-                DeviceLog.Write($"[SMOKE-TEST FATAL] AppDomain unhandled exception: {args.ExceptionObject}");
-                Environment.Exit(1);
-            };
-            DispatcherUnhandledException += (_, args) =>
-            {
-                DeviceLog.Write($"[SMOKE-TEST FATAL] UI unhandled exception: {args.Exception}");
-                args.Handled = false;
-                Environment.Exit(1);
-            };
-        }
-        else
-        {
-            _instance = new SingleInstance();
-            if (!TakeOverOrFinish(options))
-            {
+                // The tray process is gone, and this one is about to follow.
                 return;
             }
-            _instance.Listen(Dispatcher, () => ShowMainWindow(), ExitApp);
-            DispatcherUnhandledException += (_, args) =>
+            DeviceLog.Write($"Unhandled UI exception: {args.Exception}");
+            if (options.SmokeTest)
             {
-                DeviceLog.Write($"Unhandled UI exception: {args.Exception}");
-                MessageBox.Show(args.Exception.Message, "DeskHub", MessageBoxButton.OK, MessageBoxImage.Error);
-                args.Handled = true;
-            };
-        }
-
-        var settings = AppSettings.Load();
-        _ = settings.GetOrCreateLogSalt();
-        Loc.Apply(settings.Language);
-        ThemeManager.Apply(settings.Theme);
-
-        _hub = new HubController(this, settings);
-        _hub.Start(options.Handoff, repairStartupEntry: !options.SmokeTest);
-        OpenWindow(options.Page, options.DeviceId);
-
-        if (options.SmokeTest)
-        {
-            DeviceLog.Write("[SMOKE-TEST] MainWindow opened cleanly.");
-            _hub.After(TimeSpan.FromSeconds(4), () =>
-            {
-                DeviceLog.Write("[SMOKE-TEST] Completed cleanly; shutting down with exit code 0.");
-                ExitApp();
-            });
-            return;
-        }
-
-        _hub.LogMemoryUse();
-        if (settings.AutoCheckUpdates)
-        {
-            // An update found by an earlier windowed process isn't remembered, so look again after a handoff.
-            _hub.After(TimeSpan.FromSeconds(12), async () => await CheckForUpdatesSilentAsync(ignoreCooldown: options.Handoff));
-        }
-    }
-
-    /// <summary>
-    /// Deals with a copy that is already running and with the install, update and uninstall commands.
-    /// Returns false when this process has nothing more to do.
-    /// </summary>
-    private bool TakeOverOrFinish(LaunchOptions options)
-    {
-        if (options.Uninstall)
-        {
-            Loc.Apply(AppSettings.Load().Language);
-            RunUninstall(options.Quiet);
-            return false;
-        }
-
-        if (options.ApplyUpdate)
-        {
-            Loc.Apply(AppSettings.Load().Language);
-            if (_instance!.IsFirst || CloseRunningCopy())
-            {
-                InstallAndRelaunch();
+                Environment.Exit(1);
             }
-            else
-            {
-                Shutdown();
-            }
-            return false;
-        }
-
-        if (_instance!.IsFirst)
-        {
-            return true;
-        }
-
-        if (options.Replace)
-        {
-            if (_instance.WaitForTurn(TimeSpan.FromSeconds(20)))
-            {
-                return true;
-            }
-            Shutdown();
-            return false;
-        }
-
-        if (!Installer.IsRunningInstalled && Installer.IsInstalled)
-        {
-            Loc.Apply(AppSettings.Load().Language);
-            var answer = MessageBox.Show(Loc.T("UpdatePrompt"), "DeskHub",
-                MessageBoxButton.YesNo, MessageBoxImage.Question);
-            if (answer == MessageBoxResult.Yes && CloseRunningCopy())
-            {
-                InstallAndRelaunch();
-                return false;
-            }
-        }
-
-        _instance.AskRunningCopyToShow();
-        Shutdown();
-        return false;
-    }
-
-    private static readonly TimeSpan AutoUpdateCheckCooldown = TimeSpan.FromHours(6);
-
-    private async Task CheckForUpdatesSilentAsync(bool ignoreCooldown)
-    {
-        if (!ignoreCooldown && Settings.LastUpdateCheckUtc is { } last && (DateTime.UtcNow - last) < AutoUpdateCheckCooldown)
-        {
-            return;
-        }
+            MessageBox.Show(args.Exception.Message, "DeskHub", MessageBoxButton.OK, MessageBoxImage.Error);
+        };
 
         try
         {
-            var release = await UpdateService.CheckForUpdateAsync();
-            // Record cooldown only after a successful check so offline Windows boot doesn't suppress checks for 6 hours.
-            Settings.LastUpdateCheckUtc = DateTime.UtcNow;
-            Settings.Save();
-            if (release is not null)
-            {
-                _availableUpdate = release;
-                DeviceLog.Write($"Update available: {release.TagName}");
-                AvailableUpdateChanged?.Invoke(this, EventArgs.Empty);
-            }
+            await ConnectAsync(options.WindowPipe!);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is IOException or TimeoutException or UnauthorizedAccessException)
         {
-            DeviceLog.Write($"Background update check skipped: {ex.Message}");
+            // The tray process reports it, if it is still there.
+            DeviceLog.Write($"The window process couldn't connect: {ex.Message}");
+            Shutdown();
         }
     }
 
-    internal async Task<UpdateRelease?> CheckForUpdatesInteractiveAsync()
+    private async Task ConnectAsync(string pipeName)
     {
-        var release = await UpdateService.CheckForUpdateAsync();
-        Settings.LastUpdateCheckUtc = DateTime.UtcNow;
-        Settings.Save();
-        _availableUpdate = release;
-        AvailableUpdateChanged?.Invoke(this, EventArgs.Empty);
-        return release;
+        var pipe = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut,
+            PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+        pipe.Connect(TimeSpan.FromSeconds(10));
+
+        _link = new PeerLink(pipe, new DispatcherSynchronizationContext(Dispatcher));
+        _link.Closed += (_, _) =>
+        {
+            if (_link.Failure is { } failure)
+            {
+                DeviceLog.Write($"The connection to the tray process failed: {failure}");
+            }
+            _leaving = true;
+            Shutdown();
+        };
+        _link.Expose<IWindowProcess>(LinkTargets.Window, this);
+        _profiles = _link.Mirror<IAutoProfiles>(LinkTargets.Profiles);
+        _tray = _link.Mirror<ITrayProcess>(LinkTargets.Tray);
+        _tray.Changed += (_, _) => AvailableUpdateChanged?.Invoke(this, EventArgs.Empty);
+        _link.Start();
+
+        _settings = AppSettings.FromJson(await _tray.GetSettingsAsync());
+        _settingsSync = new SettingsSync(_settings);
+        _settings.SaveElsewhere = () =>
+        {
+            if (_settingsSync.TakeChanges() is { } changes)
+            {
+                _tray.SaveSettings(changes);
+            }
+        };
+        Loc.Apply(_settings.Language);
+        ThemeManager.Apply(_settings.Theme);
+        _devices = new DeviceManager(_settings, _link);
+        _devices.SyncWithSettings();
+        _audio = new AudioEndpointService();
+        // Stopped as soon as something is open.
+        _leaveTimer.Start();
+        _tray.WindowReady();
     }
+
+    // ---- What the tray process can ask for ------------------------------------
+
+    Task IWindowProcess.OpenWindowAsync(HubPage page, string? deviceId)
+    {
+        OpenWindow(page, deviceId);
+        return Task.CompletedTask;
+    }
+
+    Task IWindowProcess.ToggleQuickPanelAsync(int x, int y)
+    {
+        ToggleTrayFlyout(x, y);
+        return Task.CompletedTask;
+    }
+
+    void IWindowProcess.SettingsChanged(JsonObject changes)
+    {
+        _settingsSync!.Apply(changes);
+        if (changes.ContainsKey(nameof(AppSettings.Devices)))
+        {
+            _devices?.SyncWithSettings();
+        }
+    }
+
+    void IWindowProcess.RefreshTheme() => ThemeManager.Refresh();
+
+    void IWindowProcess.Exit() => Leave();
+
+    // ---- What the pages can ask for -------------------------------------------
+
+    internal Task<UpdateRelease?> CheckForUpdatesInteractiveAsync() =>
+        _tray?.CheckForUpdateAsync() ?? Task.FromResult<UpdateRelease?>(null);
 
     internal async Task DownloadAndApplyUpdateAsync(IProgress<int>? progress = null)
     {
-        if (_availableUpdate is not { } release)
+        if (AvailableUpdate is not { } release)
         {
             return;
         }
@@ -239,30 +208,39 @@ public partial class App : Application, IHubShell
     {
         try
         {
-            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true });
+            Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
         }
         catch
         {
         }
     }
 
-    internal (bool AncOk, bool GamingOk, bool FlyoutOk) ApplySettingsChanged() => _hub?.ApplySettingsChanged() ?? (true, true, true);
+    /// <summary>Makes the tray process act on the saved settings: hotkeys, auto-profiles and the tray icon.</summary>
+    internal Task<HotkeyStatus> ApplySettingsAsync() => _tray?.ApplySettingsAsync() ?? Task.FromResult(HotkeyStatus.AllOk);
 
-    internal Task RefreshAllDevicesAsync() => _hub?.RefreshAllDevicesAsync() ?? Task.CompletedTask;
+    internal Task RefreshAllDevicesAsync() => _tray?.RefreshAllDevicesAsync() ?? Task.CompletedTask;
 
-    // ---- IHubShell -----------------------------------------------------------
+    internal void InstallAndRelaunch()
+    {
+        try
+        {
+            Installer.Install();
+            Installer.LaunchInstalled();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or Win32Exception or COMException)
+        {
+            MessageBox.Show(Loc.F("InstallFailed", ex.Message), "DeskHub", MessageBoxButton.OK, MessageBoxImage.Error);
+            return;
+        }
+        // The installed copy takes over as soon as this one is gone.
+        _tray?.Exit();
+    }
 
-    bool IHubShell.IsWindowOpen => _window is not null;
-
-    void IHubShell.OpenWindow(HubPage page, string? deviceId) => OpenWindow(page, deviceId);
-
-    void IHubShell.ToggleQuickPanel(int x, int y) => ToggleTrayFlyout(x, y);
-
-    void IHubShell.Exit() => ExitApp();
+    // ---- Windows ---------------------------------------------------------------
 
     private void ToggleTrayFlyout(int x, int y)
     {
-        if (_hub is not { } hub || _leaving)
+        if (_leaving)
         {
             return;
         }
@@ -273,22 +251,23 @@ public partial class App : Application, IHubShell
             return;
         }
 
+        // The click that closed the quick panel by taking its focus must not open it again.
         if ((DateTime.UtcNow - _lastFlyoutClosedUtc) < TimeSpan.FromMilliseconds(220))
         {
             return;
         }
 
-        var flyout = new TrayFlyoutWindow(hub.Devices, hub.Audio, hub.Profiles, _availableUpdate)
+        var flyout = new TrayFlyoutWindow(_devices!, Audio, Profiles, AvailableUpdate)
         {
             ThemeMode = UiResources.Theme,
         };
-        flyout.OpenHomeRequested += (_, _) => ShowMainWindow();
+        flyout.OpenHomeRequested += (_, _) => OpenWindow(HubPage.Home);
         flyout.OpenSettingsRequested += (_, _) => OpenWindow(HubPage.Settings);
         flyout.AddDeviceRequested += (_, _) => OpenWindow(HubPage.AddDevice);
-        flyout.OpenDeviceRequested += (_, id) => ShowMainWindow(id);
+        flyout.OpenDeviceRequested += (_, id) => OpenWindow(HubPage.Device, id);
         flyout.RefreshRequested += async (_, _) => await RefreshAllDevicesAsync();
-        flyout.ExitRequested += (_, _) => ExitApp();
-        flyout.AncModeChanged += (_, args) => hub.ShowNoiseControlOsd(args.Device.DisplayName, args.Change);
+        flyout.ExitRequested += (_, _) => _tray?.Exit();
+        flyout.AncModeChanged += (_, args) => _tray?.ShowNoiseControlOsd(args.Device.DisplayName, args.Change);
         flyout.Closed += (_, _) =>
         {
             if (ReferenceEquals(_flyout, flyout))
@@ -296,161 +275,89 @@ public partial class App : Application, IHubShell
                 _flyout = null;
                 _lastFlyoutClosedUtc = DateTime.UtcNow;
             }
+            if (_window is null)
+            {
+                _leaveTimer.Start();
+            }
         };
 
         _flyout = flyout;
         flyout.ShowAt(x, y);
+        _leaveTimer.Stop();
     }
-
-    internal void ShowMainWindow(string? deviceId = null) =>
-        OpenWindow(string.IsNullOrEmpty(deviceId) ? HubPage.Home : HubPage.Device, deviceId);
 
     private void OpenWindow(HubPage page, string? deviceId = null)
     {
-        if (_hub is null || _leaving)
+        if (_leaving)
         {
             return;
         }
 
+        if (_window is null)
+        {
+            _window = new MainWindow(_settings!, _devices!) { ThemeMode = UiResources.Theme };
+            _window.Closed += (_, _) =>
+            {
+                _window = null;
+                Leave();
+            };
+            _window.Show();
+        }
         _flyout?.Dismiss();
-        EnsureMainWindow();
+        _leaveTimer.Stop();
+
         switch (page)
         {
             case HubPage.Device when !string.IsNullOrEmpty(deviceId):
-                _window!.NavigateToDevice(deviceId);
+                _window.NavigateToDevice(deviceId);
                 break;
             case HubPage.AddDevice:
-                _window!.NavigateToAddDevice();
+                _window.NavigateToAddDevice();
                 break;
             case HubPage.Settings:
-                _window!.NavigateToSettings();
+                _window.NavigateToSettings();
                 break;
             default:
-                _window!.NavigateToHome();
+                _window.NavigateToHome();
                 break;
         }
-        ActivateMainWindow();
-    }
 
-    private void EnsureMainWindow()
-    {
-        if (_window is not null)
-        {
-            return;
-        }
-
-        _window = new MainWindow(Settings, DeviceManager)
-        {
-            ThemeMode = UiResources.Theme,
-        };
-        _window.Closed += (_, _) =>
-        {
-            _window = null;
-            HandOffToTray();
-        };
-        _window.Show();
-        _hub!.After(TimeSpan.FromSeconds(3), () => MemoryLog.Write("window open"));
-    }
-
-    /// <summary>Continues in the tray as a separate process, because this one can't unload WPF and Direct3D 9.</summary>
-    private async void HandOffToTray()
-    {
-        if (_leaving)
-        {
-            return;
-        }
-        // If the tray process can't be started, stay here so DeskHub doesn't disappear.
-        _leaving = LaunchOptions.StartBackground();
-        if (_leaving)
-        {
-            await _hub!.SuspendForHandoffAsync();
-            ExitApp();
-        }
-        else
-        {
-            DeviceManager.SetFastMousePolling(false);
-            _hub!.ScheduleTrim(TimeSpan.FromSeconds(2), "window closed");
-        }
-    }
-
-    private void ActivateMainWindow()
-    {
-        if (_window is null)
-        {
-            return;
-        }
         if (_window.WindowState == WindowState.Minimized)
         {
             _window.WindowState = WindowState.Normal;
         }
         _window.Activate();
-        DeviceManager.SetFastMousePolling(true);
+        _devices!.SetFastMousePolling(true);
     }
 
-    internal void UpdateTray() => _hub?.UpdateTray();
-
-    private bool CloseRunningCopy()
+    /// <summary>Ends this process, which is the only way to unload WPF and Direct3D 9.</summary>
+    private async void Leave()
     {
-        _instance!.AskRunningCopyToExit();
-        if (_instance.WaitForTurn(TimeSpan.FromSeconds(10)))
+        if (_leaving)
         {
-            return true;
-        }
-        MessageBox.Show(Loc.T("CloseRunningFailed"), "DeskHub", MessageBoxButton.OK, MessageBoxImage.Warning);
-        return false;
-    }
-
-    internal void InstallAndRelaunch()
-    {
-        try
-        {
-            Installer.Install();
-            Installer.LaunchInstalled();
-        }
-        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or
-                                       System.ComponentModel.Win32Exception or System.Runtime.InteropServices.COMException)
-        {
-            MessageBox.Show(Loc.F("InstallFailed", ex.Message), "DeskHub", MessageBoxButton.OK, MessageBoxImage.Error);
-            if (_hub is null)
-            {
-                Shutdown();
-            }
             return;
         }
-        ExitApp();
-    }
-
-    private void RunUninstall(bool quiet)
-    {
-        if ((quiet || MessageBox.Show(Loc.T("UninstallPrompt"), "DeskHub",
-                MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes) &&
-            (_instance!.IsFirst || CloseRunningCopy()))
-        {
-            Installer.Uninstall();
-        }
-        Shutdown();
-    }
-
-    private void ExitApp()
-    {
         _leaving = true;
+        _leaveTimer.Stop();
         _flyout?.Dismiss();
         _window?.Close();
-        _hub?.Dispose();
+        if (_link is not null)
+        {
+            await _link.CloseAsync();
+        }
         Shutdown();
     }
 
     protected override void OnSessionEnding(SessionEndingCancelEventArgs e)
     {
-        // Windows is closing the window, not the user: don't start a tray process during sign-out.
         _leaving = true;
         base.OnSessionEnding(e);
     }
 
     protected override void OnExit(ExitEventArgs e)
     {
-        _hub?.Dispose();
-        _instance?.Dispose();
+        _devices?.Dispose();
+        _audio?.Dispose();
         base.OnExit(e);
     }
 }

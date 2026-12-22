@@ -15,12 +15,24 @@ internal sealed record RunningAppChoice(string ProcessName, string WindowTitle)
         : $"{WindowTitle} ({ProcessName}.exe)";
 }
 
+/// <summary>What the window needs to know about auto-profiles, which run in the tray process.</summary>
+internal interface IAutoProfiles
+{
+    AutoProfile? ActiveProfile { get; }
+
+    /// <summary>Raised when another profile, or none, became active.</summary>
+    event EventHandler? Changed;
+
+    /// <summary>Reverts the active profile and leaves it off until its app restarts or gets the focus again.</summary>
+    Task ForceRevertAsync();
+}
+
 /// <summary>
 /// Watches foreground window changes (zero-CPU Win32 SetWinEventHook) and running processes
 /// (lightweight 2.5s timer when needed), applying the active Game / App Auto-Profile and
 /// cleanly restoring pre-profile peripheral &amp; audio state when the profile ends.
 /// </summary>
-internal sealed class AutoProfileService : IDisposable
+internal sealed class AutoProfileService : IAutoProfiles, IDisposable
 {
     private readonly AppSettings _settings;
     private readonly DeviceManager _devices;
@@ -34,7 +46,6 @@ internal sealed class AutoProfileService : IDisposable
     private string? _focusedProcess;
     private string? _suppressedProfileId;
     private ProfileSnapshot? _snapshot;
-    private bool _suspended;
     private bool _disposed;
 
     public AutoProfileService(AppSettings settings, DeviceManager devices, AudioEndpointService audio)
@@ -50,7 +61,7 @@ internal sealed class AutoProfileService : IDisposable
 
     public AutoProfile? ActiveProfile { get; private set; }
 
-    public event EventHandler<AutoProfile?>? ActiveProfileChanged;
+    public event EventHandler? Changed;
     public event EventHandler<(string Glyph, string Text)>? ToastRequested;
 
     public void Start()
@@ -79,7 +90,6 @@ internal sealed class AutoProfileService : IDisposable
         _ = EvaluateAsync();
     }
 
-    /// <summary>Manually reverts the currently active profile and suppresses it until the app restarts / refocuses.</summary>
     public async Task ForceRevertAsync()
     {
         if (ActiveProfile is { } current)
@@ -87,20 +97,6 @@ internal sealed class AutoProfileService : IDisposable
             _suppressedProfileId = current.Id;
         }
         await DeactivateCurrentAsync(showToast: true);
-    }
-
-    /// <summary>
-    /// Stops for good and puts the pre-profile settings back, so that the DeskHub process taking over
-    /// can apply the profile itself and still knows what to restore afterwards.
-    /// </summary>
-    public async Task SuspendAsync()
-    {
-        _suspended = true;
-        _processTimer.Stop();
-        if (ActiveProfile is not null)
-        {
-            await DeactivateCurrentAsync(showToast: false);
-        }
     }
 
     private void UpdateTimerState()
@@ -131,7 +127,7 @@ internal sealed class AutoProfileService : IDisposable
 
     private async Task EvaluateAsync()
     {
-        if (_disposed || _suspended) return;
+        if (_disposed) return;
 
         if (!_settings.ProfilesEnabled || _settings.Profiles.Count == 0)
         {
@@ -147,7 +143,7 @@ internal sealed class AutoProfileService : IDisposable
             ? await Task.Run(ReadRunningProcessNames)
             : new HashSet<string>(StringComparer.Ordinal);
 
-        if (_disposed || _suspended) return;
+        if (_disposed) return;
 
         var matched = AutoProfileResolver.Resolve(_settings.Profiles, _focusedProcess, runningSet);
 
@@ -200,7 +196,7 @@ internal sealed class AutoProfileService : IDisposable
             await ApplyProfileCoreAsync(profile);
 
             DeviceLog.Write($"Auto-profile activated: {profile.Name} ({profile.ProcessName})");
-            ActiveProfileChanged?.Invoke(this, ActiveProfile);
+            Changed?.Invoke(this, EventArgs.Empty);
             ToastRequested?.Invoke(this, ("\uE7FC", Loc.F("ProfileActivatedToast", profile.Name)));
         }
         finally
@@ -227,7 +223,7 @@ internal sealed class AutoProfileService : IDisposable
             if (prev is not null)
             {
                 DeviceLog.Write($"Auto-profile reverted: {prev.Name}");
-                ActiveProfileChanged?.Invoke(this, null);
+                Changed?.Invoke(this, EventArgs.Empty);
                 if (showToast)
                 {
                     ToastRequested?.Invoke(this, ("\uE7FC", Loc.F("ProfileEndedToast", prev.Name)));

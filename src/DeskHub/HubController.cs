@@ -11,7 +11,6 @@ namespace DeskHub;
 /// <summary>What <see cref="HubController"/> needs from the process hosting it.</summary>
 internal interface IHubShell
 {
-    bool IsWindowOpen { get; }
     void OpenWindow(HubPage page, string? deviceId = null);
 
     /// <summary>Shows or hides the quick controls next to a screen position (physical pixels).</summary>
@@ -21,8 +20,8 @@ internal interface IHubShell
 
 /// <summary>
 /// Everything DeskHub does without a window: devices, auto-profiles, tray icon, hotkeys and on-screen
-/// toasts. Shared by the tray process and the windowed app, so it must not use any WPF UI types;
-/// only the message loop (<see cref="Dispatcher"/>) is allowed.
+/// toasts. Runs in the tray process, so it must not use any WPF UI types; only the message loop
+/// (<see cref="Dispatcher"/>) is allowed.
 /// </summary>
 internal sealed class HubController : IDisposable
 {
@@ -31,17 +30,12 @@ internal sealed class HubController : IDisposable
     private static readonly Rgba AncOffColor = new(0x88, 0x88, 0x88);
     private static readonly Rgba ConnectColor = new(0x22, 0xC5, 0x5E);
 
-    /// <summary>
-    /// After one DeskHub process takes over from another, every device reconnects. The previous process
-    /// already announced them, so repeats are dropped for this long.
-    /// </summary>
-    private static readonly TimeSpan HandoffQuietTime = TimeSpan.FromSeconds(15);
+    private static readonly TimeSpan AutoUpdateCheckCooldown = TimeSpan.FromHours(6);
 
-    private readonly IHubShell? _shell;
+    private readonly IHubShell _shell;
     private readonly List<DispatcherTimer> _timers = [];
     private TrayIcon? _tray;
     private OsdToast? _osd;
-    private DateTime _quietUntilUtc = DateTime.MinValue;
     private bool _disposed;
 
     public HubController(IHubShell shell, AppSettings settings)
@@ -53,30 +47,21 @@ internal sealed class HubController : IDisposable
         Profiles = new AutoProfileService(settings, Devices, Audio);
     }
 
-    /// <summary>For UI tests: wraps existing services without a tray icon, hotkeys or timers.</summary>
-    public HubController(AppSettings settings, DeviceManager devices, AudioEndpointService audio, AutoProfileService profiles)
-    {
-        Settings = settings;
-        Devices = devices;
-        Audio = audio;
-        Profiles = profiles;
-    }
-
     public AppSettings Settings { get; }
     public DeviceManager Devices { get; }
     public AudioEndpointService Audio { get; }
     public AutoProfileService Profiles { get; }
 
-    public void Start(bool afterHandoff, bool repairStartupEntry)
-    {
-        if (afterHandoff)
-        {
-            _quietUntilUtc = DateTime.UtcNow + HandoffQuietTime;
-        }
+    /// <summary>A newer version found by the last check, or null.</summary>
+    public UpdateRelease? AvailableUpdate { get; private set; }
 
+    public event EventHandler? AvailableUpdateChanged;
+
+    public void Start(bool repairStartupEntry)
+    {
         Profiles.ToastRequested += (_, toast) =>
         {
-            if (Settings.ShowConnectOsd && !IsQuiet)
+            if (Settings.ShowConnectOsd)
             {
                 Osd.Show(toast.Glyph, toast.Text, AncOnColor);
             }
@@ -113,30 +98,30 @@ internal sealed class HubController : IDisposable
             tray.RefreshThemeIfChanged();
         });
 
-        tray.OpenHomeRequested += (_, _) => _shell!.OpenWindow(HubPage.Home);
+        tray.OpenHomeRequested += (_, _) => _shell.OpenWindow(HubPage.Home);
         tray.LeftClicked += (_, pt) =>
         {
             if (Settings.LeftClickOpensFlyout)
             {
-                _shell!.ToggleQuickPanel(pt.X, pt.Y);
+                _shell.ToggleQuickPanel(pt.X, pt.Y);
             }
             else
             {
-                _shell!.OpenWindow(HubPage.Home);
+                _shell.OpenWindow(HubPage.Home);
             }
         };
-        tray.DoubleClicked += (_, _) => _shell!.OpenWindow(HubPage.Home);
-        tray.ContextMenuRequested += (_, pt) => _shell!.ToggleQuickPanel(pt.X, pt.Y);
-        tray.AddDeviceRequested += (_, _) => _shell!.OpenWindow(HubPage.AddDevice);
-        tray.OpenDeviceRequested += (_, id) => _shell!.OpenWindow(HubPage.Device, id);
+        tray.DoubleClicked += (_, _) => _shell.OpenWindow(HubPage.Home);
+        tray.ContextMenuRequested += (_, pt) => _shell.ToggleQuickPanel(pt.X, pt.Y);
+        tray.AddDeviceRequested += (_, _) => _shell.OpenWindow(HubPage.AddDevice);
+        tray.OpenDeviceRequested += (_, id) => _shell.OpenWindow(HubPage.Device, id);
         tray.RefreshRequested += async (_, _) => await RefreshAllDevicesAsync();
-        tray.ExitRequested += (_, _) => _shell!.Exit();
+        tray.ExitRequested += (_, _) => _shell.Exit();
         tray.AncHotkeyPressed += async (_, _) => await CycleActiveHeadsetAncAsync();
         tray.GamingHotkeyPressed += async (_, _) => await ToggleActiveGamingModeAsync();
         tray.FlyoutHotkeyPressed += (_, _) =>
         {
             var (area, scale) = Gdi.PrimaryMonitor();
-            _shell!.ToggleQuickPanel(area.Right - (int)Math.Round(40 * scale), area.Bottom);
+            _shell.ToggleQuickPanel(area.Right - (int)Math.Round(40 * scale), area.Bottom);
         };
 
         // Dynamic per-device tray quick-control actions (capability-driven)
@@ -192,21 +177,13 @@ internal sealed class HubController : IDisposable
         Devices.AncModeChanged += (_, args) => ShowNoiseControlOsd(args.Device.DisplayName, args.Change);
         Devices.ConnectedToastRequested += (_, toast) =>
         {
-            if (Settings.ShowConnectOsd && !IsQuiet)
+            if (Settings.ShowConnectOsd)
             {
                 Osd.Show(toast.Glyph, toast.Text, ConnectColor);
             }
         };
-        Devices.LowBatteryNotification += (_, notif) =>
-        {
-            if (!IsQuiet)
-            {
-                _tray?.ShowNotification(notif.Title, notif.Body);
-            }
-        };
+        Devices.LowBatteryNotification += (_, notif) => _tray?.ShowNotification(notif.Title, notif.Body);
     }
-
-    private bool IsQuiet => DateTime.UtcNow < _quietUntilUtc;
 
     private OsdToast Osd
     {
@@ -215,7 +192,7 @@ internal sealed class HubController : IDisposable
             if (_osd is null)
             {
                 _osd = new OsdToast();
-                _osd.Hidden += (_, _) => ScheduleTrim(TimeSpan.FromSeconds(3), "flyout hidden");
+                _osd.Hidden += (_, _) => ScheduleTrim(TimeSpan.FromSeconds(3), "toast hidden");
             }
             return _osd;
         }
@@ -229,16 +206,17 @@ internal sealed class HubController : IDisposable
         await Devices.RefreshAllAsync();
     }
 
-    public (bool AncOk, bool GamingOk, bool FlyoutOk) ApplySettingsChanged()
+    public HotkeyStatus ApplySettingsChanged()
     {
         if (_tray is null)
         {
-            return (true, true, true);
+            return HotkeyStatus.AllOk;
         }
-        var result = _tray.SetHotkeys(Settings.EffectiveAncHotkey, Settings.EffectiveGamingHotkey, Settings.EffectiveFlyoutHotkey);
+        var (ancOk, gamingOk, flyoutOk) =
+            _tray.SetHotkeys(Settings.EffectiveAncHotkey, Settings.EffectiveGamingHotkey, Settings.EffectiveFlyoutHotkey);
         Profiles.OnProfilesChanged();
         UpdateTray();
-        return result;
+        return new HotkeyStatus(ancOk, gamingOk, flyoutOk);
     }
 
     public async Task RefreshAllDevicesAsync()
@@ -348,19 +326,50 @@ internal sealed class HubController : IDisposable
             .FirstOrDefault();
     }
 
-    /// <summary>Gets ready for another DeskHub process to take over the devices.</summary>
-    public async Task SuspendForHandoffAsync()
+    /// <summary>Starts the jobs that don't belong to any device: the update check, memory release and memory log.</summary>
+    public void StartBackgroundWork()
     {
-        // Don't let an unresponsive device keep the other process waiting.
-        await Task.WhenAny(Profiles.SuspendAsync(), Task.Delay(TimeSpan.FromSeconds(3)));
+        ScheduleTrim(TimeSpan.FromSeconds(10), "start-up");
+        After(TimeSpan.FromSeconds(8), () => MemoryLog.Write("started"));
+        Every(TimeSpan.FromHours(1), () => MemoryLog.Write("hourly"));
+        if (Settings.AutoCheckUpdates &&
+            !(Settings.LastUpdateCheckUtc is { } last && DateTime.UtcNow - last < AutoUpdateCheckCooldown))
+        {
+            After(TimeSpan.FromSeconds(12), async () => await CheckForUpdateSilentlyAsync());
+        }
     }
 
+    private async Task CheckForUpdateSilentlyAsync()
+    {
+        try
+        {
+            if (await CheckForUpdateAsync() is { } release)
+            {
+                DeviceLog.Write($"Update available: {release.TagName}");
+            }
+        }
+        catch (Exception ex)
+        {
+            DeviceLog.Write($"Background update check skipped: {ex.Message}");
+        }
+        ScheduleTrim(TimeSpan.FromSeconds(5), "update check");
+    }
+
+    /// <summary>Looks for a newer version. Throws when GitHub can't be reached.</summary>
+    public async Task<UpdateRelease?> CheckForUpdateAsync()
+    {
+        var release = await UpdateService.CheckForUpdateAsync();
+        // Only a successful check counts, so that starting Windows offline doesn't hold back the next one.
+        Settings.LastUpdateCheckUtc = DateTime.UtcNow;
+        Settings.Save();
+        AvailableUpdate = release;
+        AvailableUpdateChanged?.Invoke(this, EventArgs.Empty);
+        return release;
+    }
+
+    /// <summary>Returns unused memory to Windows after a while.</summary>
     public void ScheduleTrim(TimeSpan delay, string reason) => After(delay, () =>
     {
-        if (_shell?.IsWindowOpen != false)
-        {
-            return;
-        }
         GCSettings.LargeObjectHeapCompactionMode = GCLargeObjectHeapCompactionMode.CompactOnce;
         GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, blocking: true, compacting: true);
         GC.WaitForPendingFinalizers();
@@ -370,13 +379,7 @@ internal sealed class HubController : IDisposable
         MemoryLog.Write($"{reason}: after release");
     });
 
-    public void LogMemoryUse()
-    {
-        After(TimeSpan.FromSeconds(8), () => MemoryLog.Write("started"));
-        Every(TimeSpan.FromHours(1), () => MemoryLog.Write(_shell?.IsWindowOpen == true ? "hourly (window open)" : "hourly (tray only)"));
-    }
-
-    public void After(TimeSpan delay, Action action)
+    private void After(TimeSpan delay, Action action)
     {
         var timer = new DispatcherTimer(DispatcherPriority.ApplicationIdle) { Interval = delay };
         _timers.Add(timer);

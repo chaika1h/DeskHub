@@ -2,6 +2,7 @@ using System.IO;
 using System.Windows.Threading;
 using DeskHub.Core.Samsung;
 using DeskHub.Native;
+using DeskHub.Services.Devices;
 
 namespace DeskHub.Services;
 
@@ -10,7 +11,7 @@ namespace DeskHub.Services;
 /// Holds a passive reader thread while connected so battery, wearing state, and touch-and-hold
 /// ANC switches stream in live with zero polling.
 /// </summary>
-internal sealed class GalaxyBudsService : IDisposable
+internal sealed class GalaxyBudsService : IGalaxyBuds, IDisposable
 {
     private static readonly TimeSpan DiscoveryInterval = TimeSpan.FromSeconds(4);
 
@@ -743,6 +744,8 @@ internal sealed class GalaxyBudsService : IDisposable
             return false;
         }
     }
+
+    public Task<bool> ConnectAsync() => BluetoothAdapterHelpers.ConnectAsync(Address, OnDevicesChanged, RefreshAsync);
 
     public async Task<bool> DisconnectAsync()
     {

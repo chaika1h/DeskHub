@@ -337,7 +337,7 @@ public partial class SettingsPageView : UserControl
         _settings.TrayPinnedDeviceId = choice.Value;
         _settings.TrayPinnedDevice = TrayPinnedDevice.None;
         _settings.Save();
-        ((App)Application.Current).ApplySettingsChanged();
+        _ = ((App)Application.Current).ApplySettingsAsync();
     }
 
     private void LeftClickFlyoutCheck_Click(object sender, RoutedEventArgs e)
@@ -359,7 +359,7 @@ public partial class SettingsPageView : UserControl
         if (_updating || _settings is null || AudioLowBatteryCombo.SelectedItem is not Choice<int> choice) return;
         _settings.AudioLowBatteryPercent = choice.Value;
         _settings.Save();
-        ((App)Application.Current).ApplySettingsChanged();
+        _ = ((App)Application.Current).ApplySettingsAsync();
         _host?.RefreshAllViews();
     }
 
@@ -484,7 +484,7 @@ public partial class SettingsPageView : UserControl
         UpdateHotkeyButtons();
     }
 
-    private void AssignHotkey(Button btn, HotkeyBinding binding)
+    private async void AssignHotkey(Button btn, HotkeyBinding binding)
     {
         if (_settings is null) return;
         if (ReferenceEquals(btn, AncHotkeyBtn))
@@ -502,10 +502,10 @@ public partial class SettingsPageView : UserControl
         }
 
         _settings.Save();
-        var (ancOk, gamingOk, flyoutOk) = ((App)Application.Current).ApplySettingsChanged();
-        var ok = ReferenceEquals(btn, AncHotkeyBtn) ? ancOk
-            : ReferenceEquals(btn, GamingHotkeyBtn) ? gamingOk
-            : flyoutOk;
+        var status = await ((App)Application.Current).ApplySettingsAsync();
+        var ok = ReferenceEquals(btn, AncHotkeyBtn) ? status.AncOk
+            : ReferenceEquals(btn, GamingHotkeyBtn) ? status.GamingOk
+            : status.FlyoutOk;
 
         if (!ok && binding.IsValid)
         {

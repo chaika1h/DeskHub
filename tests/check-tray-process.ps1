@@ -1,42 +1,48 @@
 <#
 .SYNOPSIS
-  Checks on real Windows that DeskHub's tray process never loads WPF's renderer or Direct3D 9,
-  including after showing a toast and after its window was opened and closed again.
+  Checks DeskHub's two processes on real Windows. The tray process must never load WPF's renderer or
+  Direct3D 9, and the window process, which does load them, must end when its windows are closed.
   NVIDIA Advanced Optimus refuses to switch GPUs while a process with Direct3D 9 is running.
   Needs an interactive desktop, no other DeskHub running, and none installed.
 #>
 param(
     [Parameter(Mandatory)] [string] $Exe,
-    # An older DeskHub to list for comparison. It isn't expected to pass.
-    [string] $CompareWith
+    # Where to save pictures of the desktop.
+    [string] $ScreenshotDir
 )
 $ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Drawing
+Add-Type -Namespace Check -Name Win32 -MemberDefinition @'
+[DllImport("user32.dll")] public static extern void keybd_event(byte key, byte scan, uint flags, System.IntPtr extra);
+[DllImport("user32.dll")] public static extern System.IntPtr GetForegroundWindow();
+[DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(System.IntPtr window, out uint processId);
+'@
 # PresentationNative isn't listed: WPF's message loop (Dispatcher) uses it, and it doesn't draw or load Direct3D.
 $rendererPattern = '^(d3d9|wpfgfx|PresentationCore|PresentationFramework|DirectWriteForwarder)'
-
-function New-DataDir([string] $name) {
-    $dir = Join-Path ([IO.Path]::GetTempPath()) "deskhub-$name-$([Guid]::NewGuid().ToString('N'))"
-    New-Item -ItemType Directory -Path $dir | Out-Null
-    # The profile matches this very script, so DeskHub shows a toast a few seconds after starting.
-    @{
-        Devices = @(); AutoCheckUpdates = $false
-        Profiles = @(@{ Id = 'check'; Name = 'Check'; ProcessName = 'pwsh'; TriggerMode = 'WhileRunning'; MouseDpi = 800 })
-    } | ConvertTo-Json -Depth 5 | Set-Content (Join-Path $dir 'settings.json')
-    $env:DESKHUB_DATA_DIR = $dir
-    $dir
-}
 
 function Wait-For([string] $what, [scriptblock] $condition, [int] $seconds = 30) {
     $deadline = (Get-Date).AddSeconds($seconds)
     while ((Get-Date) -lt $deadline) {
         $result = & $condition
         if ($result) { return $result }
-        Start-Sleep -Milliseconds 250
+        Start-Sleep -Milliseconds 50
     }
     throw "Timed out after ${seconds}s waiting for $what."
 }
 
 function Get-DeskHub { @(Get-Process DeskHub -ErrorAction SilentlyContinue | Where-Object { -not $_.HasExited }) }
+
+function Get-WindowProcess {
+    $commandLines = Get-CimInstance Win32_Process -Filter "Name='DeskHub.exe'"
+    $id = ($commandLines | Where-Object CommandLine -match '--window=').ProcessId
+    if ($id) { Get-Process -Id $id -ErrorAction SilentlyContinue }
+}
+
+function Get-ForegroundProcessId {
+    $id = [uint32]0
+    $null = [Check.Win32]::GetWindowThreadProcessId([Check.Win32]::GetForegroundWindow(), [ref] $id)
+    $id
+}
 
 function Show-State([string] $label, $process) {
     $process.Refresh()
@@ -47,54 +53,116 @@ function Show-State([string] $label, $process) {
     , $renderer
 }
 
-function Assert-Clean([string] $label, $process) {
-    $renderer = Show-State $label $process
-    if ($renderer.Count) { throw "$label loaded $($renderer -join ', ')" }
+function Assert-TrayClean([string] $label) {
+    if ($tray.HasExited) { throw "The tray process is gone: $label" }
+    $renderer = Show-State "Tray process, $label" $tray
+    if ($renderer.Count) { throw "The tray process loaded $($renderer -join ', ')" }
+}
+
+function Save-Screenshot([string] $name) {
+    if (-not $ScreenshotDir) { return }
+    $null = New-Item -ItemType Directory -Force $ScreenshotDir
+    $picture = [Drawing.Bitmap]::new(1920, 1080)
+    $graphics = [Drawing.Graphics]::FromImage($picture)
+    $graphics.CopyFromScreen(0, 0, 0, 0, $picture.Size)
+    $picture.Save((Join-Path $ScreenshotDir "$name.png"))
+    $graphics.Dispose(); $picture.Dispose()
+}
+
+# Ctrl+Alt+Q, set as the quick panel's hotkey below.
+function Send-Hotkey {
+    foreach ($key in 0x11, 0x12, 0x51) { [Check.Win32]::keybd_event($key, 0, 0, [IntPtr]::Zero) }
+    foreach ($key in 0x51, 0x12, 0x11) { [Check.Win32]::keybd_event($key, 0, 2, [IntPtr]::Zero) }
+}
+
+function Find-Control($window, [string] $id) {
+    $condition = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::AutomationIdProperty, $id)
+    $root = [Windows.Automation.AutomationElement]::FromHandle($window.MainWindowHandle)
+    Wait-For "control $id" { $root.FindFirst([Windows.Automation.TreeScope]::Descendants, $condition) } 10
+}
+
+function Open-WindowFromSecondCopy {
+    $watch = [Diagnostics.Stopwatch]::StartNew()
+    $null = Start-Process $Exe -PassThru
+    $window = Wait-For 'the window' { Get-WindowProcess | Where-Object { $_.MainWindowHandle -ne 0 } }
+    Write-Host "Window visible $($watch.ElapsedMilliseconds) ms after starting a second copy."
+    $window
 }
 
 if (Get-DeskHub) { throw 'DeskHub is already running.' }
-$dir = $null
-try {
-    if ($CompareWith) {
-        $null = New-DataDir 'old'
-        $old = Start-Process $CompareWith -ArgumentList '--tray' -PassThru
-        Start-Sleep -Seconds 14
-        $null = Show-State 'Older DeskHub in the tray' $old
-        Stop-Process -Id $old.Id -Force
-        $old.WaitForExit()
-    }
+$dir = Join-Path ([IO.Path]::GetTempPath()) "deskhub-check-$([Guid]::NewGuid().ToString('N'))"
+$null = New-Item -ItemType Directory $dir
+$settingsFile = Join-Path $dir 'settings.json'
+$log = Join-Path $dir 'device.log'
+# The profile matches this very script, so DeskHub shows a toast a few seconds after starting.
+@{
+    Devices = @(@{ Id = 'bt:check'; Kind = 'GenericBluetooth'; ModelId = 'generic-bt'; DisplayName = 'Speaker'; BluetoothAddress = 1 })
+    AutoCheckUpdates = $false
+    LeftClickOpensFlyout = $false
+    FlyoutToggleHotkey = @{ Modifiers = 3; VirtualKey = 0x51 }
+    Profiles = @(@{ Id = 'check'; Name = 'Check'; ProcessName = 'pwsh'; TriggerMode = 'WhileRunning'; MouseDpi = 800 })
+} | ConvertTo-Json -Depth 5 | Set-Content $settingsFile
+$env:DESKHUB_DATA_DIR = $dir
 
-    $dir = New-DataDir 'new'
-    $log = Join-Path $dir 'device.log'
+try {
     $tray = Start-Process $Exe -ArgumentList '--tray' -PassThru
     $null = Wait-For 'the toast' { (Test-Path $log) -and (Select-String -Path $log -Pattern 'Auto-profile activated' -Quiet) }
     Start-Sleep -Seconds 1
-    Assert-Clean 'Tray, while showing a toast' $tray
-    Start-Sleep -Seconds 12
-    Assert-Clean 'Tray, idle' $tray
+    Assert-TrayClean 'showing a toast'
 
-    # A second copy asks the running one to open its window.
-    $asking = Start-Process $Exe -PassThru
-    $windowed = Wait-For 'the window' { Get-DeskHub | Where-Object { $_.Id -notin $tray.Id, $asking.Id -and $_.MainWindowHandle -ne 0 } }
-    if (-not $tray.WaitForExit(15000)) { throw 'The tray process kept running next to the window.' }
-    Start-Sleep -Seconds 3
-    $renderer = Show-State 'Window open' $windowed
+    # The quick panel, opened and closed by its hotkey.
+    $watch = [Diagnostics.Stopwatch]::StartNew()
+    Send-Hotkey
+    $panel = Wait-For 'the quick panel to take the focus' {
+        $p = Get-WindowProcess
+        if ($p -and (Get-ForegroundProcessId) -eq $p.Id) { $p }
+    }
+    Write-Host "Quick panel has the focus $($watch.ElapsedMilliseconds) ms after its hotkey."
+    Start-Sleep -Seconds 1
+    Save-Screenshot 'real-quick-panel'
+    $renderer = Show-State 'Window process, quick panel open' $panel
     # Proves that this check can see the renderer at all.
-    if (-not ($renderer -match '^wpfgfx')) { throw "Expected the windowed process to load WPF, but found: $renderer" }
+    if (-not ($renderer -match '^wpfgfx')) { throw "Expected the window process to load WPF, but found: $renderer" }
+    Assert-TrayClean 'quick panel open'
+    Send-Hotkey
+    if (-not $panel.WaitForExit(12000)) { throw 'The window process kept running after the quick panel closed.' }
+    Assert-TrayClean 'quick panel closed'
 
-    if (-not $windowed.CloseMainWindow()) { throw 'Could not close the window.' }
-    if (-not $windowed.WaitForExit(15000)) { throw 'The windowed process kept running after its window closed.' }
-    $back = Wait-For 'the tray process to return' { $p = Get-DeskHub; if ($p.Count -eq 1) { $p[0] } }
-    Start-Sleep -Seconds 12
-    Assert-Clean 'Tray, after closing the window' $back
+    # The main window, opened by starting DeskHub again.
+    $window = Open-WindowFromSecondCopy
+    Start-Sleep -Seconds 2
+    Save-Screenshot 'real-main-window'
+    $null = Show-State 'Window process, main window open' $window
+    Assert-TrayClean 'main window open'
 
-    $errors = Select-String -Path $log -Pattern 'Unhandled'
+    # What is changed in the window must reach the file, which only the tray process writes.
+    (Find-Control $window 'NavSettingsButton').GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+    (Find-Control $window 'LeftClickFlyoutCheck').GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Toggle()
+    $null = Wait-For 'the changed setting' { (Get-Content $settingsFile -Raw | ConvertFrom-Json).LeftClickOpensFlyout } 5
+    $saved = Get-Content $settingsFile -Raw | ConvertFrom-Json
+    if ($saved.Devices[0].DisplayName -ne 'Speaker' -or $saved.Profiles[0].Id -ne 'check') { throw 'Saving lost other settings.' }
+
+    $null = $window.CloseMainWindow()
+    if (-not $window.WaitForExit(6000)) { throw 'The window process kept running after its window closed.' }
+    Start-Sleep -Seconds 4
+    Assert-TrayClean 'main window closed'
+
+    # Losing the window process, here by force, must not disturb the tray process.
+    $window = Open-WindowFromSecondCopy
+    Stop-Process -Id $window.Id -Force
+    $window.WaitForExit()
+    $window = Open-WindowFromSecondCopy
+
+    # An update asks the tray process to exit. Both must be gone, because they run from the file it replaces.
+    $null = [Threading.EventWaitHandle]::OpenExisting('Local\DeskHub.Exit').Set()
+    if (-not $tray.WaitForExit(10000)) { throw 'The tray process did not exit.' }
+    if (Get-DeskHub) { throw 'The window process outlived the tray process.' }
+
+    $errors = Select-String -Path $log -Pattern 'Unhandled|failed|ending it'
     if ($errors) { throw "DeskHub logged errors:`n$($errors -join "`n")" }
-    Write-Host 'OK: the tray process stays free of WPF and Direct3D 9.'
+    Write-Host 'OK: only the window process loads WPF and Direct3D 9, and it leaves when its windows close.'
 }
 finally {
     Get-DeskHub | Stop-Process -Force
-    if ($dir) {
-        Get-ChildItem $dir -Filter *.log | ForEach-Object { Write-Host "=== $($_.Name) ==="; Get-Content $_.FullName }
-    }
+    Get-ChildItem $dir -Filter *.log | ForEach-Object { Write-Host "=== $($_.Name) ==="; Get-Content $_.FullName }
 }
