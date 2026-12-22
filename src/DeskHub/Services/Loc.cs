@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Windows;
 using DeskHub.Core.Nothing;
 using DeskHub.Core.Razer;
 using DeskHub.Core.Samsung;
@@ -16,8 +15,8 @@ public enum AppLanguage
 
 /// <summary>
 /// UI text in English and Turkish. "System" follows the Windows display language.
-/// XAML reads strings as {DynamicResource S.Key}, so switching updates open windows live;
-/// code uses <see cref="T"/> and <see cref="F"/>.
+/// XAML reads strings as {DynamicResource S.Key} (filled in by UiResources), so switching updates
+/// open windows live; code uses <see cref="T"/> and <see cref="F"/>.
 /// </summary>
 internal static class Loc
 {
@@ -465,9 +464,6 @@ internal static class Loc
         ["SaveStages"] = ("Save stages", "Aşamaları kaydet"),
     };
 
-    private static readonly ResourceDictionary Resources = new();
-    private static bool _attached;
-
     public static bool IsTurkish { get; private set; }
 
     /// <summary>Raised after the language changes, for text built in code.</summary>
@@ -482,17 +478,12 @@ internal static class Loc
             _ => CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "tr",
         };
 
-        foreach (var (key, value) in Strings)
-        {
-            Resources["S." + key] = IsTurkish ? value.Tr : value.En;
-        }
-        if (!_attached && Application.Current is { } app)
-        {
-            app.Resources.MergedDictionaries.Add(Resources);
-            _attached = true;
-        }
         Changed?.Invoke(null, EventArgs.Empty);
     }
+
+    /// <summary>Every string in the current language, for the XAML resource dictionary.</summary>
+    public static IEnumerable<(string Key, string Text)> All =>
+        Strings.Select(s => (s.Key, IsTurkish ? s.Value.Tr : s.Value.En));
 
     public static string T(string key) =>
         Strings.TryGetValue(key, out var value) ? (IsTurkish ? value.Tr : value.En) : key;
@@ -501,6 +492,12 @@ internal static class Loc
         string.Format(IsTurkish ? new CultureInfo("tr-TR") : CultureInfo.InvariantCulture, T(key), args);
 
     public static string Percent(int value) => F("Percent", value);
+
+    /// <summary>"800", or "800 × 1600" when the X and Y sensitivities differ.</summary>
+    public static string Dpi(DpiStage stage) =>
+        stage.IsSymmetric
+            ? stage.X.ToString(CultureInfo.CurrentCulture)
+            : $"{stage.X.ToString(CultureInfo.CurrentCulture)} × {stage.Y.ToString(CultureInfo.CurrentCulture)}";
 
     public static string Minutes(int minutes) => minutes == 1 ? T("OneMinute") : F("Minutes", minutes);
 

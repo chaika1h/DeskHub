@@ -142,10 +142,10 @@ public partial class TrayFlyoutWindow : Window
         var noColor = NativeMethods.DWMWA_COLOR_NONE;
         NativeMethods.DwmSetWindowAttribute(hwnd, NativeMethods.DWMWA_CAPTION_COLOR, ref noColor, sizeof(int));
 
-        var dark = ThemeManager.Current == ThemeMode.Dark ? 1 : 0;
+        var dark = ThemeManager.IsDark ? 1 : 0;
         NativeMethods.DwmSetWindowAttribute(hwnd, NativeMethods.DWMWA_USE_IMMERSIVE_DARK_MODE, ref dark, sizeof(int));
 
-        // Match OsdWindow + MainWindow: Win11 Mica frame + dark/light #202020/#F3F3F3 Acrylic blur
+        // Match OsdToast + MainWindow: Win11 Mica frame + dark/light #202020/#F3F3F3 Acrylic blur
         // (raw DWMSBT_TRANSIENTWINDOW washes out to pale gray in Dark mode over bright desktops).
         var mica = NativeMethods.DWMSBT_MAINWINDOW;
         if (NativeMethods.DwmSetWindowAttribute(hwnd, NativeMethods.DWMWA_SYSTEMBACKDROP_TYPE, ref mica, sizeof(int)) != 0)

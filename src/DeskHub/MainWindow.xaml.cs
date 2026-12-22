@@ -115,7 +115,7 @@ public partial class MainWindow : Window, IPageHost
         var corner = NativeMethods.DWMWCP_ROUND;
         NativeMethods.DwmSetWindowAttribute(hwnd, NativeMethods.DWMWA_WINDOW_CORNER_PREFERENCE, ref corner, sizeof(int));
 
-        var dark = ThemeManager.Current == ThemeMode.Dark ? 1 : 0;
+        var dark = ThemeManager.IsDark ? 1 : 0;
         NativeMethods.DwmSetWindowAttribute(hwnd, NativeMethods.DWMWA_USE_IMMERSIVE_DARK_MODE, ref dark, sizeof(int));
 
         if (Environment.OSVersion.Version.Build >= 22523)

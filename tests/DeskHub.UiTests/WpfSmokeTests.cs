@@ -317,31 +317,6 @@ public sealed class WpfSmokeTests
     }
 
     [Fact]
-    public void OsdWindow_initializes_and_lays_out_cleanly()
-    {
-        _host.RunOnSta((_, bindingErrors) =>
-        {
-            Loc.Apply(AppLanguage.English);
-            ThemeManager.Apply(AppTheme.Dark);
-            var osd = new OsdWindow();
-            try
-            {
-                osd.ShowToast("\uE7F6", "Smoke Test", System.Windows.Media.Color.FromRgb(0x2F, 0x80, 0xED));
-                osd.UpdateLayout();
-                PumpDispatcher();
-            }
-            finally
-            {
-                osd.Close();
-                PumpDispatcher();
-            }
-
-            var errors = bindingErrors.Snapshot();
-            Assert.True(errors.Count == 0, $"WPF data-binding errors in OsdWindow:{Environment.NewLine}{string.Join(Environment.NewLine, errors)}");
-        });
-    }
-
-    [Fact]
     public void Seeded_devices_expose_expected_per_feature_capabilities()
     {
         _host.RunOnSta((_, _) =>

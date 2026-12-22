@@ -1,5 +1,4 @@
 using System.Runtime.InteropServices;
-using System.Windows.Interop;
 using System.Windows.Threading;
 using Microsoft.Win32;
 using DeskHub.Core.Devices;
@@ -74,7 +73,8 @@ internal sealed class TrayIcon : IDisposable
     private const int OffAncBase = 4;
     private const int MaxAncOptions = 12;
 
-    private readonly HwndSource _window;
+    private readonly NativeWindow _window;
+    private readonly Dispatcher _dispatcher = Dispatcher.CurrentDispatcher;
     private readonly int _taskbarCreated;
     private readonly IntPtr _powerNotification;
     private readonly DispatcherTimer _themeSettleTimer;
@@ -95,18 +95,11 @@ internal sealed class TrayIcon : IDisposable
     public TrayIcon()
     {
         _taskbarCreated = NativeMethods.RegisterWindowMessage("TaskbarCreated");
-        _window = new HwndSource(new HwndSourceParameters("DeskHubTray")
-        {
-            Width = 0,
-            Height = 0,
-            WindowStyle = unchecked((int)0x80000000),   // WS_POPUP
-            ExtendedWindowStyle = 0x00000080,            // WS_EX_TOOLWINDOW
-        });
-        _window.AddHook(WndProc);
+        _window = new NativeWindow("DeskHubTray", NativeWindow.WS_POPUP, NativeMethods.WS_EX_TOOLWINDOW, WndProc);
         var guid = ConsoleDisplayState;
         _powerNotification = NativeMethods.RegisterPowerSettingNotification(_window.Handle, ref guid, 0);
 
-        _themeSettleTimer = new DispatcherTimer(DispatcherPriority.Normal, _window.Dispatcher)
+        _themeSettleTimer = new DispatcherTimer(DispatcherPriority.Normal, _dispatcher)
         {
             Interval = TimeSpan.FromMilliseconds(400),
         };
@@ -253,7 +246,7 @@ internal sealed class TrayIcon : IDisposable
         {
             return;
         }
-        _window.Dispatcher.BeginInvoke(() =>
+        _dispatcher.BeginInvoke(() =>
         {
             if (_disposed)
             {
@@ -278,7 +271,7 @@ internal sealed class TrayIcon : IDisposable
         {
             return;
         }
-        _window.Dispatcher.BeginInvoke(() =>
+        _dispatcher.BeginInvoke(() =>
         {
             Interlocked.Exchange(ref _themeRefreshPending, 0);
             if (_disposed)
@@ -304,7 +297,7 @@ internal sealed class TrayIcon : IDisposable
 
         var lightTaskbar = IconRenderer.IsTaskbarLight();
         var newIcon = _state.PinnedPercent is not null
-            ? IconRenderer.RenderPercent(_state.PinnedPercent, _state.PinnedLow, _state.PinnedStale, lightTaskbar)
+            ? IconRenderer.RenderPercent(_state.PinnedPercent.Value, _state.PinnedLow, _state.PinnedStale, lightTaskbar)
             : IconRenderer.RenderHub(_state.AnyLowBattery, lightTaskbar);
 
         var tip = _state.Tooltip.Length > 127 ? _state.Tooltip[..127] : _state.Tooltip;
@@ -341,8 +334,9 @@ internal sealed class TrayIcon : IDisposable
         szInfoTitle = string.Empty,
     };
 
-    private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    private IntPtr? WndProc(int msg, IntPtr wParam, IntPtr lParam)
     {
+        var handled = false;
         if (msg == CallbackMessage)
         {
             switch ((int)lParam & 0xFFFF)
@@ -432,10 +426,11 @@ internal sealed class TrayIcon : IDisposable
         {
             ScheduleThemeRefresh();
         }
-        return IntPtr.Zero;
+        return handled ? IntPtr.Zero : null;
     }
 
-    private void ShowMenu()
+    /// <summary>Shows the native menu at a screen position, or at the mouse pointer.</summary>
+    public void ShowMenu(int? x = null, int? y = null)
     {
         var snapshot = _state.Devices.ToList();
         var menu = NativeMethods.CreatePopupMenu();
@@ -518,6 +513,8 @@ internal sealed class TrayIcon : IDisposable
             NativeMethods.SetMenuDefaultItem(menu, CmdOpenHome, 0);
 
             NativeMethods.GetCursorPos(out var point);
+            point.X = x ?? point.X;
+            point.Y = y ?? point.Y;
             NativeMethods.SetForegroundWindow(_window.Handle);
             var command = NativeMethods.TrackPopupMenuEx(
                 menu,

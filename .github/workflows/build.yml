@@ -54,6 +54,10 @@ jobs:
             throw "DeskHub.exe --smoke-test failed with exit code $($p.ExitCode)"
           }
 
+      - name: Check that the tray process loads no WPF or Direct3D 9
+        shell: pwsh
+        run: ./tests/check-tray-process.ps1 -Exe dist/DeskHub.exe
+
       - name: Print smoke-test logs on failure
         if: failure()
         shell: pwsh

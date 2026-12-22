@@ -34,6 +34,7 @@ internal sealed class AutoProfileService : IDisposable
     private string? _focusedProcess;
     private string? _suppressedProfileId;
     private ProfileSnapshot? _snapshot;
+    private bool _suspended;
     private bool _disposed;
 
     public AutoProfileService(AppSettings settings, DeviceManager devices, AudioEndpointService audio)
@@ -88,6 +89,20 @@ internal sealed class AutoProfileService : IDisposable
         await DeactivateCurrentAsync(showToast: true);
     }
 
+    /// <summary>
+    /// Stops for good and puts the pre-profile settings back, so that the DeskHub process taking over
+    /// can apply the profile itself and still knows what to restore afterwards.
+    /// </summary>
+    public async Task SuspendAsync()
+    {
+        _suspended = true;
+        _processTimer.Stop();
+        if (ActiveProfile is not null)
+        {
+            await DeactivateCurrentAsync(showToast: false);
+        }
+    }
+
     private void UpdateTimerState()
     {
         var needRunningPoll = _settings.ProfilesEnabled &&
@@ -116,7 +131,7 @@ internal sealed class AutoProfileService : IDisposable
 
     private async Task EvaluateAsync()
     {
-        if (_disposed) return;
+        if (_disposed || _suspended) return;
 
         if (!_settings.ProfilesEnabled || _settings.Profiles.Count == 0)
         {
@@ -131,6 +146,8 @@ internal sealed class AutoProfileService : IDisposable
         var runningSet = hasRunningProfiles
             ? await Task.Run(ReadRunningProcessNames)
             : new HashSet<string>(StringComparer.Ordinal);
+
+        if (_disposed || _suspended) return;
 
         var matched = AutoProfileResolver.Resolve(_settings.Profiles, _focusedProcess, runningSet);
 

@@ -35,10 +35,7 @@ internal sealed class StageRow : INotifyPropertyChanged
 
     public bool CanRemove { get => _canRemove; set => Set(ref _canRemove, value); }
 
-    public static string Format(DpiStage stage) =>
-        stage.IsSymmetric
-            ? stage.X.ToString(CultureInfo.CurrentCulture)
-            : $"{stage.X.ToString(CultureInfo.CurrentCulture)} × {stage.Y.ToString(CultureInfo.CurrentCulture)}";
+    public static string Format(DpiStage stage) => Services.Loc.Dpi(stage);
 
     /// <summary>Accepts "800", "1,600" or "800 x 1600" (x, ×, * or / between X and Y). Rounds to steps of 50.</summary>
     public bool TryParse(out DpiStage stage)
