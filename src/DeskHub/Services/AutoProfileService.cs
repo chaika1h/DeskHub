@@ -91,6 +91,8 @@ internal sealed class AutoProfileService : IAutoProfiles, IDisposable
         _suppressedProfileId = null;
         UpdateTimerState();
         _ = EvaluateAsync();
+        // The active profile itself may have been edited.
+        Changed?.Invoke(this, EventArgs.Empty);
     }
 
     public async Task ForceRevertAsync()

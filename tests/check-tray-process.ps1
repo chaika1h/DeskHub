@@ -69,11 +69,14 @@ function Save-Screenshot([string] $name) {
     $graphics.Dispose(); $picture.Dispose()
 }
 
-# Ctrl+Alt+Q, set as the quick panel's hotkey below.
-function Send-Hotkey {
-    foreach ($key in 0x11, 0x12, 0x51) { [Check.Win32]::keybd_event($key, 0, 0, [IntPtr]::Zero) }
-    foreach ($key in 0x51, 0x12, 0x11) { [Check.Win32]::keybd_event($key, 0, 2, [IntPtr]::Zero) }
+function Send-Keys([byte[]] $keys) {
+    foreach ($key in $keys) { [Check.Win32]::keybd_event($key, 0, 0, [IntPtr]::Zero) }
+    [Array]::Reverse($keys)
+    foreach ($key in $keys) { [Check.Win32]::keybd_event($key, 0, 2, [IntPtr]::Zero) }
 }
+
+# Ctrl+Alt+Q, set as the quick panel's hotkey below.
+function Send-Hotkey { Send-Keys 0x11, 0x12, 0x51 }
 
 function Find-Control($window, [string] $id) {
     # Not named $condition, which Wait-For has its own of.
@@ -147,7 +150,9 @@ try {
 
     # What is changed in the window must reach the file, which only the tray process writes.
     (Find-Control $window 'NavSettingsButton').GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
-    (Find-Control $window 'LeftClickFlyoutCheck').GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Toggle()
+    # A key press, because TogglePattern changes the check box without raising the Click that saves it.
+    (Find-Control $window 'LeftClickFlyoutCheck').SetFocus()
+    Send-Keys 0x20
     $null = Wait-For 'the changed setting' { (Get-Content $settingsFile -Raw | ConvertFrom-Json).LeftClickOpensFlyout } 5
     $saved = Get-Content $settingsFile -Raw | ConvertFrom-Json
     if ($saved.Devices[0].DisplayName -ne 'Speaker' -or $saved.Profiles[0].Id -ne 'check') { throw 'Saving lost other settings.' }
