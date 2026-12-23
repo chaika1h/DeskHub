@@ -94,8 +94,8 @@ function Open-WindowFromSecondCopy {
     $window
 }
 
-function Assert-Logged([string] $pattern) {
-    $null = Wait-For "the log to say '$pattern'" { Select-String -Path $log -Pattern $pattern -Quiet } 15
+function Assert-Logged([string] $pattern, [int] $seconds = 15) {
+    $null = Wait-For "the log to say '$pattern'" { Select-String -Path $log -Pattern $pattern -Quiet } $seconds
 }
 
 function Invoke-Crash([string] $kind) {
@@ -200,7 +200,8 @@ try {
     if (Select-String -Path $log -Pattern 'ended without exiting' -Quiet) { throw 'A crash that was logged was reported again.' }
     $tray = Start-Process $Exe -ArgumentList '--tray' -PassThru
     Assert-Logged 'ended without exiting'
-    Assert-Logged 'Windows recorded a crash at .+: exception 0x'
+    # DeskHub was started again right away, so Windows' own record may still be on its way.
+    Assert-Logged 'Windows recorded a crash at .+: exception 0x' 40
     Assert-TrayClean 'after looking up a crash'
     $null = [Threading.EventWaitHandle]::OpenExisting('Local\DeskHub.Exit').Set()
     if (-not $tray.WaitForExit(10000)) { throw 'The tray process did not exit after looking up a crash.' }

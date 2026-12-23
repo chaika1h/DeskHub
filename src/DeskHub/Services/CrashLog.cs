@@ -19,6 +19,10 @@ internal static class CrashLog
     private const int ManagedExceptionExitCode = unchecked((int)0xE0434352);
     private const int MaxDetailsLength = 6000;
 
+    // Windows writes its record a moment after the process has ended, when DeskHub may be running again already.
+    private const int LookupAttempts = 15;
+    private static readonly TimeSpan LookupInterval = TimeSpan.FromSeconds(2);
+
     // Only the tray process that wrote the file may delete it, not a second copy that is about to leave.
     private static bool _ownsRunFile;
     private static bool _sessionEnding;
@@ -45,7 +49,7 @@ internal static class CrashLog
         {
             DeviceLog.Write($"The previous run (version {previous.Version}, started {previous.StartedUtc.ToLocalTime():yyyy-MM-dd HH:mm:ss}) " +
                             "ended without exiting.");
-            _ = Task.Run(() => WriteWindowsRecord(previous.Exe, previous.ProcessId, previous.StartedUtc));
+            _ = Task.Run(() => LogWindowsRecordAsync(previous.Exe, previous.ProcessId, previous.StartedUtc));
         }
 
         DeviceLog.Write($"DeskHub {UpdateService.CurrentVersionString} started ({Environment.OSVersion.VersionString}).");
@@ -88,9 +92,7 @@ internal static class CrashLog
             // It has logged the exception itself.
             return;
         }
-        // Windows writes its record a moment after the process has ended.
-        await Task.Delay(TimeSpan.FromSeconds(3));
-        await Task.Run(() => WriteWindowsRecord(Path.GetFileName(Environment.ProcessPath)!, processId, startedUtc));
+        await Task.Run(() => LogWindowsRecordAsync(Path.GetFileName(Environment.ProcessPath)!, processId, startedUtc));
     }
 
     /// <summary>For tests/check-tray-process.ps1: crashes like a bug in DeskHub ("exception") or in a driver ("native").</summary>
@@ -103,7 +105,16 @@ internal static class CrashLog
         new Thread(() => throw new InvalidOperationException("Crash test")) { Name = "Crash test" }.Start();
     }
 
-    private static void WriteWindowsRecord(string exe, int processId, DateTime sinceUtc)
+    private static async Task LogWindowsRecordAsync(string exe, int processId, DateTime sinceUtc)
+    {
+        for (var attempt = 1; !TryLogWindowsRecord(exe, processId, sinceUtc, isLastAttempt: attempt == LookupAttempts); attempt++)
+        {
+            await Task.Delay(LookupInterval);
+        }
+    }
+
+    /// <summary>Returns false when Windows has no record of the crash yet.</summary>
+    private static bool TryLogWindowsRecord(string exe, int processId, DateTime sinceUtc, bool isLastAttempt)
     {
         try
         {
@@ -135,6 +146,10 @@ internal static class CrashLog
                 }
             }
 
+            if (crash is null && !isLastAttempt)
+            {
+                return false;
+            }
             if (crash is { } c)
             {
                 DeviceLog.Write($"Windows recorded a crash at {c.Time:HH:mm:ss}: {c.Text}");
@@ -153,6 +168,7 @@ internal static class CrashLog
         {
             DeviceLog.Write($"Couldn't read Windows' crash records: {ex.Message}");
         }
+        return true;
     }
 
     private static bool IsProcess(string recordedExe, string recordedId, string exe, int processId) =>
