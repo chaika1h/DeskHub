@@ -42,6 +42,7 @@ internal sealed class TrayIcon : IDisposable
     private const int WM_LBUTTONDBLCLK = 0x0203;
     private const int WM_RBUTTONUP = 0x0205;
     private const int WM_DEVICECHANGE = 0x0219;
+    private const int WM_ENDSESSION = 0x0016;
     private const int WM_SETTINGCHANGE = 0x001A;
     private const int WM_THEMECHANGED = 0x031A;
     private const int WM_DWMCOLORIZATIONCOLORCHANGED = 0x0320;
@@ -120,6 +121,7 @@ internal sealed class TrayIcon : IDisposable
     }
 
     public event EventHandler? Resumed;
+    public event EventHandler? SessionEnding;
     public event EventHandler? SettingsChanged;
     public event EventHandler? DevicesChanged;
     public event EventHandler? AncHotkeyPressed;
@@ -423,6 +425,10 @@ internal sealed class TrayIcon : IDisposable
                     Resumed?.Invoke(this, EventArgs.Empty);
                 }
             }
+        }
+        else if (msg == WM_ENDSESSION && wParam != IntPtr.Zero)
+        {
+            SessionEnding?.Invoke(this, EventArgs.Empty);
         }
         else if (msg == WM_DEVICECHANGE)
         {

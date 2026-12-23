@@ -157,6 +157,7 @@ internal sealed class HubController : IDisposable
 
         // Sleep / wake & USB/Bluetooth device changes
         tray.Resumed += (_, _) => Devices.OnResumed();
+        tray.SessionEnding += (_, _) => CrashLog.SessionEnding();
         tray.DevicesChanged += (_, _) => Devices.OnDevicesChanged();
     }
 

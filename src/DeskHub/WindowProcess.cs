@@ -103,6 +103,7 @@ internal sealed class WindowProcess(HubController hub, Action exitDeskHub, bool 
         private readonly HubController _hub;
         private readonly Action _exitDeskHub;
         private readonly Process _process;
+        private readonly DateTime _startedUtc = DateTime.UtcNow;
         private readonly Stopwatch _sinceStart = Stopwatch.StartNew();
         private readonly TaskCompletionSource _ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private readonly Dictionary<string, DeskDevice> _exposed = new(StringComparer.Ordinal);
@@ -223,6 +224,7 @@ internal sealed class WindowProcess(HubController hub, Action exitDeskHub, bool 
             try
             {
                 await _process.WaitForExitAsync().WaitAsync(ExitTimeout);
+                _ = CrashLog.WindowProcessEndedAsync(_process.ExitCode, ProcessId, _startedUtc);
             }
             catch (TimeoutException)
             {

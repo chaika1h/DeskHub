@@ -3,7 +3,7 @@ using System.IO;
 namespace DeskHub.Services;
 
 /// <summary>
-/// Records device connection events, Bluetooth RFCOMM state, and low-level error details
+/// Records device connection events, Bluetooth RFCOMM state, low-level error details, and crashes
 /// to %LOCALAPPDATA%\DeskHub\device.log.
 /// </summary>
 internal static class DeviceLog
@@ -93,7 +93,7 @@ internal static class DeviceLog
                 if (File.Exists(FilePath))
                 {
                     var lines = File.ReadAllLines(FilePath);
-                    var start = Math.Max(0, lines.Length - 80);
+                    var start = Math.Max(0, lines.Length - 150);
                     rawTail = string.Join(Environment.NewLine, lines[start..]);
                 }
                 else

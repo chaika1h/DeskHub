@@ -33,8 +33,10 @@ internal sealed class TrayHost : IHubShell
             return 0;
         }
 
-        AppDomain.CurrentDomain.UnhandledException += (_, args) =>
-            DeviceLog.Write($"Unhandled exception in the tray process: {args.ExceptionObject}");
+        if (instance is not null)
+        {
+            CrashLog.TrayStarted();
+        }
 
         var dispatcher = Dispatcher.CurrentDispatcher;
         SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(dispatcher));
@@ -75,7 +77,16 @@ internal sealed class TrayHost : IHubShell
             host._hub.StartBackgroundWork();
         }
 
+        if (options.CrashTest is { } kind)
+        {
+            CrashLog.Crash(kind);
+        }
+
         Dispatcher.Run();
+        if (instance is not null)
+        {
+            CrashLog.TrayExited();
+        }
         return host._exitCode;
     }
 

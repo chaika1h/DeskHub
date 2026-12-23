@@ -64,7 +64,7 @@ public static partial class LogRedactor
             ComputeSaltedTag(m.Groups[1].Value.ToUpperInvariant(), salt, "bt"));
 
         // 4. Redact Windows user profile paths (e.g. C:\Users\Ahmet\... -> C:\Users\[USER]\...).
-        text = WindowsUserPathRegex().Replace(text, "${prefix}[USER]");
+        text = RedactUserPaths(text);
 
         // 5. Replace user-chosen display names (longest first, >= 3 chars, different from safe model name).
         if (customNames is { Count: > 0 })
@@ -89,6 +89,9 @@ public static partial class LogRedactor
 
         return text;
     }
+
+    /// <summary>Hides the user name in paths below C:\Users.</summary>
+    public static string RedactUserPaths(string text) => WindowsUserPathRegex().Replace(text, "${prefix}[USER]");
 
     private static string ComputeSaltedTag(string normalizedKey, string salt, string prefix)
     {
